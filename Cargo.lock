@@ -2476,6 +2476,7 @@ dependencies = [
  "parquet",
  "rand 0.10.5",
  "rand_distr",
+ "tempfile",
 ]
 
 [[package]]
