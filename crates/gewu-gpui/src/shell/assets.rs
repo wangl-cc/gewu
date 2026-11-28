@@ -6,7 +6,13 @@ use gpui_kit::{
     assets::{Assets, icon_assets},
 };
 
-icon_assets!(ExtraIcons, [Locate]);
+icon_assets!(ExtraIcons, [
+    ArrowDownWideNarrow,
+    ArrowUpDown,
+    ArrowUpNarrowWide,
+    GripVertical,
+    X
+]);
 
 pub(crate) struct AppAssets;
 

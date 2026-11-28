@@ -1,4 +1,5 @@
 //! Shared low-level UI primitives styled with `GewuPalette`.
+pub(crate) mod compact;
 pub(crate) mod errors;
 pub(crate) mod messages;
 
@@ -160,7 +161,6 @@ pub(crate) fn compact_button(
 pub(crate) fn status_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    active: bool,
     cx: &App,
 ) -> base::Button {
     labeled_button(
@@ -168,10 +168,32 @@ pub(crate) fn status_button(
         label.into(),
         ButtonTone::Secondary,
         ButtonSize::Status,
-        active,
+        false,
         false,
         cx,
     )
+}
+
+/// Status text that opens a popover. It carries a fill only under the pointer or while open.
+pub(crate) fn status_trigger(
+    id: impl Into<ElementId>,
+    mark: impl IntoElement,
+    label: impl Into<SharedString>,
+    open: bool,
+    cx: &App,
+) -> base::Button {
+    let label = label.into();
+    ghost_button(id, label.clone(), open, false, cx)
+        .aria_expanded(open)
+        .h(px(19.))
+        .px(px(6.))
+        .gap_1()
+        .rounded(px(4.))
+        .whitespace_nowrap()
+        .text_size(px(11.))
+        .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
+        .child(mark)
+        .child(label)
 }
 
 pub(crate) fn ghost_button(
@@ -248,6 +270,31 @@ pub(crate) fn chevron(direction: ChevronDirection, color: Hsla) -> impl IntoElem
         },
     )
     .size(px(12.))
+    .flex_none()
+}
+
+/// The funnel that marks a filtered column in headers and in the status bar.
+pub(crate) const FUNNEL_WIDTH: f32 = 10.;
+
+pub(crate) fn paint_funnel(origin: Point<Pixels>, color: Hsla, window: &mut Window) {
+    for (y, width) in [(0., FUNNEL_WIDTH), (2., 7.), (4., 4.), (6., 2.)] {
+        window.paint_quad(fill(
+            Bounds::new(
+                origin + point(px((FUNNEL_WIDTH - width) / 2.), px(y)),
+                size(px(width), px(2.)),
+            ),
+            color,
+        ));
+    }
+}
+
+pub(crate) fn funnel_icon(color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| paint_funnel(bounds.origin, color, window),
+    )
+    .w(px(FUNNEL_WIDTH))
+    .h(px(8.))
     .flex_none()
 }
 

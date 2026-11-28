@@ -1,5 +1,5 @@
 //! Painting a frame of the grid: body cells, row-number gutter, header and scrollbar thumbs.
-use super::{layout::FUNNEL_WIDTH, *};
+use super::*;
 
 pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     let l = &frame.layout;
@@ -276,19 +276,11 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                         if let Some(active) = header.funnel {
                             let color = if active { colors.accent } else { muted };
                             let left = Layout::funnel_left(right);
-                            for (dy, line_width) in
-                                [(0., FUNNEL_WIDTH), (2., 7.), (4., 4.), (6., 2.)]
-                            {
-                                window.paint_quad(fill(
-                                    rect(
-                                        left + (FUNNEL_WIDTH - line_width) / 2.,
-                                        11. + dy,
-                                        line_width,
-                                        2.,
-                                    ),
-                                    color,
-                                ));
-                            }
+                            crate::ui::paint_funnel(
+                                origin + point(px(left), px(11.)),
+                                color,
+                                window,
+                            );
                         }
                     },
                 );

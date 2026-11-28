@@ -14,6 +14,7 @@ pub const GROUPS: &[&str] = &[
     "range",
     "chart",
     "columns",
+    "conditions",
     "cell",
     "preferences",
     "corrupt",
@@ -43,6 +44,7 @@ pub fn run_group(
         "range" => range(&mut open(Some(size(px(680.), px(580.))))?),
         "chart" => chart(&mut open(None)?),
         "columns" => columns(&mut open(None)?),
+        "conditions" => conditions(&mut open(None)?),
         "cell" => cell(&mut open(None)?),
         "preferences" => preferences(&mut open(None)?),
         "corrupt" => corrupt(&mut open(None)?),
@@ -78,10 +80,10 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     narrow.click_label("Deselect all", None)?;
     narrow.click_label("Blackwall, 16 rows", None)?;
     narrow.click_label("Apply", None)?;
-    narrow.click_label("1 filtered", None)?;
+    narrow.click_label("1 filter", None)?;
     narrow.capture(
         "16b-filter-summary",
-        "Show column Station",
+        "Clear filter on Station",
         None,
         false,
         None,
@@ -181,7 +183,7 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
         None,
     )?;
     s.click_label("Sort Ascending", None)?;
-    s.require_label("1 sorted", None)?;
+    s.require_label("1 sort", None)?;
     s.action("columns")?;
     s.click_label("Find column", None)?;
     s.input("Water")?;
@@ -227,12 +229,34 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
     };
     s.capture(
         "21-sort",
-        "2 sorted",
+        "2 sorts",
         Some(Role::Button),
         false,
         None,
         Some(&mut verify),
     )
+}
+
+fn conditions(s: &mut CaptureSession) -> Result<()> {
+    s.click_cell("Station", 0, MouseButton::Left)?;
+    s.action("filter")?;
+    s.click_label("Deselect all", None)?;
+    s.click_label("Blackwall, 16 rows", None)?;
+    s.click_label("Deptford, 16 rows", None)?;
+    s.click_label("Apply", None)?;
+    s.click_cell("Source", 0, MouseButton::Left)?;
+    s.key("cmd-alt-shift-l")?;
+    for column in ["Water temperature", "Salinity"] {
+        s.click_header(column, MouseButton::Right)?;
+        s.click_label("Sort Ascending", None)?;
+    }
+    s.click_cell("Remarks", 0, MouseButton::Left)?;
+    s.capture("40-conditions", "2 filters", None, false, None, None)?;
+    s.click_label("2 filters", Some(Role::Button))?;
+    s.capture("41-filter-summary", "2 filters", None, false, None, None)?;
+    s.key("escape")?;
+    s.click_label("2 sorts", Some(Role::Button))?;
+    s.capture("42-sort-summary", "2 sorts", None, false, None, None)
 }
 
 fn cell(s: &mut CaptureSession) -> Result<()> {

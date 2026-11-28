@@ -4,7 +4,10 @@
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use super::*;
-use crate::table::columns::{TableColumns, VisibleCol};
+use crate::{
+    table::columns::{TableColumns, VisibleCol},
+    ui::FUNNEL_WIDTH,
+};
 
 /// Keep a reveal anchored to its column while layout measures the surrounding widths.
 #[derive(Clone, Copy, PartialEq)]
@@ -236,7 +239,8 @@ impl Layout {
         Some((first.x, last.right()))
     }
 
-    /// The left edge of the funnel glyph in the header of the column ending at `right`.
+    /// The left edge of the funnel glyph in the header of the column ending at `right`. The
+    /// glyph ends one point into the header's right padding.
     pub(super) fn funnel_left(right: f32) -> f32 {
         right - PAD + 1. - FUNNEL_WIDTH
     }
@@ -381,8 +385,6 @@ impl HeaderPart {
     }
 }
 
-/// The funnel glyph's width. It ends one point into the header's right padding.
-pub(super) const FUNNEL_WIDTH: f32 = 10.;
 /// How far left of the glyph a press still opens the filter.
 const FUNNEL_SLOP: f32 = 5.;
 

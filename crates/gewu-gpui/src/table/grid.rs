@@ -202,9 +202,18 @@ impl GridModel {
     /// measures the columns around it.
     pub(super) fn reveal(&mut self, cell: Cell, columns: &TableColumns, layout: &Layout) {
         self.scroll.reveal(cell.row.0);
+        self.reveal_column(cell.column, columns, layout);
+    }
+
+    pub(super) fn reveal_column(
+        &mut self,
+        column: VisibleCol,
+        columns: &TableColumns,
+        layout: &Layout,
+    ) {
         self.horizontal = HorizontalScroll::Reveal {
             from: self.scroll_x(columns, layout),
-            column: columns[cell.column].id,
+            column: columns[column].id,
         };
     }
 

@@ -6,6 +6,7 @@ use gpui_kit::{
         searchable_list::{SearchableListItem, SearchableVec},
         select::{Select, SelectEvent, SelectState},
     },
+    prelude::FluentBuilder,
     *,
 };
 
@@ -57,8 +58,17 @@ impl<T: Clone + PartialEq> SearchableListItem for Choice<T> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChoiceStyle {
+    /// A bordered field.
+    Field,
+    /// A row of a compact popover, filled only under the pointer.
+    Row,
+}
+
 pub(crate) struct ChoiceField<T> {
     pub id: ElementId,
+    pub style: ChoiceStyle,
     pub label: &'static str,
     pub options: Vec<Choice<T>>,
     pub selected: Option<T>,
@@ -137,7 +147,26 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
         }
         // The product owns the trigger frame. Select retains the popup, keyboard handling
         // and accessibility relationship between the trigger and the list.
-        let frame = crate::ui::input_frame(div(), !empty, &select.focus_handle(cx), window, cx);
+        let focus = select.focus_handle(cx);
+        let (frame, height) = match self.style {
+            ChoiceStyle::Field => (
+                crate::ui::input_frame(div(), !empty, &focus, window, cx),
+                px(28. - 2. / window.scale_factor()),
+            ),
+            ChoiceStyle::Row => {
+                let colors = crate::theme::GewuPalette::get(cx);
+                let focused = focus.is_focused(window) && window.last_input_was_keyboard();
+                let frame = div()
+                    .min_w_0()
+                    .rounded(px(6.))
+                    .when(!empty, |row| {
+                        row.hover(move |s| s.bg(colors.button_secondary_hover))
+                    })
+                    .when(empty, |row| row.opacity(crate::theme::DISABLED_OPACITY))
+                    .when(focused, |row| row.shadow(colors.focus_shadows()));
+                (frame, px(crate::ui::compact::ROW_HEIGHT))
+            }
+        };
         let trigger = Select::new(&select)
             .appearance(false)
             .id(self.id)
@@ -147,7 +176,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             .disabled(empty)
             .small()
             .border_0()
-            .h(px(28. - 2. / window.scale_factor()))
+            .h(height)
             .text_size(px(13.))
             .rounded(px(6.))
             .w_full()

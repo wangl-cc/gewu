@@ -161,7 +161,8 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 - **错误页 `Technical details`**：放入 `12pt` 内边距、`6pt` 圆角的统一浅底（`surface`）细边（`border`）可滚动诊断框中，正文使用 `12pt` 等宽字体。
 - **暗色右键菜单（修复 `dark/18`）**：上下文菜单容器统一采用 `elevated` + `elevated_border` + 柔和投影，菜单项行高收紧至 `24–26pt`。
 - **次级按钮全应用唯一化（修复 `19b`）**：`Visible columns` 顶部的 `Show matching` / `Hide matching` 与底部按钮统一使用标准 `button_secondary`，取消白底细边异形按钮。
-- **`Active filters` 筛选摘要规整（修复 `16b`）**：每条条件行左侧放置定位图标与列名，右侧将 `Clear` 按钮右对齐推至行尾；条件详情使用 `11pt` `muted_foreground` 紧贴列名下方对齐排列。
+- **状态栏条件摘要（`16b`、`41`、`42`）**：触发器平时无底色，文字 `11pt` `muted_foreground`，前置表头同款漏斗或排序图标；悬停与展开时才有底色。
+- **小弹层**：点一下就生效的弹层（筛选摘要、排序摘要）没有标题和 `Done`，宽度随内容取 `240–320pt`，行高 `24pt`，正文 `13pt`、说明 `11pt`；操作为整行文字或 `22pt` 图标按钮，仅悬停时有底色。
 - **`File Info` 顺手微调（低优先级，不强求）**：按 `12–16pt` 间距标尺适当收紧 [shell/info.rs](../../../crates/gewu-gpui/src/shell/info.rs) 标签列与数值列之间的宽空白。
 
 ---

@@ -18,7 +18,7 @@ File > Open Recent lists successfully opened documents in most-recent-first orde
 
 ## Status bar
 
-When filters are active, the status bar shows the result and source row counts, plus clickable counts of filtered and sorted columns. The filter summary can locate a column in the table or clear one or all filters; the sort summary opens the sort editor. The summaries describe the applied result while a new query is pending.
+When filters are active, the status bar shows the result and source row counts, plus clickable counts of filters and sorts. The filter summary lists each column with its condition: clicking one scrolls to the column and opens its filter editor under the header, and filters can be cleared one at a time or all together. The sort summary edits the rules in place. A summary stays open while conditions remain. The summaries describe the applied result while a new query is pending.
 
 Status bar counts, Find counts, and Inspector row and missing-value counts use thousands separators.
 
@@ -28,7 +28,7 @@ When filters match no rows, the table keeps its headers visible and offers actio
 
 Headers show the column name and type. Active filters use a highlighted funnel, with condition details in the header tooltip and the filter editor. Unfiltered funnels appear on hover or on the selected column, with space reserved so the header stays stable. Sorting shows its direction and, only for multiple sort keys, priority.
 
-The header menu offers sorting, filtering and clearing for its column. View > Sort… opens the sort editor as a sheet, including when no sort is active; the status bar opens it as a popover. The editor supports ordered rules, drag reordering and contextual and accessibility move actions; replacing a rule's column keeps its priority and direction. Clear All Sorting is in the sort editor and header menu; Clear All Filters is in the Filter menu.
+The header menu offers sorting, filtering and clearing for its column. View > Sort… opens the sort editor as a sheet, including when no sort is active; the status bar opens a compact form of it as a popover. Both support ordered rules and reorder them by dragging, with the context menu, with Option-Up and Option-Down while a rule has focus, and with accessibility actions; replacing a rule's column keeps its priority and direction. Clear All Sorting is in the sort editors and header menu; Clear All Filters is in the Filter menu.
 
 View > Columns… and the header menu open column management as a sheet. It can show or hide all search matches in one change, and confirms when hiding clears filters or sorting. Restore default order returns visible columns to their source order and keeps their widths, visibility, selection, filters and sorting. Columns and Sort have no permanent toolbar buttons.
 

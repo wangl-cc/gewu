@@ -13,7 +13,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        use crate::panels::choice::{Choice, ChoiceField, column_labels};
+        use crate::panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels};
 
         let columns = self
             .columns
@@ -39,6 +39,7 @@ impl Inspector {
         });
         let field = ChoiceField {
             id: title.into(),
+            style: ChoiceStyle::Field,
             label: title,
             options,
             selected: Some(selected),
