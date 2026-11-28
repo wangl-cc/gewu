@@ -73,12 +73,22 @@ fn overview(s: &mut CaptureSession) -> Result<()> {
 fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> {
     wide.click_cell("Station", 0, MouseButton::Left)?;
     wide.action("filter")?;
-    wide.capture("10-value-filter", "Deselect all", None, false, None, None)?;
+    wide.capture("10-value-filter", "Select All", None, false, None, None)?;
+    wide.click_label("Text", Some(Role::Tab))?;
+    wide.capture("11-text-filter", "Match case", None, false, None, None)?;
 
     narrow.click_cell("Station", 0, MouseButton::Left)?;
     narrow.action("filter")?;
-    narrow.click_label("Deselect all", None)?;
+    narrow.click_label("Select All", None)?;
     narrow.click_label("Blackwall, 16 rows", None)?;
+    narrow.capture(
+        "10b-value-filter-mixed",
+        "Select All",
+        None,
+        false,
+        None,
+        None,
+    )?;
     narrow.click_label("Apply", None)?;
     narrow.click_label("1 filter", None)?;
     narrow.capture(
@@ -240,7 +250,7 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
 fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.click_cell("Station", 0, MouseButton::Left)?;
     s.action("filter")?;
-    s.click_label("Deselect all", None)?;
+    s.click_label("Select All", None)?;
     s.click_label("Blackwall, 16 rows", None)?;
     s.click_label("Deptford, 16 rows", None)?;
     s.click_label("Apply", None)?;

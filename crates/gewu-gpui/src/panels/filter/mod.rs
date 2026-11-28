@@ -21,7 +21,7 @@ use gpui_kit::{
 use super::{
     charts,
     draft::{Draft, MissingPolicy, Mode},
-    row, section,
+    row,
 };
 
 const PREVIEW_BINS: u32 = 40;

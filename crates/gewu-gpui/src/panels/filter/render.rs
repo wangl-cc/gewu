@@ -2,7 +2,9 @@
 use base::TestSupportExt;
 
 use super::*;
-use crate::ui::{button, checkbox, segment, segmented_radios, segmented_tabs};
+use crate::ui::{
+    ButtonTone, checkbox, compact, compact_button, segment, segmented_radios, segmented_tabs,
+};
 
 impl FilterEditor {
     pub(super) fn applied_has_missing_rule(&self) -> bool {
@@ -31,6 +33,7 @@ impl FilterEditor {
         cx: &App,
     ) -> impl IntoElement + use<> {
         crate::ui::input_frame(div().id(label), true, &input.focus_handle(cx), window, cx)
+            .h(px(compact::ROW_HEIGHT))
             .px_2()
             .flex()
             .items_center()
@@ -56,11 +59,18 @@ impl FilterEditor {
             .gap_1()
             .child(
                 div()
-                    .text_xs()
+                    .text_size(px(11.))
                     .text_color(colors.muted_foreground)
                     .child(label),
             )
             .child(control)
+    }
+
+    fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+        div()
+            .text_size(px(11.))
+            .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
+            .child(text.into())
     }
 
     pub(super) fn include_missing(&self, count: u64, cx: &mut Context<Self>) -> base::Checkbox {
@@ -86,20 +96,21 @@ impl Render for FilterEditor {
         let mut panel = crate::ui::elevated(div().id("filter-editor"), window, cx)
             .overflow_y_scroll()
             .max_h_full()
-            .w(px(368.).min(window.viewport_size().width))
+            .role(Role::Group)
+            .aria_label(format!("Filter {}", self.column.name))
+            .w(px(300.).min(window.viewport_size().width))
             .flex()
             .flex_col()
             .gap_3()
             .p_3()
-            .text_sm()
-            .child(section(format!("Filter · {}", self.column.name)));
+            .text_size(px(13.));
         if self.draft.mode == Mode::Values
             && self
                 .draft
                 .facet()
                 .is_some_and(|facet| facet.values.is_none())
         {
-            panel = panel.child(self.draft.exact_description());
+            panel = panel.child(Self::note(self.draft.exact_description(), cx));
         } else if let Some(applied) = self
             .snapshot
             .query()
@@ -107,7 +118,10 @@ impl Render for FilterEditor {
             .iter()
             .find(|f| f.column == self.column.id)
         {
-            panel = panel.child(super::super::filter_description(&applied.filter));
+            panel = panel.child(Self::note(
+                super::super::filter_description(&applied.filter),
+                cx,
+            ));
         }
         if let Some(error) = self.load_error() {
             panel = panel.child(
@@ -122,7 +136,8 @@ impl Render for FilterEditor {
                 has_choices || self.draft.has_exact_condition(),
             );
             if modes.len() > 1 {
-                let mut tabs = segmented_tabs("filter-tabs", "Filter mode", window, cx);
+                let mut tabs = segmented_tabs("filter-tabs", "Filter mode", window, cx)
+                    .h(px(compact::ROW_HEIGHT));
                 for mode in modes {
                     let name = match mode {
                         Mode::Values if has_choices => "Values",
@@ -183,7 +198,8 @@ impl Render for FilterEditor {
                     || self.draft.missing != MissingPolicy::Include
                     || self.applied_has_missing_rule());
             if show_missing_policy {
-                let mut choices = segmented_radios("missing-policy", "Missing values", window, cx);
+                let mut choices = segmented_radios("missing-policy", "Missing values", window, cx)
+                    .h(px(compact::ROW_HEIGHT));
                 for (id, label, policy) in [
                     ("exclude-missing", "Exclude", MissingPolicy::Exclude),
                     ("include-missing", "Include", MissingPolicy::Include),
@@ -200,50 +216,57 @@ impl Render for FilterEditor {
                         .on_change(move |_, ev, w, cx| select(ev, w, cx));
                     choices = choices.child(segment(radio, label, selected, cx));
                 }
-                panel =
-                    panel.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(div().text_xs().text_color(colors.muted_foreground).child(
-                                format!(
+                panel = panel.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(colors.muted_foreground)
+                                .child(format!(
                                     "Missing values ({})",
                                     crate::ui::messages::format_count(facet.null_count)
-                                ),
-                            ))
-                            .child(choices),
-                    );
+                                )),
+                        )
+                        .child(choices),
+                );
             }
         } else if self.load_error().is_none() {
-            panel = panel.child("Loading filter choices…");
+            panel = panel.child(Self::note("Loading filter choices…", cx));
         }
         panel
             .child(
                 row()
                     .w_full()
                     .child(
-                        button("reset-filter", "Reset", false, cx).on_click(
-                            cx.listener(|editor, _, window, cx| editor.reset(window, cx)),
-                        ),
+                        compact_button("reset-filter", "Reset", ButtonTone::Ghost, false, cx)
+                            // Without a fill, its label aligns with the fields above.
+                            .ml(px(-8.))
+                            .on_click(
+                                cx.listener(|editor, _, window, cx| editor.reset(window, cx)),
+                            ),
                     )
                     .child(div().flex_1())
                     .child(
-                        button("cancel-filter", "Cancel", false, cx)
+                        compact_button("cancel-filter", "Cancel", ButtonTone::Ghost, false, cx)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(FilterEvent::Close))),
                     )
                     .child(
-                        button("apply-filter", "Apply", true, cx)
-                            .disabled(self.draft.facet().is_none() || self.load_error().is_some())
-                            .on_click(cx.listener(|editor, _, _, cx| {
-                                editor.draft.search = editor.text.read(cx).value().to_string();
-                                editor.draft.low = editor.low.read(cx).value().to_string();
-                                editor.draft.high = editor.high.read(cx).value().to_string();
-                                cx.emit(FilterEvent::Apply(
-                                    editor.column.id,
-                                    editor.draft.filter(),
-                                ));
-                            })),
+                        compact_button(
+                            "apply-filter",
+                            "Apply",
+                            ButtonTone::Primary,
+                            self.draft.facet().is_none() || self.load_error().is_some(),
+                            cx,
+                        )
+                        .on_click(cx.listener(|editor, _, _, cx| {
+                            editor.draft.search = editor.text.read(cx).value().to_string();
+                            editor.draft.low = editor.low.read(cx).value().to_string();
+                            editor.draft.high = editor.high.read(cx).value().to_string();
+                            cx.emit(FilterEvent::Apply(editor.column.id, editor.draft.filter()));
+                        })),
                     ),
             )
             .test_support()

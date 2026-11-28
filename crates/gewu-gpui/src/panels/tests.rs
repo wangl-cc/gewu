@@ -79,12 +79,19 @@ fn selecting_one_exact_value_submits_a_filter_and_retains_alternatives_when_reop
             assert!(group.contains(&member.center()));
         }
         assert!(group.bottom() < w.find("apply-filter").bounds().top());
-        assert_eq!(w.find("all-values").disabled(), Some(true));
-        assert_ne!(w.find("no-values").disabled(), Some(true));
-        w.click("no-values", cx);
-        assert_ne!(w.find("all-values").disabled(), Some(true));
-        assert_eq!(w.find("no-values").disabled(), Some(true));
+        let select_all = |w: &gpui_kit::Window| {
+            let all = w.find("all-values");
+            (all.checked(), all.indeterminate())
+        };
+        assert_eq!(select_all(w).0, Some(true));
+        w.click("all-values", cx);
+        assert_eq!(select_all(w).0, Some(false));
         assert!(w.try_find("include-missing").is_none());
+        w.click(("facet", 0usize), cx);
+        assert_eq!(select_all(w).1, Some(true));
+        w.click("all-values", cx);
+        assert_eq!(select_all(w).0, Some(true));
+        w.click("all-values", cx);
         w.click(("facet", 0usize), cx);
         w.click("apply-filter", cx);
     });
@@ -480,7 +487,10 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
             plot.bottom() < low.top(),
             "bounds belong below the histogram"
         );
-        assert_eq!(low.size.height, gpui_kit::px(28.));
+        assert_eq!(
+            low.size.height,
+            gpui_kit::px(crate::ui::compact::ROW_HEIGHT)
+        );
         assert_eq!(low.size.height, high.size.height);
         assert_eq!(low.top(), high.top());
         assert!(low.right() < high.left());
@@ -640,7 +650,7 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
             assert!(label.len() < 120 && !label.contains(['\r', '\n']));
             assert!(control.bounds().size.height < px(60.));
         }
-        w.click("no-values", cx);
+        w.click("all-values", cx);
         w.find("Search values").bounds().center()
     });
     ui.simulate_click(search, Default::default());

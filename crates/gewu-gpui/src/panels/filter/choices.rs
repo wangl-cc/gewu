@@ -1,7 +1,9 @@
 //! Bounded display labels are independent of the full values used for searching and selection.
-use base::TestSupportExt;
+use base::{CheckboxState, TestSupportExt};
+use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
+use crate::ui::compact;
 
 pub(super) struct ChoiceRow {
     label: SharedString,
@@ -102,13 +104,14 @@ impl FilterEditor {
                     .accessibility_label(choice.accessible.clone())
                     .flex_none()
                     .px_2()
-                    .h(px(27.))
+                    .h(px(compact::ROW_HEIGHT))
+                    .rounded(px(6.))
                     .hover(move |s| s.bg(colors.button_secondary_hover))
                     .child(
                         div()
                             .ml_auto()
                             .flex_none()
-                            .text_xs()
+                            .text_size(px(11.))
                             .font_features(crate::theme::tabular_digits())
                             .text_color(colors.muted_foreground)
                             .child(choice.count.clone()),
@@ -122,19 +125,30 @@ impl FilterEditor {
             && (!show_missing || self.draft.missing != MissingPolicy::Exclude);
         let none_selected = (0..self.rows.len()).all(|i| !self.draft.value_checked(i))
             && (!show_missing || self.draft.missing == MissingPolicy::Exclude);
-        let mut actions = crate::ui::list_action_bar(cx);
-        for (id, label, all, disabled) in [
-            ("all-values", "Select all", true, all_selected),
-            ("no-values", "Deselect all", false, none_selected),
-        ] {
-            actions = actions.child(crate::ui::compact_button(id, label, disabled, cx).on_click(
-                cx.listener(move |editor, _, _, cx| {
-                    editor.draft.select_all(all);
-                    cx.notify();
-                }),
-            ));
-        }
-        let search_field = crate::ui::search_input("Search values", &self.search, window, cx);
+        let state = if all_selected {
+            CheckboxState::Checked
+        } else if none_selected {
+            CheckboxState::Unchecked
+        } else {
+            CheckboxState::Indeterminate
+        };
+        let select_all = crate::ui::checkbox_state(
+            "all-values",
+            "Select All",
+            state,
+            cx,
+            cx.listener(move |editor, _, _, cx| {
+                editor.draft.select_all(!all_selected);
+                cx.notify();
+            }),
+        )
+        .flex_none()
+        .px_2()
+        .h(px(compact::ROW_HEIGHT))
+        .rounded(px(6.))
+        .hover(move |s| s.bg(colors.button_secondary_hover));
+        let search_field = crate::ui::search_input("Search values", &self.search, window, cx)
+            .h(px(compact::ROW_HEIGHT));
         div().flex().flex_col().gap_2().child(search_field).child(
             div()
                 .id("value-selection")
@@ -142,21 +156,19 @@ impl FilterEditor {
                 .aria_label("Value selection")
                 .flex()
                 .flex_col()
-                .overflow_hidden()
-                .rounded_md()
-                .border_1()
-                .border_color(colors.border)
-                .bg(colors.canvas)
-                .child(actions)
+                .child(select_all)
+                .child(compact::separator(window, cx))
                 .child(list)
-                .children(show_missing.then(|| {
-                    div()
-                        .border_t_1()
-                        .border_color(colors.border)
-                        .px_2()
-                        .py_1()
-                        .child(self.include_missing(facet.null_count, cx))
-                }))
+                .when(show_missing, |group| {
+                    group.child(compact::separator(window, cx)).child(
+                        self.include_missing(facet.null_count, cx)
+                            .flex_none()
+                            .px_2()
+                            .h(px(compact::ROW_HEIGHT))
+                            .rounded(px(6.))
+                            .hover(move |s| s.bg(colors.button_secondary_hover)),
+                    )
+                })
                 .test_support(),
         )
     }
