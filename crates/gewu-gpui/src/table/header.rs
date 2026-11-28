@@ -1,12 +1,13 @@
 //! Column measurement and hover targets share the canvas's actual bounds.
 use super::{columns::VisibleCol, *};
+use crate::ui::marks::{MARK_SIZE, Mark};
 
 const SAMPLE_ROWS: u64 = 128;
 const INITIAL_MAX: f32 = 320.;
 const FIT_MAX: f32 = 800.;
 pub(super) const NAME_SIZE: f32 = 12.;
 pub(super) const TYPE_SIZE: f32 = 10.5;
-pub(super) const SORT_SIZE: f32 = 10.;
+pub(super) const PRIORITY_SIZE: f32 = 10.;
 pub(super) const SORT_GAP: f32 = 3.;
 pub(super) const HEADER_INSET: f32 = 2. * PAD + 16.;
 
@@ -30,12 +31,21 @@ impl Render for HeaderTip {
 }
 
 /// A sorted column's header marker: its direction, and its priority when several columns sort.
-pub(super) fn sort_marker(descending: bool, priority: usize, rules: usize) -> SharedString {
-    let arrow = if descending { "▼" } else { "▲" };
-    if rules > 1 {
-        format!("{arrow}{}", priority + 1).into()
-    } else {
-        SharedString::new_static(arrow)
+pub(super) struct SortMarker {
+    pub(super) mark: Mark,
+    pub(super) priority: Option<SharedString>,
+}
+
+impl SortMarker {
+    pub(super) fn new(descending: bool, priority: usize, rules: usize) -> Self {
+        Self {
+            mark: if descending {
+                Mark::Descending
+            } else {
+                Mark::Ascending
+            },
+            priority: (rules > 1).then(|| (priority + 1).to_string().into()),
+        }
     }
 }
 
@@ -151,10 +161,12 @@ impl TableView {
         self.data.prefetch([column], rows.clone());
         // Size for a future sort of any priority so sorting does not reflow measured columns.
         let last = self.data.snapshot().dataset().schema().fields().len();
-        let sort = [false, true].into_iter().fold(0.0f32, |width, descending| {
-            let marker = sort_marker(descending, last.saturating_sub(1), last);
-            width.max(measure(&marker, SORT_SIZE, FontWeight::NORMAL))
-        });
+        let sort = MARK_SIZE
+            + SortMarker::new(false, last.saturating_sub(1), last)
+                .priority
+                .map_or(0., |label| {
+                    measure(&label, PRIORITY_SIZE, FontWeight::NORMAL)
+                });
         let mut width = (measure(
             &self.data.columns.entry(column).label,
             NAME_SIZE,

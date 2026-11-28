@@ -66,12 +66,12 @@ fn header_parts_share_one_funnel_and_divider_geometry() {
         vertical: VerticalScroll::new(2, ROW_HEIGHT.into(), 168.),
     };
     let right = 120.;
-    assert_eq!(Layout::funnel_left(right), right - PAD - 9.);
+    assert_eq!(Layout::funnel_left(right), right - PAD - 11.);
     for (x, part) in [
         (19., None),
         (21., Some(HeaderPart::Title(col(0)))),
-        (right - PAD - 14.5, Some(HeaderPart::Title(col(0)))),
-        (right - PAD - 14., Some(HeaderPart::Funnel(col(0)))),
+        (right - PAD - 16.5, Some(HeaderPart::Title(col(0)))),
+        (right - PAD - 16., Some(HeaderPart::Funnel(col(0)))),
         (right - 4.5, Some(HeaderPart::Funnel(col(0)))),
         (right - 4., Some(HeaderPart::Divider(col(0)))),
         (right + 4., Some(HeaderPart::Divider(col(0)))),

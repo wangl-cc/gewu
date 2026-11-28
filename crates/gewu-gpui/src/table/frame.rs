@@ -107,7 +107,7 @@ impl TableView {
                 let sort = sorts
                     .iter()
                     .position(|s| s.column == id)
-                    .map(|i| header::sort_marker(sorts[i].descending, i, sorts.len()));
+                    .map(|i| header::SortMarker::new(sorts[i].descending, i, sorts.len()));
                 let filtered = self.data.query().filters.iter().any(|f| f.column == id);
                 let selected = selection.is_some_and(|s| s.columns().contains(&column));
                 let show = filtered

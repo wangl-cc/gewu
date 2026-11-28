@@ -3,21 +3,26 @@ use std::borrow::Cow;
 
 use gpui_kit::{
     AssetSource, Result, SharedString,
-    assets::{Assets, icon_assets},
+    assets::{Assets, IconName, icon_assets},
 };
 
-icon_assets!(ExtraIcons, [
-    ArrowDownWideNarrow,
-    ArrowUpDown,
-    ArrowUpNarrowWide,
-    GripVertical,
-    X
-]);
+use crate::ui::marks::FILLED_FUNNEL;
+
+icon_assets!(ExtraIcons, [ArrowUpDown, Funnel, GripVertical, X]);
 
 pub(crate) struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == FILLED_FUNNEL {
+            let outline = ExtraIcons.load(&IconName::Funnel.path())?;
+            return Ok(outline.map(|svg| {
+                let svg = String::from_utf8_lossy(&svg);
+                svg.replace("fill=\"none\"", "fill=\"currentColor\"")
+                    .into_bytes()
+                    .into()
+            }));
+        }
         if let Some(icon) = ExtraIcons.load(path)? {
             return Ok(Some(icon));
         }

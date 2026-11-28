@@ -101,7 +101,7 @@ struct PaintCell {
 struct PaintHeader {
     name: SharedString,
     kind: SharedString,
-    sort: Option<SharedString>,
+    sort: Option<header::SortMarker>,
     funnel: Option<bool>,
     selected: bool,
 }

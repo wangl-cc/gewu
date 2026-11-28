@@ -1,6 +1,7 @@
 //! Shared low-level UI primitives styled with `GewuPalette`.
 pub(crate) mod compact;
 pub(crate) mod errors;
+pub(crate) mod marks;
 pub(crate) mod messages;
 
 use gpui_kit::{
@@ -270,31 +271,6 @@ pub(crate) fn chevron(direction: ChevronDirection, color: Hsla) -> impl IntoElem
         },
     )
     .size(px(12.))
-    .flex_none()
-}
-
-/// The funnel that marks a filtered column in headers and in the status bar.
-pub(crate) const FUNNEL_WIDTH: f32 = 10.;
-
-pub(crate) fn paint_funnel(origin: Point<Pixels>, color: Hsla, window: &mut Window) {
-    for (y, width) in [(0., FUNNEL_WIDTH), (2., 7.), (4., 4.), (6., 2.)] {
-        window.paint_quad(fill(
-            Bounds::new(
-                origin + point(px((FUNNEL_WIDTH - width) / 2.), px(y)),
-                size(px(width), px(2.)),
-            ),
-            color,
-        ));
-    }
-}
-
-pub(crate) fn funnel_icon(color: Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| paint_funnel(bounds.origin, color, window),
-    )
-    .w(px(FUNNEL_WIDTH))
-    .h(px(8.))
     .flex_none()
 }
 

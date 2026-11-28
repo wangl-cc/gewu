@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use super::*;
 use crate::{
     table::columns::{TableColumns, VisibleCol},
-    ui::FUNNEL_WIDTH,
+    ui::marks::MARK_SIZE,
 };
 
 /// Keep a reveal anchored to its column while layout measures the surrounding widths.
@@ -242,7 +242,7 @@ impl Layout {
     /// The left edge of the funnel glyph in the header of the column ending at `right`. The
     /// glyph ends one point into the header's right padding.
     pub(super) fn funnel_left(right: f32) -> f32 {
-        right - PAD + 1. - FUNNEL_WIDTH
+        right - PAD + 1. - MARK_SIZE
     }
 
     /// The divider band around the right edge of a visible column, clipped to the body.

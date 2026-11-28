@@ -1,5 +1,6 @@
 //! Painting a frame of the grid: body cells, row-number gutter, header and scrollbar thumbs.
 use super::*;
+use crate::ui::marks::{MARK_SIZE, Mark};
 
 pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     let l = &frame.layout;
@@ -214,16 +215,22 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                     color,
                 ));
                 let available = px((width - header::HEADER_INSET).max(0.));
-                let indicator = header.sort.as_ref().map(|label| {
-                    window.text_system().shape_line(
-                        label.clone(),
-                        px(header::SORT_SIZE),
-                        &[run(label.len(), text_color)],
-                        None,
-                    )
+                let indicator = header.sort.as_ref().map(|sort| {
+                    let priority = sort.priority.as_ref().map(|label| {
+                        window.text_system().shape_line(
+                            label.clone(),
+                            px(header::PRIORITY_SIZE),
+                            &[run(label.len(), muted)],
+                            None,
+                        )
+                    });
+                    (sort.mark, priority)
                 });
-                let name_width = indicator.as_ref().map_or(available, |line| {
-                    (available - line.width - px(header::SORT_GAP)).max(px(0.))
+                let indicator_width = |priority: &Option<ShapedLine>| {
+                    px(MARK_SIZE) + priority.as_ref().map_or(px(0.), |line| line.width)
+                };
+                let name_width = indicator.as_ref().map_or(available, |(_, priority)| {
+                    (available - indicator_width(priority) - px(header::SORT_GAP)).max(px(0.))
                 });
                 let mut name_run = run(header.name.len(), text_color);
                 name_run.font.weight = FontWeight::MEDIUM;
@@ -262,25 +269,28 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                             window,
                             cx,
                         );
-                        if let Some(line) = indicator {
-                            let at = px(x + PAD) + available - line.width;
-                            let _ = line.paint(
-                                origin + point(at, px(1.)),
-                                px(17.),
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
+                        if let Some((mark, priority)) = indicator {
+                            let at = px(x + PAD) + available - indicator_width(&priority);
+                            mark.paint(origin + point(at, px(3.5)), muted, window, cx);
+                            if let Some(line) = priority {
+                                let _ = line.paint(
+                                    origin + point(at + px(MARK_SIZE), px(1.)),
+                                    px(17.),
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            }
                         }
-                        if let Some(active) = header.funnel {
-                            let color = if active { colors.accent } else { muted };
+                        if let Some(filtered) = header.funnel {
+                            let (mark, color) = if filtered {
+                                (Mark::Filtered, colors.accent)
+                            } else {
+                                (Mark::Unfiltered, muted)
+                            };
                             let left = Layout::funnel_left(right);
-                            crate::ui::paint_funnel(
-                                origin + point(px(left), px(11.)),
-                                color,
-                                window,
-                            );
+                            mark.paint(origin + point(px(left), px(9.)), color, window, cx);
                         }
                     },
                 );
