@@ -5,7 +5,7 @@ use gpui_kit::{assets::IconName, base::TestSupportExt};
 use super::*;
 use crate::{
     table::Notice,
-    ui::{compact, messages::format_count},
+    ui::{compact, marks::Mark, messages::format_count},
 };
 
 /// The applied conditions a status-bar popover lists.
@@ -121,7 +121,7 @@ impl TableView {
             Summary::Filters => (
                 "filter-count",
                 "filter",
-                crate::ui::funnel_icon(colors.accent).into_any_element(),
+                Mark::Filtered.element(colors.accent).into_any_element(),
             ),
             Summary::Sorts => (
                 "sort-count",

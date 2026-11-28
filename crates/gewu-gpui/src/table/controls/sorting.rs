@@ -317,9 +317,9 @@ impl TableView {
             let raw = id.into_raw() as usize;
             let descending = sort.descending;
             let (direction, label) = if descending {
-                (IconName::ArrowDownWideNarrow, "Descending, sort ascending")
+                (IconName::ArrowDown, "Descending, sort ascending")
             } else {
-                (IconName::ArrowUpNarrowWide, "Ascending, sort descending")
+                (IconName::ArrowUp, "Ascending, sort descending")
             };
             panel = panel.child(
                 self.sort_rule(index, column, cx)

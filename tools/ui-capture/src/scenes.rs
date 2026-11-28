@@ -246,9 +246,12 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.click_label("Apply", None)?;
     s.click_cell("Source", 0, MouseButton::Left)?;
     s.key("cmd-alt-shift-l")?;
-    for column in ["Water temperature", "Salinity"] {
+    for (column, direction) in [
+        ("Water temperature", "Sort Ascending"),
+        ("Salinity", "Sort Descending"),
+    ] {
         s.click_header(column, MouseButton::Right)?;
-        s.click_label("Sort Ascending", None)?;
+        s.click_label(direction, None)?;
     }
     s.click_cell("Remarks", 0, MouseButton::Left)?;
     s.capture("40-conditions", "2 filters", None, false, None, None)?;
