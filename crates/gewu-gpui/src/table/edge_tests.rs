@@ -209,17 +209,18 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     assert_eq!(w.source_rows().len(), 5);
     w.ui.update(|window, cx| {
         let footer = window.find("document-footer").bounds();
-        let pill = window.find("filtered-count").bounds();
+        let pill = window.find("filter-count").bounds();
         assert_eq!(footer.size.height, base_footer_height);
         assert!(pill.top() > footer.top() && pill.bottom() < footer.bottom());
-        assert_eq!(window.find("filtered-count").label(), Some("1 filtered"));
-        window.click("filtered-count", cx);
+        assert_eq!(window.find("filter-count").label(), Some("1 filter"));
+        window.click("filter-count", cx);
     });
     w.settle();
-    w.ui.update(|window, cx| window.click(("locate-filter", raw), cx));
+    w.ui.update(|window, cx| window.click(("edit-filter", raw), cx));
     w.settle();
-    assert_eq!(w.selection().unwrap().head.column, col(1));
-    w.ui.update(|window, cx| window.click("filtered-count", cx));
+    assert_eq!(w.read(|t| t.filter_panel_column()), Some(score));
+    w.keys("escape");
+    w.ui.update(|window, cx| window.click("filter-count", cx));
     w.settle();
     w.ui.update(|window, cx| {
         window.click(("clear-filter", raw), cx);
@@ -228,10 +229,10 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
         assert!(table.requested_query().filters.is_empty());
         assert_eq!(table.data.query().filters.len(), 1);
         window.render_frame(cx);
-        assert_eq!(window.find("filtered-count").label(), Some("1 filtered"));
+        assert_eq!(window.find("filter-count").label(), Some("1 filter"));
     });
     w.settle();
-    assert!(w.ui.update(|window, _| window.try_find("filtered-count").is_none()));
+    assert!(w.ui.update(|window, _| window.try_find("filter-count").is_none()));
     assert_eq!(w.source_rows().len(), 5);
 }
 

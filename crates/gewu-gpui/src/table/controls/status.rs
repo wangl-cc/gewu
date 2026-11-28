@@ -1,10 +1,19 @@
 //! The table's contributions to the document status bar: counts, query state, notices and
 //! the applied-condition summaries with their popovers.
-use gewu_core::ViewRow;
-use gpui_kit::{assets::IconName, component::Icon};
+use gpui_kit::{assets::IconName, base::TestSupportExt};
 
 use super::*;
-use crate::{table::Notice, ui::messages::format_count};
+use crate::{
+    table::Notice,
+    ui::{compact, messages::format_count},
+};
+
+/// The applied conditions a status-bar popover lists.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Summary {
+    Filters,
+    Sorts,
+}
 
 impl TableView {
     /// Counts, query progress and operation notices for the document's status bar.
@@ -85,139 +94,189 @@ impl TableView {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let applied = self.data.query();
-        let mut summaries = Vec::new();
-        for (filters, count, id, noun) in [
-            (true, applied.filters.len(), "filtered-count", "filtered"),
-            (false, applied.sorts.len(), "sorted-count", "sorted"),
-        ] {
-            if count == 0 {
-                continue;
-            }
-            let open = matches!(
-                (&self.controls.drawer, filters),
-                (Some(Drawer::Filters), true) | (Some(Drawer::Sort { summary: true }), false)
-            );
-            let content = if open {
-                Some(if filters {
-                    self.filter_summary(window, cx)
-                } else {
-                    self.sort_panel(window, cx)
-                })
-            } else {
-                None
-            };
-            let label: SharedString = format!("{} {noun}", format_count(count as u64)).into();
-            let trigger = crate::ui::status_button(id, label, open, cx).aria_expanded(open);
-            summaries.push(
-                base::Popover::new(("status-summary", filters as usize))
-                    .anchor(Anchor::BottomRight)
-                    .offset(px(4.))
-                    .open(open)
-                    .overlay_closable(self.controls.menu.is_none())
-                    .trigger(trigger)
-                    .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
-                        if *open {
-                            t.controls.drawer = Some(if filters {
-                                Drawer::Filters
-                            } else {
-                                Drawer::Sort { summary: true }
-                            });
-                        } else if matches!(
-                            (&t.controls.drawer, filters),
-                            (Some(Drawer::Filters), true)
-                                | (Some(Drawer::Sort { summary: true }), false)
-                        ) {
-                            t.close_panel(w, cx);
-                        }
-                        cx.notify();
-                    }))
-                    .content(move |_, _, _| div().children(content))
-                    .into_any_element(),
-            );
-        }
-        summaries
+        [
+            (Summary::Filters, applied.filters.len()),
+            (Summary::Sorts, applied.sorts.len()),
+        ]
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(summary, count)| self.condition_summary(summary, count, window, cx))
+        .collect()
     }
 
-    pub(super) fn filter_summary(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn condition_summary(
+        &self,
+        summary: Summary,
+        count: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let mut panel = self.drawer("Active filters", window, cx);
+        let open = self.open_summary() == Some(summary);
+        let content = open.then(|| match summary {
+            Summary::Filters => self.filter_summary(window, cx),
+            Summary::Sorts => self.sort_summary(window, cx),
+        });
+        let (id, noun, mark) = match summary {
+            Summary::Filters => (
+                "filter-count",
+                "filter",
+                crate::ui::funnel_icon(colors.accent).into_any_element(),
+            ),
+            Summary::Sorts => (
+                "sort-count",
+                "sort",
+                compact::icon(IconName::ArrowUpDown, cx)
+                    .size(px(12.))
+                    .into_any_element(),
+            ),
+        };
+        let label = crate::counted(count as u64, noun);
+        base::Popover::new(id)
+            .anchor(Anchor::BottomRight)
+            .offset(px(4.))
+            .open(open)
+            .overlay_closable(self.controls.menu.is_none())
+            .when_some(self.controls.panel_focus.as_ref(), |popover, focus| {
+                popover.track_focus(focus)
+            })
+            .trigger(crate::ui::status_trigger(id, mark, label, open, cx))
+            .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
+                if *open {
+                    t.focus_panel(w, cx);
+                    t.controls.drawer = Some(match summary {
+                        Summary::Filters => Drawer::Filters,
+                        Summary::Sorts => Drawer::Sort { summary: true },
+                    });
+                } else if t.open_summary() == Some(summary) {
+                    t.close_panel(w, cx);
+                }
+                cx.notify();
+            }))
+            .content(move |_, _, _| div().children(content))
+            .into_any_element()
+    }
+
+    fn open_summary(&self) -> Option<Summary> {
+        match &self.controls.drawer {
+            Some(Drawer::Filters) => Some(Summary::Filters),
+            Some(Drawer::Sort { summary: true }) => Some(Summary::Sorts),
+            _ => None,
+        }
+    }
+
+    /// The surface of an open summary. It holds keyboard focus as its rows come and go.
+    pub(super) fn summary_surface(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        window: &Window,
+        cx: &App,
+    ) -> base::ObservedElement<Stateful<Div>> {
+        compact::surface(id, label, window, cx)
+            .when_some(self.controls.panel_focus.as_ref(), |surface, focus| {
+                surface.track_focus(focus)
+            })
+    }
+
+    fn filter_summary(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let colors = crate::theme::GewuPalette::get(cx);
+        let mut panel = self.summary_surface("filter-summary", "Active filters", window, cx);
         for entry in &self.data.query().filters {
             let id = entry.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
                 continue;
             };
             let raw = id.into_raw() as usize;
-            let row =
+            let description = crate::panels::filter_description(&entry.filter);
+            let edit = compact::row_button(
+                ("edit-filter", raw),
+                format!("Edit filter on {}, {description}", column.name),
+                cx,
+            )
+            .tooltip(crate::ui::tooltip(description.clone()))
+            .flex_1()
+            .min_w_0()
+            .child(
                 div()
+                    .flex_none()
+                    .max_w(px(140.))
+                    .truncate()
+                    .child(crate::table::data::preview_with_limit(&column.name, 36)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(colors.muted_foreground)
+                    .child(description),
+            )
+            .on_click(cx.listener(move |t, _, w, cx| t.edit_summarized_filter(id, w, cx)));
+            let clear = compact::icon_button(
+                ("clear-filter", raw),
+                format!("Clear filter on {}", column.name),
+                IconName::X,
+                cx,
+            )
+            .on_click(cx.listener(move |t, _, w, cx| {
+                t.set_filter(id, None, cx);
+                let emptied = t.requested_query().filters.is_empty();
+                t.summary_edited(emptied, w, cx);
+            }));
+            panel = panel.child(
+                div()
+                    .flex_none()
                     .flex()
-                    .gap_2()
                     .items_center()
-                    .child(
-                        crate::ui::ghost_button(
-                            ("locate-filter", raw),
-                            format!("Show column {}", column.name),
-                            false,
-                            false,
-                            cx,
-                        )
-                        .tooltip(crate::ui::tooltip("Show column"))
-                        .min_w_0()
-                        .gap(px(6.))
-                        .mx(px(-4.))
-                        .px(px(4.))
-                        .h(px(24.))
-                        .rounded(px(5.))
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(
-                            Icon::new(IconName::Locate)
-                                .size(px(13.))
-                                .text_color(colors.muted_foreground),
-                        )
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .child(crate::table::data::preview_with_limit(&column.name, 36)),
-                        )
-                        .on_click(cx.listener(move |t, _, w, cx| {
-                            t.commit_grid_layout(cx);
-                            if let Some(column) = t.data.columns.position(id) {
-                                let row = t.grid.selection().map_or(ViewRow(0), |s| s.head.row);
-                                let cell = Cell { column, row };
-                                t.reveal(cell);
-                                if row.0 < t.data.row_count() {
-                                    t.set_selection(Some(Selection::single(cell)), cx);
-                                }
-                            }
-                            t.close_panel(w, cx);
-                        })),
-                    )
-                    .child(div().flex_1())
-                    .child(button(("clear-filter", raw), "Clear", false, cx).on_click(
-                        cx.listener(move |t, _, w, cx| {
-                            t.close_panel(w, cx);
-                            t.set_filter(id, None, cx);
-                        }),
-                    ));
-            let detail = div()
-                .pl(px(19.))
-                .text_size(px(11.))
-                .text_color(colors.muted_foreground)
-                .child(crate::panels::filter_description(&entry.filter));
-            panel = panel.child(div().flex().flex_col().gap_0().child(row).child(detail));
+                    .gap_1()
+                    .child(edit)
+                    .child(clear),
+            );
         }
         if self.data.query().filters.len() > 1 {
-            panel = panel.child(super::footer().child(
-                button("clear-all-filters", "Clear all filters", false, cx).on_click(cx.listener(
-                    |t, _, w, cx| {
-                        t.close_panel(w, cx);
+            panel = panel.child(compact::separator(window, cx)).child(
+                compact::row_button("clear-all-filters", "Clear All Filters", cx)
+                    .child("Clear All Filters")
+                    .on_click(cx.listener(|t, _, w, cx| {
                         t.clear_filters(cx);
-                    },
-                )),
-            ));
+                        t.summary_edited(true, w, cx);
+                    })),
+            );
         }
         panel.into_any_element()
+    }
+
+    /// Leave the summary for the column's own filter editor, under its header.
+    fn edit_summarized_filter(
+        &mut self,
+        id: ColumnId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_panel(window, cx);
+        self.commit_grid_layout(cx);
+        if let Some(column) = self.data.columns.position(id) {
+            self.reveal_column(column);
+        }
+        self.filter_column(id, window, cx);
+    }
+
+    /// A summary closes with its last condition. Otherwise it keeps focus, which the control
+    /// that made the edit may take with it.
+    pub(super) fn summary_edited(
+        &mut self,
+        emptied: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if emptied {
+            self.close_panel(window, cx);
+        } else {
+            self.focus_panel(window, cx);
+        }
     }
 }
 

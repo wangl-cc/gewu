@@ -1,4 +1,4 @@
-//! Keyboard commands are scoped to the document, the focused grid or the focused scatter plot.
+//! Keyboard commands are scoped to the document, the focused grid, scatter plot or sort rule.
 use gewu_core::{ColumnId, ViewRow};
 use gpui_kit::{Action, App, KeyBinding, base::input};
 
@@ -18,7 +18,9 @@ gpui_kit::actions!(gewu, [
     PreviousPoint,
     NextPoint,
     RevealPoint,
-    ClearSorting
+    ClearSorting,
+    MoveRuleEarlier,
+    MoveRuleLater
 ]);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -106,6 +108,7 @@ pub(crate) fn init(cx: &mut App) {
     let table = Some("GewuGrid");
     let document = Some("GewuDocument");
     let scatter = Some("GewuScatter");
+    let sort_rule = Some("GewuSortRule");
     // The component library's debug inspector claims this chord globally, including inside a grid.
     #[cfg(all(debug_assertions, target_os = "macos"))]
     cx.bind_keys([KeyBinding::new(
@@ -131,6 +134,8 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("right", NextPoint, scatter),
         KeyBinding::new("enter", RevealPoint, scatter),
         KeyBinding::new("space", RevealPoint, scatter),
+        KeyBinding::new("alt-up", MoveRuleEarlier, sort_rule),
+        KeyBinding::new("alt-down", MoveRuleLater, sort_rule),
     ]);
     for (key, shifted, motion) in [
         ("up", "shift-up", Motion::Up),

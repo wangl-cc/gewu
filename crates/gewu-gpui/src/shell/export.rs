@@ -312,7 +312,7 @@ impl Render for ExportController {
                     .into(),
                 ))
                 .child(
-                    crate::ui::status_button("cancel-export", "Cancel export", false, cx).on_click(
+                    crate::ui::status_button("cancel-export", "Cancel export", cx).on_click(
                         cx.listener(|t, _, _, _| {
                             if let ExportController::Writing(active) = t {
                                 active.job.cancel();

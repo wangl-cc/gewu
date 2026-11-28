@@ -424,11 +424,11 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     assert!(w.read(|t| t.data.columns.position(group).is_some()));
     assert_eq!(w.source_rows(), [0, 2, 4]);
     click(&mut w, "close-table-drawer");
-    click(&mut w, "filtered-count");
+    click(&mut w, "filter-count");
     w.ui.update(|window, _| {
         assert!(
             window
-                .find(("locate-filter", group.into_raw() as usize))
+                .find(("edit-filter", group.into_raw() as usize))
                 .visible()
         );
     });
@@ -744,29 +744,38 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
     click(&mut w, ("facet", 0usize));
     click(&mut w, "apply-filter");
     assert!(w.read(|t| t.data.row_count() < 5));
-    click(&mut w, "filtered-count");
+    click(&mut w, "filter-count");
     w.ui.update(|window, _| {
-        let title = window.find("table-drawer-title").bounds();
-        let locate = window
-            .find(("locate-filter", ids[0].into_raw() as usize))
-            .bounds();
-        assert!((locate.left() - title.left()).abs() <= gpui_kit::px(5.));
         assert!(
-            window.find("table-drawer").bounds().bottom()
-                <= window.find("filtered-count").bounds().top()
+            window.find("filter-summary").bounds().bottom()
+                <= window.find("filter-count").bounds().top()
         );
         assert!(window.try_find("clear-all-filters").is_none());
-        assert!(window.try_find("close-table-drawer").is_none());
     });
+    click(&mut w, ("edit-filter", ids[0].into_raw() as usize));
+    w.ui.update(|window, _| assert!(window.try_find("filter-summary").is_none()));
+    assert_eq!(w.read(|t| t.filter_panel_column()), Some(ids[0]));
     w.keys("escape");
+    assert_eq!(w.read(|t| t.filter_panel_column()), None);
     w.click(w.cell(0, 1), Modifiers::default());
     w.keys("cmd-alt-shift-l");
-    click(&mut w, "filtered-count");
+    click(&mut w, "filter-count");
+    let grid = w.read(|t| t.focus.clone());
+    click(&mut w, ("clear-filter", ids[0].into_raw() as usize));
     w.ui.update(|window, _| {
-        assert!(window.try_find("close-table-drawer").is_none());
-        assert!(window.try_find("clear-all-filters").is_some());
+        assert!(window.find("filter-summary").visible());
+        assert!(window.try_find("clear-all-filters").is_none());
     });
+    w.keys("escape");
+    w.ui.update(|window, _| {
+        assert!(window.try_find("filter-summary").is_none());
+        assert!(grid.is_focused(window));
+    });
+    w.click(w.cell(0, 0), Modifiers::default());
+    w.keys("cmd-alt-shift-l");
+    click(&mut w, "filter-count");
     click(&mut w, "clear-all-filters");
+    w.ui.update(|window, _| assert!(grid.is_focused(window)));
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
     action(&mut w, EditSort);
     click(&mut w, "add-sort");
@@ -852,14 +861,49 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
     });
     assert_eq!(actual, [(ids[2], true), (ids[0], false)]);
     click(&mut w, "close-table-drawer");
-    click(&mut w, "sorted-count");
+    click(&mut w, "sort-count");
+    let focus = w.read(|table| table.controls.panel_focus.clone().unwrap());
     w.ui.update(|window, _| {
         assert!(
-            window.find("table-drawer").bounds().bottom()
-                <= window.find("sorted-count").bounds().top()
+            window.find("sort-summary").bounds().bottom()
+                <= window.find("sort-count").bounds().top()
+        );
+        assert!(window.try_find("close-table-drawer").is_none());
+        assert!(focus.is_focused(window));
+        assert_eq!(
+            window
+                .find(("sort-handle", ids[2].into_raw() as usize))
+                .value(),
+            Some("1 of 2")
         );
     });
-    click(&mut w, "clear-sorts");
+    // The rule keeps keyboard focus as it moves.
+    w.keys("tab alt-down");
+    let order = |w: &TableWindow| {
+        w.read(|t| {
+            t.data
+                .query()
+                .sorts
+                .iter()
+                .map(|s| s.column)
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(order(&w), [ids[0], ids[2]]);
+    w.keys("alt-up");
+    assert_eq!(order(&w), [ids[2], ids[0]]);
+    click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
+    assert!(!w.read(|t| t.data.query().sorts[0].descending));
+    click(&mut w, ("remove-sort", ids[2].into_raw() as usize));
+    w.ui.update(|window, cx| {
+        assert!(window.find("sort-summary").visible());
+        assert!(focus.contains_focused(window, cx));
+    });
+    click(&mut w, ("remove-sort", ids[0].into_raw() as usize));
+    w.ui.update(|window, _| {
+        assert!(window.try_find("sort-summary").is_none());
+        assert!(grid.is_focused(window));
+    });
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
 }
 

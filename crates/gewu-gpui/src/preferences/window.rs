@@ -3,7 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
 use crate::{
-    panels::choice::{Choice, ChoiceField},
+    panels::choice::{Choice, ChoiceField, ChoiceStyle},
     ui::{button, checkbox, segment, segmented_radios},
 };
 
@@ -157,6 +157,7 @@ impl Render for Settings {
                     div().w(px(196.)).child(
                         ChoiceField {
                             id,
+                            style: ChoiceStyle::Field,
                             label,
                             options,
                             selected: Some(selected),

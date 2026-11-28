@@ -353,6 +353,11 @@ impl TableView {
         self.grid.reveal(cell, &self.data.columns, &self.layout);
     }
 
+    fn reveal_column(&mut self, column: columns::VisibleCol) {
+        self.grid
+            .reveal_column(column, &self.data.columns, &self.layout);
+    }
+
     fn copy_cell_text(&mut self, text: String, cx: &mut Context<Self>) {
         self.copy_task = None;
         crate::platform::clipboard::write_text(text, cx);
