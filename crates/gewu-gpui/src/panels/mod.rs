@@ -86,13 +86,5 @@ fn row() -> Div {
     div().flex().items_center().flex_wrap().gap_1()
 }
 
-fn section(label: impl Into<SharedString>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(label.into()))
-}
-
 #[cfg(test)]
 mod tests;

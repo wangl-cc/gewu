@@ -377,7 +377,7 @@ fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
         w.settle();
     };
     edit(&mut w);
-    click(&mut w, "no-values");
+    click(&mut w, "all-values");
     click(&mut w, "apply-filter");
     assert!(w.source_rows().is_empty());
     w.keys("cmd-a down end");
@@ -399,7 +399,7 @@ fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
     click(&mut w, "apply-filter");
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
     edit(&mut w);
-    click(&mut w, "no-values");
+    click(&mut w, "all-values");
     click(&mut w, "apply-filter");
     click(&mut w, "empty-clear-filters");
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);

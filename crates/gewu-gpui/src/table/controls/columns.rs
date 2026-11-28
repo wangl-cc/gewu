@@ -94,12 +94,24 @@ impl TableView {
         panel = panel.child(crate::ui::search_input("find-column", search, window, cx));
         let actions = crate::ui::list_action_bar(cx)
             .child(
-                crate::ui::compact_button(show_id, show_label, show_disabled, cx)
-                    .on_click(cx.listener(move |t, _, _, cx| t.set_visible(&to_show, true, cx))),
+                crate::ui::compact_button(
+                    show_id,
+                    show_label,
+                    crate::ui::ButtonTone::Secondary,
+                    show_disabled,
+                    cx,
+                )
+                .on_click(cx.listener(move |t, _, _, cx| t.set_visible(&to_show, true, cx))),
             )
             .child(
-                crate::ui::compact_button("hide-matching", hide_label, hide_disabled, cx)
-                    .on_click(cx.listener(move |t, _, w, cx| t.request_hide(&matching, w, cx))),
+                crate::ui::compact_button(
+                    "hide-matching",
+                    hide_label,
+                    crate::ui::ButtonTone::Secondary,
+                    hide_disabled,
+                    cx,
+                )
+                .on_click(cx.listener(move |t, _, w, cx| t.request_hide(&matching, w, cx))),
             );
         let mut rows = div()
             .id("column-list")

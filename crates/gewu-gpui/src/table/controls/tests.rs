@@ -740,7 +740,7 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
     let mut w = window();
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     action(&mut w, EditFilter);
-    click(&mut w, "no-values");
+    click(&mut w, "all-values");
     click(&mut w, ("facet", 0usize));
     click(&mut w, "apply-filter");
     assert!(w.read(|t| t.data.row_count() < 5));

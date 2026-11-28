@@ -7,7 +7,7 @@ pub(crate) mod messages;
 use gpui_kit::{
     assets::IconName,
     base::{
-        self,
+        self, CheckboxState,
         input::{Input, InputState},
     },
     component::{Icon, tooltip::Tooltip},
@@ -22,7 +22,7 @@ pub(crate) enum ChevronDirection {
 }
 
 #[derive(Clone, Copy)]
-enum ButtonTone {
+pub(crate) enum ButtonTone {
     Primary,
     Secondary,
     Ghost,
@@ -145,13 +145,14 @@ pub(crate) fn button(
 pub(crate) fn compact_button(
     id: impl Into<ElementId>,
     label: &'static str,
+    tone: ButtonTone,
     disabled: bool,
     cx: &App,
 ) -> base::Button {
     labeled_button(
         id,
         label.into(),
-        ButtonTone::Secondary,
+        tone,
         ButtonSize::Compact,
         false,
         disabled,
@@ -468,11 +469,30 @@ pub(crate) fn checkbox(
     cx: &App,
     activate: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> base::Checkbox {
+    let state = if checked {
+        CheckboxState::Checked
+    } else {
+        CheckboxState::Unchecked
+    };
+    checkbox_state(id, label, state, cx, activate)
+}
+
+/// A checkbox over several others, mixed while they disagree.
+pub(crate) fn checkbox_state(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    state: CheckboxState,
+    cx: &App,
+    activate: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> base::Checkbox {
+    let checked = state == CheckboxState::Checked;
+    let mixed = state == CheckboxState::Indeterminate;
+    let filled = checked || mixed;
     let colors = crate::theme::GewuPalette::get(cx);
     let label = label.into();
     base::Checkbox::new(id)
         .accessibility_label(label.clone())
-        .checked(checked)
+        .state(state)
         .styles(|styles| {
             styles.disabled(|style| {
                 style
@@ -498,29 +518,34 @@ pub(crate) fn checkbox(
                 .justify_center()
                 .rounded(px(3.))
                 .border_1()
-                .border_color(if checked {
+                .border_color(if filled {
                     colors.accent
                 } else {
                     colors.muted_foreground
                 })
-                .bg(if checked {
-                    colors.accent
-                } else {
-                    colors.canvas
-                })
+                .bg(if filled { colors.accent } else { colors.canvas })
                 .group_hover("checkbox", move |s| {
-                    if checked {
+                    if filled {
                         s.bg(colors.accent_hover).border_color(colors.accent_hover)
                     } else {
                         s.border_color(colors.foreground)
                     }
                 })
                 .group_active("checkbox", move |s| {
-                    if checked {
+                    if filled {
                         s.bg(colors.accent_pressed())
                     } else {
                         s.bg(colors.button_secondary_hover)
                     }
+                })
+                .when(mixed, |box_| {
+                    box_.child(
+                        div()
+                            .w(px(8.))
+                            .h(px(1.6))
+                            .rounded_full()
+                            .bg(colors.accent_foreground),
+                    )
                 })
                 .when(checked, |box_| {
                     box_.child(
