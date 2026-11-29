@@ -172,16 +172,18 @@ pub(crate) fn shows_focus(has: bool, window: &Window) -> bool {
     has && window.is_window_active() && window.last_input_was_keyboard()
 }
 
-/// A ring around its parent, which has corners of `radius`.
+/// A ring around its parent, which has corners of `radius`. It stays `clearance` away from the
+/// sides, where a control without padding has content at its edge. Above and below, a line of
+/// text already has room.
 pub(crate) fn ring(radius: Pixels, clearance: Pixels, color: Hsla) -> Div {
-    let reach = FOCUS_WIDTH + clearance;
+    let side = FOCUS_WIDTH + clearance;
     div()
         .absolute()
-        .top(-reach)
-        .right(-reach)
-        .bottom(-reach)
-        .left(-reach)
+        .top(-FOCUS_WIDTH)
+        .right(-side)
+        .bottom(-FOCUS_WIDTH)
+        .left(-side)
         .border(FOCUS_WIDTH)
         .border_color(color)
-        .rounded(radius + reach)
+        .rounded(radius + FOCUS_WIDTH)
 }
