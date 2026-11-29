@@ -1,11 +1,16 @@
 //! Sizes and shapes by role, so feature code states what an element is instead of its pixels.
-use gpui_kit::Styled;
+use gpui_kit::{FontWeight, Styled};
 
 use crate::theme::metrics;
 
 pub(crate) trait RoleStyles: Styled {
     fn text_body(self) -> Self {
         self.text_size(metrics::TEXT_BODY)
+    }
+
+    fn text_empty_title(self) -> Self {
+        self.text_size(metrics::TEXT_EMPTY_TITLE)
+            .font_weight(FontWeight::SEMIBOLD)
     }
 
     fn text_secondary(self) -> Self {

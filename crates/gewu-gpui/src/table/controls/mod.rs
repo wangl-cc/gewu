@@ -428,7 +428,7 @@ impl TableView {
             .flex_col()
             .gap_3()
             .p_3()
-            .text_sm()
+            .text_body()
             .child(
                 div()
                     .id("table-drawer-title")

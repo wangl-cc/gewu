@@ -110,7 +110,7 @@ fn labeled_button(
             .h_compact()
             .px(px(8.))
             .rounded_compact()
-            .text_size(px(11.5))
+            .text_secondary()
             .font_weight(FontWeight::MEDIUM),
         ButtonSize::Status => control
             .h_status()
@@ -247,7 +247,7 @@ pub(crate) fn disclosure(
         .items_center()
         .justify_start()
         .gap_1()
-        .text_xs()
+        .text_secondary()
         .text_color(colors.muted_foreground)
         .cursor_pointer()
         .child(chevron(direction, colors.muted_foreground))
@@ -308,7 +308,11 @@ pub(crate) fn tooltip(
     text: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text = text.into();
-    move |window, cx| Tooltip::new(text.clone()).build(window, cx)
+    move |window, cx| {
+        Tooltip::new(text.clone())
+            .text_secondary()
+            .build(window, cx)
+    }
 }
 
 pub(crate) fn input_frame<T: Styled + InteractiveElement + FluentBuilder>(
@@ -450,7 +454,7 @@ pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + F
         .h_full()
         .rounded_small()
         .cursor_pointer()
-        .text_size(px(12.))
+        .text_body()
         .text_color(colors.foreground)
         .when(selected, |c| {
             c.bg(colors.raised)

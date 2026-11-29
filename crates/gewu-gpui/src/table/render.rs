@@ -1,6 +1,7 @@
 //! The grid's element tree: the painted canvas, its input handlers and accessibility overlay,
 //! the empty-result prompt and the table's popovers.
 use super::*;
+use crate::ui::style::RoleStyles;
 
 fn formatting_alert(message: SharedString, cx: &App) -> AnyElement {
     let colors = crate::theme::GewuPalette::get(cx);
@@ -145,7 +146,7 @@ impl Render for TableView {
                         .gap_3()
                         .child(
                             div()
-                                .text_sm()
+                                .text_body()
                                 .text_color(colors.muted_foreground)
                                 .child("No rows match the current filters"),
                         )

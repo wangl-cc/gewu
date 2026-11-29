@@ -80,7 +80,7 @@ pub(super) fn menu_item(
                     .flex_nowrap()
                     .border_0()
                     .bg(Background::default())
-                    .text_size(px(12.))
+                    .text_body()
                     .text_color(palette.muted_foreground)
             }))
     })
