@@ -12,7 +12,7 @@ use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, HeadlessAppContext, MouseButton, Pixels,
     PlatformTextSystem, Point, Render, Role, Size, Window,
     base::ThemeAppearance,
-    div, px, size,
+    div, point, px, size,
     test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _},
 };
 use image::{
@@ -71,6 +71,9 @@ impl CaptureTarget {
         }
     }
 }
+
+/// Longer than GPUI's delay before it shows a tooltip.
+const TOOLTIP_DELAY: Duration = Duration::from_secs(1);
 
 pub type MenuOpener<'a> = &'a mut dyn FnMut(&mut CaptureSession) -> Result<()>;
 pub type FrameVerifier<'a> = &'a mut dyn FnMut(&mut CaptureSession) -> Result<()>;
@@ -204,6 +207,15 @@ impl CaptureSession {
 
     pub fn move_pointer(&mut self, pos: Point<Pixels>) -> Result<()> {
         self.update_active(|w, cx| w.pointer_move(pos, None, cx))?;
+        self.settle()
+    }
+
+    /// Rest the pointer at `pos` until a tooltip there appears.
+    pub fn hover(&mut self, pos: Point<Pixels>) -> Result<()> {
+        // A header's tooltip element appears under the pointer, so it only sees the next move.
+        self.move_pointer(pos - point(px(1.), px(0.)))?;
+        self.move_pointer(pos)?;
+        self.app.advance_clock(TOOLTIP_DELAY);
         self.settle()
     }
 
