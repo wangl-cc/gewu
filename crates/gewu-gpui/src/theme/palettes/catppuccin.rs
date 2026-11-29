@@ -24,6 +24,7 @@ struct Flavor {
     sky: u32,
 }
 
+// Grid lines are overlays because they cross surfaces that use the flavor's line colors.
 const fn light(f: Flavor) -> GewuPalette {
     GewuPalette {
         canvas: rgb(f.base),
@@ -33,7 +34,7 @@ const fn light(f: Flavor) -> GewuPalette {
         backdrop: rgba(f.text, 0.24),
         border: rgb(f.surface0),
         border_hover: rgb(f.surface2),
-        grid: rgb(f.crust),
+        grid: rgba(f.overlay0, 0.25),
         elevated_border: rgb(f.surface1),
         foreground: rgb(f.text),
         muted_foreground: rgb(f.subtext0),
@@ -57,7 +58,7 @@ const fn light(f: Flavor) -> GewuPalette {
         danger_text: rgb(f.red),
         chart_primary: rgba(f.mauve, 0.80),
         chart_primary_hover: rgb(f.mauve),
-        chart_muted: rgba(f.overlay2, 0.30),
+        chart_muted: rgba(f.overlay2, 0.45),
         brush_fill: rgba(f.mauve, 0.14),
         bar_track: rgb(f.crust),
         scrollbar: rgba(f.subtext0, 0.55),
@@ -76,7 +77,7 @@ const fn dark(f: Flavor) -> GewuPalette {
         backdrop: rgba(f.crust, 0.58),
         border: rgb(f.surface1),
         border_hover: rgb(f.overlay0),
-        grid: rgb(f.surface0),
+        grid: rgba(f.overlay0, 0.25),
         elevated_border: rgb(f.surface1),
         foreground: rgb(f.text),
         muted_foreground: rgb(f.subtext0),

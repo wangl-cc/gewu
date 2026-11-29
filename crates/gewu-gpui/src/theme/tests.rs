@@ -172,6 +172,25 @@ fn every_theme_presses_menu_rows_with_its_own_pressed_fill() {
 }
 
 #[test]
+fn every_theme_keeps_marks_and_grid_lines_visible_on_its_surfaces() {
+    for theme in every_theme() {
+        let p = &theme.palette;
+        for backing in [p.canvas, p.surface, p.elevated] {
+            assert_contrast(p.accent_ink, backing, 3.);
+            assert_contrast(p.grid, backing, 1.1);
+        }
+        for backing in [p.canvas, p.elevated] {
+            assert_contrast(p.accent_ink, backing.blend(p.brush_fill), 3.);
+            assert_contrast(p.chart_muted, backing, 1.4);
+        }
+        let selected = p.elevated.blend(p.chart_primary);
+        let unselected = p.elevated.blend(p.chart_muted);
+        assert_contrast(selected, unselected, 1.4);
+        assert_ne!(p.chart_primary, p.chart_primary_hover, "{}", theme.id);
+    }
+}
+
+#[test]
 fn dark_surfaces_and_raised_controls_rise_above_their_backing() {
     let p = &Theme::default_for(ThemeAppearance::Dark).palette;
     assert!(luminance(p.elevated) > luminance(p.surface));
