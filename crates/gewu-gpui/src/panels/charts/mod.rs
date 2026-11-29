@@ -9,6 +9,8 @@ pub(super) use scatter::ScatterChart;
 #[cfg(test)]
 pub(crate) use scatter::scatter_data_bounds;
 
+use crate::ui::style::RoleStyles;
+
 pub(super) fn toggle_scale(scale: AxisScale) -> AxisScale {
     match scale {
         AxisScale::Linear => AxisScale::Log10,
@@ -131,7 +133,7 @@ pub(super) fn histogram(
         .gap_1()
         .font_features(crate::theme::tabular_digits())
         .text_color(colors.muted_foreground)
-        .text_size(px(11.))
+        .text_secondary()
         .children((peak > 0).then(|| div().w_full().child(histogram_peak_label(peak, log_counts))))
         .child(plot)
         .child(histogram_axis(histogram))
@@ -156,7 +158,7 @@ pub(super) fn bin_fraction(h: &Histogram, i: usize) -> (f32, f32) {
 }
 
 pub(super) fn histogram_axis(h: &Histogram) -> Div {
-    let mut axis = div().flex().flex_col().gap_1().text_size(px(11.));
+    let mut axis = div().flex().flex_col().gap_1().text_secondary();
     if let (Some(a), Some(b)) = (&h.min_label, &h.max_label) {
         let endpoints = labels::endpoints(a, b);
         axis = axis.child(

@@ -2,7 +2,7 @@
 use gpui_kit::{base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
-use crate::theme::GewuPalette;
+use crate::{theme::GewuPalette, ui::style::RoleStyles};
 
 const PLOT_HEIGHT: f32 = 72.;
 /// A single selected bin is about six points wide, so its two handles barely overlap.
@@ -53,7 +53,7 @@ impl FilterEditor {
                         .flex()
                         .items_center()
                         .px_2()
-                        .rounded_md()
+                        .rounded_control()
                         .bg(colors.canvas)
                         .cursor_text()
                         .child(div().truncate().child(format!("≈ {short}")))
@@ -354,7 +354,7 @@ impl FilterEditor {
             .flex_col_reverse()
             .gap_1()
             .font_features(crate::theme::tabular_digits())
-            .text_size(px(11.))
+            .text_secondary()
             .text_color(colors.muted_foreground)
             .child(body)
             .child(header)

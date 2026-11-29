@@ -2,7 +2,7 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{button, segment};
+use crate::ui::{button, segment, style::RoleStyles};
 
 fn show_storage(col: &ColumnInfo) -> bool {
     if col.technical_type.eq_ignore_ascii_case(&col.display_type) {
@@ -288,7 +288,7 @@ impl Inspector {
                     body = body.child(
                         div()
                             .mt_1()
-                            .text_size(px(11.))
+                            .text_secondary()
                             .text_color(colors.muted_foreground)
                             .child("Common values · estimated"),
                     );
@@ -377,7 +377,7 @@ impl Inspector {
                         .gap_1()
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_secondary()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(colors.muted_foreground)
                                 .child("Bins"),

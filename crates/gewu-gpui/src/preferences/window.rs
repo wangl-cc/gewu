@@ -4,7 +4,7 @@ use gpui_kit::prelude::FluentBuilder;
 use super::*;
 use crate::{
     panels::choice::{Choice, ChoiceField, ChoiceStyle},
-    ui::{button, checkbox, segment, segmented_radios},
+    ui::{button, checkbox, segment, segmented_radios, style::RoleStyles},
 };
 
 struct Settings;
@@ -48,7 +48,7 @@ impl Render for Settings {
                         .border_t(hairline)
                         .border_color(colors.border)
                 })
-                .text_size(px(11.))
+                .text_secondary()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.muted_foreground)
                 .child(title)
@@ -63,7 +63,7 @@ impl Render for Settings {
             .p_4()
             .bg(colors.canvas)
             .text_color(colors.foreground)
-            .text_size(px(13.))
+            .text_body()
             .child(section("Display", true));
         type SetNumber = fn(&mut Preferences, f32);
         let numbers: [(&str, f32, f32, f32, SetNumber); 2] = [

@@ -15,6 +15,8 @@ use gpui_kit::{
     *,
 };
 
+use crate::ui::style::RoleStyles;
+
 pub(crate) const TYPING_DELAY: Duration = Duration::from_millis(150);
 /// The field keeps this width with and without a query, so typing never moves it. It leaves
 /// room for text beside a count in the millions and the clear button.
@@ -282,7 +284,7 @@ impl Render for FindController {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .text_size(px(11.))
+                    .text_secondary()
                     .text_color(if error {
                         colors.danger_text
                     } else {
@@ -301,7 +303,7 @@ impl Render for FindController {
                     .aria_label(label)
                     .flex_none()
                     .font_features(crate::theme::tabular_digits())
-                    .text_size(px(11.))
+                    .text_secondary()
                     .text_color(colors.muted_foreground)
                     .child(text)
                     .test_support()
@@ -328,7 +330,7 @@ impl Render for FindController {
             .items_center()
             .gap_1()
             .min_w_0()
-            .h(px(28.))
+            .h_control()
             .pl_2()
             .pr_1()
             .bg(colors.canvas)
@@ -341,13 +343,13 @@ impl Render for FindController {
             .when(!active_focus, |field| {
                 field.hover(move |s| s.border_color(colors.border_hover))
             })
-            .rounded(px(6.))
+            .rounded_control()
             .child(trigger);
         if searching {
             field = field.child(
                 crate::ui::ghost_button("close-find", "Clear search", false, false, cx)
                     .size(px(20.))
-                    .rounded(px(4.))
+                    .rounded_small()
                     .text_color(colors.muted_foreground)
                     .hover(move |style| style.bg(colors.fill_hover).text_color(colors.foreground))
                     .on_click(|_, window, cx| {

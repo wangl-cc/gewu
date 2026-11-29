@@ -5,7 +5,7 @@ use gpui_kit::{assets::IconName, base::TestSupportExt};
 use super::*;
 use crate::{
     table::Notice,
-    ui::{compact, marks::Mark, messages::format_count},
+    ui::{compact, marks::Mark, messages::format_count, style::RoleStyles},
 };
 
 /// The applied conditions a status-bar popover lists.
@@ -209,7 +209,7 @@ impl TableView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(11.))
+                    .text_secondary()
                     .line_height(px(16.))
                     .text_color(colors.muted_foreground)
                     .child(description),

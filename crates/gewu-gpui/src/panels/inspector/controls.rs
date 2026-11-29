@@ -2,7 +2,7 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::segment;
+use crate::ui::{segment, style::RoleStyles};
 
 impl Inspector {
     pub(super) fn picker(
@@ -47,7 +47,7 @@ impl Inspector {
         }
         .element(window, cx, choose);
         if picker == Picker::Column {
-            return div().min_w_0().w_full().h(px(28.)).child(field);
+            return div().min_w_0().w_full().h_control().child(field);
         }
         let colors = crate::theme::GewuPalette::get(cx);
         let (short, direction, log_id, log_label, scale) = match picker {
@@ -86,9 +86,9 @@ impl Inspector {
                 })
             })
             .flex_none()
-            .h(px(28.))
+            .h_control()
             .px(px(8.))
-            .rounded(px(6.))
+            .rounded_control()
             .text_size(px(12.))
             .when(pressed, |toggle| {
                 toggle
@@ -133,7 +133,7 @@ impl Inspector {
                     .text_color(colors.muted_foreground)
                     .child(short),
             )
-            .child(div().min_w_0().flex_1().h(px(28.)).child(field))
+            .child(div().min_w_0().flex_1().h_control().child(field))
             .child(log_toggle)
     }
 
@@ -161,10 +161,10 @@ impl Inspector {
         .aria_value(formatted_limit.clone())
         .aria_expanded(self.scatter_options_open)
         .gap_1()
-        .h(px(22.))
+        .h_compact()
         .px(px(6.))
-        .rounded(px(5.))
-        .text_size(px(11.))
+        .rounded_compact()
+        .text_secondary()
         .font_features(crate::theme::tabular_digits())
         .text_color(ink)
         .hover(move |s| s.bg(colors.fill_hover).text_color(colors.foreground))
@@ -196,7 +196,7 @@ impl Inspector {
                 .gap_2()
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_secondary()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.muted_foreground)
                         .child("Maximum points"),

@@ -487,10 +487,7 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
             plot.bottom() < low.top(),
             "bounds belong below the histogram"
         );
-        assert_eq!(
-            low.size.height,
-            gpui_kit::px(crate::ui::compact::ROW_HEIGHT)
-        );
+        assert_eq!(low.size.height, crate::theme::metrics::MENU_ROW_HEIGHT);
         assert_eq!(low.size.height, high.size.height);
         assert_eq!(low.top(), high.top());
         assert!(low.right() < high.left());

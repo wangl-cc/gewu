@@ -3,7 +3,7 @@ use base::{CheckboxState, TestSupportExt};
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::compact;
+use crate::ui::{compact, style::RoleStyles};
 
 pub(super) struct ChoiceRow {
     label: SharedString,
@@ -104,14 +104,14 @@ impl FilterEditor {
                     .accessibility_label(choice.accessible.clone())
                     .flex_none()
                     .px_2()
-                    .h(px(compact::ROW_HEIGHT))
-                    .rounded(px(6.))
+                    .h_menu_row()
+                    .rounded_control()
                     .hover(move |s| s.bg(colors.fill_hover))
                     .child(
                         div()
                             .ml_auto()
                             .flex_none()
-                            .text_size(px(11.))
+                            .text_secondary()
                             .font_features(crate::theme::tabular_digits())
                             .text_color(colors.muted_foreground)
                             .child(choice.count.clone()),
@@ -144,11 +144,11 @@ impl FilterEditor {
         )
         .flex_none()
         .px_2()
-        .h(px(compact::ROW_HEIGHT))
-        .rounded(px(6.))
+        .h_menu_row()
+        .rounded_control()
         .hover(move |s| s.bg(colors.fill_hover));
-        let search_field = crate::ui::search_input("Search values", &self.search, window, cx)
-            .h(px(compact::ROW_HEIGHT));
+        let search_field =
+            crate::ui::search_input("Search values", &self.search, window, cx).h_menu_row();
         div().flex().flex_col().gap_2().child(search_field).child(
             div()
                 .id("value-selection")
@@ -164,8 +164,8 @@ impl FilterEditor {
                         self.include_missing(facet.null_count, cx)
                             .flex_none()
                             .px_2()
-                            .h(px(compact::ROW_HEIGHT))
-                            .rounded(px(6.))
+                            .h_menu_row()
+                            .rounded_control()
                             .hover(move |s| s.bg(colors.fill_hover)),
                     )
                 })

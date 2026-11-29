@@ -7,7 +7,7 @@ use gpui_kit::{
     *,
 };
 
-pub(crate) const ROW_HEIGHT: f32 = 24.;
+use crate::ui::style::RoleStyles;
 
 pub(crate) fn surface(
     id: &'static str,
@@ -28,7 +28,7 @@ pub(crate) fn surface(
         .flex()
         .flex_col()
         .p_1()
-        .text_size(px(13.))
+        .text_body()
 }
 
 pub(crate) fn icon(name: IconName, cx: &App) -> Icon {
@@ -45,10 +45,10 @@ pub(crate) fn row_button(
 ) -> base::Button {
     super::ghost_button(id, label, false, false, cx)
         .justify_start()
-        .h(px(ROW_HEIGHT))
+        .h_menu_row()
         .px_2()
         .gap_2()
-        .rounded(px(6.))
+        .rounded_control()
 }
 
 pub(crate) fn icon_button(
@@ -60,8 +60,8 @@ pub(crate) fn icon_button(
     let label = label.into();
     super::ghost_button(id, label.clone(), false, false, cx)
         .tooltip(super::tooltip(label))
-        .size(px(ROW_HEIGHT - 2.))
-        .rounded(px(5.))
+        .size_compact()
+        .rounded_compact()
         .child(icon(name, cx))
 }
 
