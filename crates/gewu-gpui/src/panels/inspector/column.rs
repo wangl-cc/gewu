@@ -378,7 +378,6 @@ impl Inspector {
                             .child(
                                 div()
                                     .text_secondary()
-                                    .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(colors.muted_foreground)
                                     .child("Bins"),
                             )

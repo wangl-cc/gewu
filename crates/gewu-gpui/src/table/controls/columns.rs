@@ -2,6 +2,7 @@
 //! or sort uses waits for the query that removes those conditions.
 use gewu_core::ColumnId;
 use gpui_kit::{
+    assets::IconName,
     base::input::{InputAccessibility, InputEvent, InputState},
     prelude::FluentBuilder,
     *,
@@ -13,10 +14,10 @@ use crate::{
         columns::{TableColumns, VisibleCol},
         data::TableQuery,
     },
-    ui::{container, style::RoleStyles},
+    ui::{compact, container, style::RoleStyles},
 };
 
-const GRIP_WIDTH: Pixels = px(10.);
+const GRIP_WIDTH: Pixels = px(14.);
 const TYPE_WIDTH: Pixels = px(64.);
 
 fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
@@ -153,9 +154,11 @@ impl TableView {
                         .id(("column-grip", raw))
                         .test_support()
                         .w(GRIP_WIDTH)
-                        .text_color(colors.muted_foreground)
-                        .when(position.is_some(), |g| g.cursor(CursorStyle::OpenHand))
-                        .child(if position.is_some() { "⠿" } else { "" }),
+                        .flex_none()
+                        .when(position.is_some(), |g| {
+                            g.cursor(CursorStyle::OpenHand)
+                                .child(compact::icon(IconName::GripVertical, cx))
+                        }),
                 )
                 .child(
                     crate::ui::checkbox(
@@ -211,14 +214,24 @@ impl TableView {
                     }));
                 row = row
                     .child(
-                        super::icon_button(("column-earlier", raw), "Move column earlier", "↑", cx)
-                            .disabled(position == VisibleCol::FIRST)
-                            .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, -1, cx))),
+                        compact::icon_button(
+                            ("column-earlier", raw),
+                            "Move column earlier",
+                            IconName::ArrowUp,
+                            cx,
+                        )
+                        .disabled(position == VisibleCol::FIRST)
+                        .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, -1, cx))),
                     )
                     .child(
-                        super::icon_button(("column-later", raw), "Move column later", "↓", cx)
-                            .disabled(Some(position) == self.data.columns.last())
-                            .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, 1, cx))),
+                        compact::icon_button(
+                            ("column-later", raw),
+                            "Move column later",
+                            IconName::ArrowDown,
+                            cx,
+                        )
+                        .disabled(Some(position) == self.data.columns.last())
+                        .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, 1, cx))),
                     );
             } else {
                 row = row.children((0..2).map(|_| div().size_compact().flex_none()));

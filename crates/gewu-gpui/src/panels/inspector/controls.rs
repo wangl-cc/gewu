@@ -48,7 +48,7 @@ impl Inspector {
         }
         .element(window, cx, choose);
         if picker == Picker::Column {
-            return div().min_w_0().w_full().h_control().child(field);
+            return div().min_w_0().w_full().child(field);
         }
         let colors = crate::theme::GewuPalette::get(cx);
         let (short, direction, log_id, log_label, scale) = match picker {
@@ -91,7 +91,7 @@ impl Inspector {
                     .text_color(colors.muted_foreground)
                     .child(short),
             )
-            .child(div().min_w_0().flex_1().h_control().child(field))
+            .child(div().min_w_0().flex_1().child(field))
             .child(log_toggle)
     }
 
@@ -152,11 +152,10 @@ impl Inspector {
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
+                        .gap_1()
                         .child(
                             div()
                                 .text_secondary()
-                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(colors.muted_foreground)
                                 .child("Maximum points"),
                         )

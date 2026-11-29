@@ -244,10 +244,8 @@ impl Render for FindController {
         let input = &self.input;
         let colors = crate::theme::GewuPalette::get(cx);
         let searching = self.session.is_open() && !self.text(cx).is_empty();
-        let focused = input.read(cx).focus_handle(cx).is_focused(window);
-        let icon = gpui_kit::component::Icon::new(gpui_kit::assets::IconName::Search)
-            .size(px(14.))
-            .text_color(colors.muted_foreground);
+        let focus = input.read(cx).focus_handle(cx);
+        let icon = crate::ui::compact::icon(gpui_kit::assets::IconName::Search, cx);
         let error = matches!(self.session.status(), FindStatus::Failed { .. });
         let notice: Option<String> = match self.session.status() {
             FindStatus::Failed { error, .. } => Some(crate::ui::errors::message(error)),
@@ -318,9 +316,7 @@ impl Render for FindController {
                     cx.notify();
                 }
             }));
-        let active_focus = focused && window.is_window_active();
-        let mut field = div()
-            .id("table-search")
+        let mut field = crate::ui::input_frame(div().id("table-search"), true, &focus, window, cx)
             .role(Role::Group)
             .aria_label("Find in table")
             .aria_description(self.message(cx))
@@ -329,33 +325,20 @@ impl Render for FindController {
             .flex()
             .items_center()
             .gap_1()
-            .min_w_0()
-            .h_control()
             .pl_2()
-            .pr_1()
-            .bg(colors.canvas)
-            .border_1()
-            .border_color(if active_focus {
-                colors.muted_foreground
-            } else {
-                colors.border
-            })
-            .when(!active_focus, |field| {
-                field.hover(move |s| s.border_color(colors.border_hover))
-            })
-            .rounded_control()
+            .pr_0p5()
             .child(trigger);
         if searching {
             field = field.child(
-                crate::ui::ghost_button("close-find", "Clear search", false, false, cx)
-                    .size_compact()
-                    .rounded_compact()
-                    .text_color(colors.muted_foreground)
-                    .hover(move |style| style.bg(colors.fill_hover).text_color(colors.foreground))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(base::input::Escape), cx)
-                    })
-                    .child("×"),
+                crate::ui::compact::icon_button(
+                    "close-find",
+                    "Clear search",
+                    gpui_kit::assets::IconName::X,
+                    cx,
+                )
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(base::input::Escape), cx)
+                }),
             );
         }
         field.test_support()

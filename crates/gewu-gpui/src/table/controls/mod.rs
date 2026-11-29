@@ -13,7 +13,7 @@ use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol}
 use crate::{
     panels::{FilterEditor, FilterEvent},
     preferences::Preferences,
-    ui::{button, style::RoleStyles},
+    ui::button,
 };
 
 mod columns;
@@ -410,20 +410,6 @@ impl TableView {
         elements.push(overlay);
         elements
     }
-}
-
-fn icon_button(
-    id: impl Into<ElementId>,
-    label: &'static str,
-    glyph: &'static str,
-    cx: &App,
-) -> base::Button {
-    let colors = crate::theme::GewuPalette::get(cx);
-    crate::ui::ghost_button(id, label, false, false, cx)
-        .size_compact()
-        .rounded_control()
-        .text_color(colors.muted_foreground)
-        .child(glyph)
 }
 
 #[cfg(test)]
