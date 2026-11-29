@@ -22,7 +22,7 @@ use crate::{
     platform,
     preferences::Preferences,
     table::{TableEvent, TableView, data::TableData},
-    ui::{button, disclosure, segment, segmented_tabs, style::RoleStyles},
+    ui::{button, disclosure, scrolling_tabs, segment, style::RoleStyles},
 };
 
 const TITLEBAR_HEIGHT: Pixels = px(52.);
@@ -812,12 +812,8 @@ impl Render for WorksheetTabs {
             .py_0p5()
             .test_support();
         if let Some(document) = self.document.upgrade() {
-            let mut tabs = segmented_tabs("worksheet-tabs", "Worksheets", window, cx)
-                .flex_shrink_1()
-                .min_w_0()
-                .overflow_x_scroll()
-                .track_scroll(&self.scroll);
             let doc = document.read(cx);
+            let mut segments = Vec::new();
             for (index, name) in doc.sheets.iter().enumerate() {
                 let sheet = name.clone();
                 let parent = self.document.clone();
@@ -837,8 +833,16 @@ impl Render for WorksheetTabs {
                             );
                         });
                     });
-                tabs = tabs.child(segment(tab, name.clone(), active, cx).flex_none().px_2());
+                segments.push(segment(tab, name.clone(), active, cx).flex_none().px_2());
             }
+            let tabs = scrolling_tabs(
+                "worksheet-tabs",
+                "Worksheets",
+                &self.scroll,
+                |tabs| tabs.children(segments),
+                window,
+                cx,
+            );
             scroller = scroller.child(tabs);
         }
         scroller

@@ -1,4 +1,4 @@
-use gpui_kit::{Hsla, Rgba, px, white};
+use gpui_kit::{Hsla, Rgba, white};
 
 use super::{GewuPalette, Theme, ThemeAppearance, color, palettes};
 
@@ -213,21 +213,14 @@ fn every_theme_fills_handles_apart_from_popovers_and_shows_their_grip() {
 }
 
 #[test]
-fn every_theme_marks_focus_along_the_edge_without_filling_the_control() {
+fn every_theme_marks_focus_apart_from_surfaces_and_accent_fills() {
     for theme in every_theme() {
         let p = &theme.palette;
-        let lines = p.focus_shadows();
-        let accent_lines = p.accent_focus_shadows();
-        for line in lines.iter().chain(&accent_lines) {
-            assert!(line.inset, "{}", theme.id);
-            assert_eq!(line.blur_radius, px(0.), "{}", theme.id);
-        }
         for backing in [p.canvas, p.surface, p.elevated] {
-            assert_contrast(lines[0].color, backing, 3.);
+            assert_contrast(p.focus_ring, backing, 3.);
+            assert_contrast(p.accent_ring, backing, 1.4);
+            assert_contrast(p.accent, backing.blend(p.accent_ring), 1.4);
         }
-        // Over an accent fill, the inner line is the part that shows.
-        assert!(accent_lines[0].spread_radius > accent_lines[1].spread_radius);
-        assert_contrast(accent_lines[0].color, p.accent, 3.);
     }
 }
 

@@ -74,7 +74,11 @@ impl FilterEditor {
             .child(text.into())
     }
 
-    pub(super) fn include_missing(&self, count: u64, cx: &mut Context<Self>) -> base::Checkbox {
+    pub(super) fn include_missing(
+        &self,
+        count: u64,
+        cx: &mut Context<Self>,
+    ) -> crate::ui::Checkbox {
         crate::ui::checkbox(
             "include-missing",
             format!(

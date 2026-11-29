@@ -9,19 +9,11 @@ pub(crate) mod metrics;
 pub(crate) mod palettes;
 
 pub(crate) const DISABLED_OPACITY: f32 = 0.45;
-/// The line that marks keyboard focus.
-const FOCUS_WIDTH: Pixels = px(2.);
 
 pub(crate) fn tabular_digits() -> FontFeatures {
     static DIGITS: std::sync::LazyLock<FontFeatures> =
         std::sync::LazyLock::new(|| FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])));
     DIGITS.clone()
-}
-
-fn inset_line(width: Pixels, color: Hsla) -> BoxShadow {
-    BoxShadow::new(px(0.), px(0.), color)
-        .spread_radius(width)
-        .inset()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +72,8 @@ pub(crate) struct GewuPalette {
     /// Overlay on selected cells of an inactive window.
     pub selection_inactive: Hsla,
     pub focus_ring: Hsla,
+    /// Overlay. The focus ring around an accent fill.
+    pub accent_ring: Hsla,
     /// Overlay on matching text.
     pub find_span: Hsla,
     /// Overlay on the current match's text.
@@ -172,17 +166,12 @@ impl GewuPalette {
             .unwrap_or_else(|| Theme::default_for(base::Theme::global(cx).appearance).palette)
     }
 
-    /// A line along a focused control's edge, inside its bounds.
-    pub fn focus_shadows(self) -> Vec<BoxShadow> {
-        vec![inset_line(FOCUS_WIDTH, self.focus_ring)]
-    }
-
-    /// The same over an accent fill, which the ring would disappear into: the fill's own edge,
-    /// set off by a thin line of its ink.
-    pub fn accent_focus_shadows(self) -> Vec<BoxShadow> {
+    /// The line that takes the place of a focused field's border, inside its bounds.
+    pub fn focus_border_shadows(self) -> Vec<BoxShadow> {
         vec![
-            inset_line(FOCUS_WIDTH + px(1.), self.accent_foreground),
-            inset_line(FOCUS_WIDTH, self.accent),
+            BoxShadow::new(px(0.), px(0.), self.focus_ring)
+                .spread_radius(metrics::FOCUS_WIDTH)
+                .inset(),
         ]
     }
 

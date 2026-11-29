@@ -9,7 +9,10 @@ use super::axis::{Axis, seconds};
 use crate::{
     actions::{NextPoint, PreviousPoint, RevealPoint, RevealScatterPoint},
     preferences::Preferences,
-    ui::style::RoleStyles,
+    ui::{
+        focus::{ring, shows_focus},
+        style::RoleStyles,
+    },
 };
 
 const TICK_LINE_HEIGHT: Pixels = px(14.);
@@ -385,11 +388,12 @@ impl Render for ScatterChart {
         } else {
             format!("Scatter plot, {count}")
         };
+        let ring = shows_focus(self.focus.is_focused(window), window)
+            .then(|| ring(px(0.), px(0.), colors.focus_ring));
         let mut figure = div()
                 .id("scatter-plot")
                 .w_full().flex_none()
                 .track_focus(&self.focus)
-                .focus_visible(move |style| style.shadow(colors.focus_shadows()))
                 .role(Role::Image)
                 .aria_label(label)
                 .aria_description("Use Left and Right to inspect points. Press Return to reveal the point in the table.")
@@ -420,7 +424,7 @@ impl Render for ScatterChart {
             figure = figure.aria_value(text.clone());
         }
         content
-            .child(figure.child(chart).test_support())
+            .child(figure.child(chart).children(ring).test_support())
             .children(
                 self.axis_context
                     .clone()

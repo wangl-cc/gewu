@@ -18,6 +18,9 @@ pub(crate) const STATUS_HEIGHT: Pixels = px(19.);
 /// Rows of menus and popover lists.
 pub(crate) const MENU_ROW_HEIGHT: Pixels = px(24.);
 
+/// The line or ring that marks focus.
+pub(crate) const FOCUS_WIDTH: Pixels = px(2.);
+
 /// Regular controls and list rows.
 pub(crate) const CONTROL_RADIUS: Pixels = px(6.);
 /// Compact controls.

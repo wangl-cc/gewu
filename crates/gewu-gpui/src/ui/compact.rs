@@ -1,5 +1,5 @@
 //! The parts of small popovers: menu-height rows, icons and icon buttons.
-use gpui_kit::{assets::IconName, base, component::Icon, *};
+use gpui_kit::{assets::IconName, component::Icon, *};
 
 use crate::ui::style::RoleStyles;
 
@@ -14,7 +14,7 @@ pub(crate) fn row_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     cx: &App,
-) -> base::Button {
+) -> super::Button {
     super::ghost_button(id, label, false, false, cx)
         .justify_start()
         .h_menu_row()
@@ -28,7 +28,7 @@ pub(crate) fn icon_button(
     label: impl Into<SharedString>,
     name: IconName,
     cx: &App,
-) -> base::Button {
+) -> super::Button {
     let label = label.into();
     super::ghost_button(id, label.clone(), false, false, cx)
         .tooltip(super::tooltip(label))

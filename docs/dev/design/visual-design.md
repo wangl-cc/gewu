@@ -39,9 +39,9 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 - **暗色模式 `elevated` 浮层**：主要依靠表面明度逐级抬升（`elevated #2C2C2E` > `surface #252527` > `canvas #1E1E1E`）与顶部/外缘细微高光 `elevated_border`（`#FFFFFF@13%`）建立立体感，辅以克制的深色环境投影 `offset(0, 6) blur 20 #000000@36%`。
 - **模态遮罩（`backdrop`）**：亮色 `#000000@24%`，暗色 `#000000@46%`。非浮层控件（主表、侧栏、分段滑块微调之外的区域）不使用大投影。
 
-### 2.4 焦点线、滚动条、图标与动效
+### 2.4 焦点、滚动条、图标与动效
 
-- **焦点线**：全应用统一为控件边缘以内的 `2px` `focus_ring` 实线，不外扩、不留空隙，控件大小与文字位置不变。有边框的控件（输入框、下拉框、查找框）由它取代原来的细边框；`accent` 填充上会看不见，改为同样位置的 `accent` 边加一道 `1px` `accent_foreground` 细线。
+- **焦点**：只在窗口激活时显示，统一 `2px` `focus_ring`。有边框的控件（输入框、下拉框、查找框）把自己的边框换成边缘以内的粗线，控件大小与文字位置不变；其他控件只在键盘操作时，在边缘外侧紧贴一圈镂空环，不加底色、不留空隙。没有内边距的控件（如单独的复选框）的环离文字 `2px`；`accent` 填充的控件用半透明的 `accent_ring`。会裁切内容的父容器要给环留出 `2px`。
 - **滚动条**：主表跟随系统的显示偏好。自动隐藏时，滚动条在滚动期间短暂覆盖内容。常显时，只在内容溢出的方向预留轨道，底行和最右列均可完整读到。
 - **图标**：单色线性风格，`14–16pt`，统一使用 `foreground` 或 `muted_foreground`。
 - **动效**：仅在弹层显隐与检查器侧栏展开/收起时使用 `100–150ms` 短促缓动（尊重系统“减少动态效果”设置）；表格滚动、单元格选区移动与查找结果跳转保持零动画即时响应。
@@ -92,6 +92,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 强调状态 | `selection_active` | `#007AFF@16%` | `#0A84FF@22%` | 激活窗口选区底色，同步映射对应表头与行号栏高亮 |
 | 强调状态 | `selection_inactive` | `#DCDCDC@55%` | `#FFFFFF@10%` | 对齐 `unemphasizedSelectedContentBackgroundColor`，窗口失焦中性选区 |
 | 强调状态 | `focus_ring` | `#007AFF` | `#0A84FF` | 键盘焦点环与当前单元格内框（失焦退化为 `border` 加深中性灰） |
+| 强调状态 | `accent_ring` | `#007AFF@50%` | `#0A84FF@50%` | 叠加：`accent` 填充外侧的焦点环，与填充区分（高对比深色的 `focus_ring` 本就不同，用不透明） |
 | 强调状态 | `find_span` | `#E5B84B@28%` | `#E5B84B@26%` | 单层查找命中子串暖琥珀底色（具体浓度以 `03`/`31b` 实拍为准） |
 | 强调状态 | `find_span_current` | `#E5B84B@48%` | `#E5B84B@44%` | 当前查找命中子串，明确深于普通命中一级 |
 | 强调状态 | `find_current_border` | `#C48F00@78%` | `#F0C24B@78%` | 当前查找命中单元格的 `1.5px` 内描边 |
@@ -114,11 +115,11 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 
 | 控件类型 | 默认 | 悬停 | 按下 | 禁用 | 焦点 | 窗口失焦 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 主按钮 | `accent` 底 + `accent_foreground` 白字 | `accent_hover`（不透明） | `accent` 微压暗（不透明） | `opacity(0.45)` + 无 hover | 边缘内 `accent_foreground` 细线 | 底色不变或按原生略弱化、文字保持可读 |
-| 次级按钮 | `fill` 底 + `foreground` 字（全应用唯一样式，统一替换白底描边按钮） | `fill_hover` | 底色再深一阶（`+4%` alpha） | `opacity(0.45)` + 无 hover | 边缘内 `focus_ring` | 保持中性外观 |
-| 危险按钮 | `danger_fill` 底 + `danger_fill_foreground` 白字 | 不透明略压暗 `#C32E30` | 再压暗 `#AD2628` | `opacity(0.45)` + 无 hover | 边缘内 `focus_ring` | 保持可读 |
-| 分段控件（全应用 5 处共用唯一组件） | 槽 `segment_track` + 选块 `raised` + `foreground` 字 | 未选项底轻叠 `fill_hover` | 未选项微沉降反馈 | `opacity(0.45)` | 外槽现 `focus_ring` | 保持中性层次，不随强调色变化 |
-| 复选框 | 未选 `canvas` 底 + `muted_foreground` 框；已选 `accent` 底 + `accent_foreground` 白勾 | 框边略加深 / `accent_hover` | 轻微缩小或底色略压暗 | `opacity(0.45)` | 整行边缘内 `focus_ring` | 已选可保持柔和中性或中性灰边 |
+| 主按钮 | `accent` 底 + `accent_foreground` 白字 | `accent_hover`（不透明） | `accent` 微压暗（不透明） | `opacity(0.45)` + 无 hover | 外侧 `accent_ring` 环 | 底色不变或按原生略弱化、文字保持可读 |
+| 次级按钮 | `fill` 底 + `foreground` 字（全应用唯一样式，统一替换白底描边按钮） | `fill_hover` | 底色再深一阶（`+4%` alpha） | `opacity(0.45)` + 无 hover | 外侧 `focus_ring` 环 | 保持中性外观 |
+| 危险按钮 | `danger_fill` 底 + `danger_fill_foreground` 白字 | 不透明略压暗 `#C32E30` | 再压暗 `#AD2628` | `opacity(0.45)` + 无 hover | 外侧 `focus_ring` 环 | 保持可读 |
+| 分段控件（全应用 5 处共用唯一组件） | 槽 `segment_track` + 选块 `raised` + `foreground` 字 | 未选项底轻叠 `fill_hover` | 未选项微沉降反馈 | `opacity(0.45)` | 外槽外侧 `focus_ring` 环 | 保持中性层次，不随强调色变化 |
+| 复选框 | 未选 `canvas` 底 + `muted_foreground` 框；已选 `accent` 底 + `accent_foreground` 白勾 | 框边略加深 / `accent_hover` | 轻微缩小或底色略压暗 | `opacity(0.45)` | 整行外侧 `focus_ring` 环 | 已选可保持柔和中性或中性灰边 |
 | 输入框 / 下拉框（`28pt` 齐平） | `canvas` 或 `surface` 底 + `1px` `border` + `foreground`（占位符 `muted_foreground`） | 边框略加深至 `#000000@20%` / `#FFFFFF@22%` | 下拉触发保持悬停加深 | `opacity(0.45)` | 边框变为 `2px` `focus_ring` | 焦点框消退或退回 `border` |
 | 右键 / 下拉菜单项（`elevated` 容器，行高 `26pt`） | 透明底 + `foreground` 字（快捷键 `muted_foreground`） | `fill_hover` 圆角高亮条 | 底色微加深 | `muted_foreground` + `opacity(0.45)` | 键盘高亮同悬停条 | 菜单关闭 |
 

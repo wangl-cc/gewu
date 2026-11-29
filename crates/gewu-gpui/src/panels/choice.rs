@@ -10,7 +10,13 @@ use gpui_kit::{
     *,
 };
 
-use crate::{theme::metrics, ui::style::RoleStyles};
+use crate::{
+    theme::metrics,
+    ui::{
+        focus::{ring, shows_focus},
+        style::RoleStyles,
+    },
+};
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Choice<T> {
@@ -157,13 +163,15 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             ),
             ChoiceStyle::Row => {
                 let colors = crate::theme::GewuPalette::get(cx);
-                let focused = focus.is_focused(window) && window.last_input_was_keyboard();
+                let focused = shows_focus(focus.is_focused(window), window);
                 let frame = div()
                     .min_w_0()
                     .rounded_control()
                     .when(!empty, |row| row.hover(move |s| s.bg(colors.fill_hover)))
                     .when(empty, |row| row.opacity(crate::theme::DISABLED_OPACITY))
-                    .when(focused, |row| row.shadow(colors.focus_shadows()));
+                    .when(focused, |row| {
+                        row.child(ring(metrics::CONTROL_RADIUS, px(0.), colors.focus_ring))
+                    });
                 (frame, metrics::MENU_ROW_HEIGHT)
             }
         };

@@ -13,7 +13,12 @@ use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
-    ui::{compact, container, style::RoleStyles},
+    theme::metrics,
+    ui::{
+        compact, container,
+        focus::{ring, shows_focus},
+        style::RoleStyles,
+    },
 };
 
 /// Fixed so that the summary keeps its width as rules change.
@@ -225,7 +230,7 @@ impl TableView {
             };
             panel = panel.child(
                 self.sort_rule(index, column, cx)
-                    .child(self.sort_handle(index, sorts.len(), column, cx))
+                    .child(self.sort_handle(index, sorts.len(), column, window, cx))
                     .child(div().flex_1().min_w_0().child(self.sort_choice(
                         Some(index),
                         choices.options(Some(id)),
@@ -280,32 +285,39 @@ impl TableView {
         index: usize,
         rules: usize,
         column: &gewu_core::ColumnInfo,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
+        let raw = id.into_raw() as usize;
+        let focus = window
+            .use_keyed_state(("sort-handle-focus", raw), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let ring = shows_focus(focus.is_focused(window), window)
+            .then(|| ring(metrics::COMPACT_RADIUS, px(0.), colors.focus_ring));
         let mut handle = div()
-            .id(("sort-handle", id.into_raw() as usize))
+            .id(("sort-handle", raw))
             .role(Role::Slider)
             .aria_label(format!("Sort priority of {}", column.name))
             .aria_value(format!("{} of {rules}", index + 1))
-            .tab_index(0)
-            .focus_visible(move |s| s.shadow(colors.focus_shadows()))
+            .track_focus(&focus.tab_index(0).tab_stop(true))
             .test_support()
             .flex_none()
             .flex()
             .items_center()
             .gap_0p5()
             .h_menu_row()
-            .px_1()
-            .mr_neg_1()
+            .pl_1()
             .rounded_compact()
             .cursor(CursorStyle::OpenHand)
             .text_secondary()
             .text_color(colors.muted_foreground)
             .font_features(crate::theme::tabular_digits())
             .child(compact::icon(IconName::GripVertical, cx))
-            .child((index + 1).to_string());
+            .child((index + 1).to_string())
+            .children(ring);
         for (action, step) in [
             (AccessibleAction::Increment, -1),
             (AccessibleAction::Decrement, 1),

@@ -3,7 +3,10 @@ use base::{CheckboxState, TestSupportExt};
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{compact, style::RoleStyles};
+use crate::{
+    theme::metrics,
+    ui::{checkbox_row, compact, style::RoleStyles},
+};
 
 /// The value list scrolls beyond this height, so the editor keeps its buttons in view.
 const LIST_HEIGHT: Pixels = px(210.);
@@ -90,7 +93,10 @@ impl FilterEditor {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut list = div()
             .id("facet-list")
-            .max_h(LIST_HEIGHT)
+            // Room for a row's focus ring, without moving the rows.
+            .m(-metrics::FOCUS_WIDTH)
+            .p(metrics::FOCUS_WIDTH)
+            .max_h(LIST_HEIGHT + 2. * metrics::FOCUS_WIDTH)
             .overflow_y_scroll()
             .flex()
             .flex_col();
@@ -102,24 +108,19 @@ impl FilterEditor {
                 editor.draft.toggle(&source, index);
                 cx.notify();
             });
-            list = list.child(
+            let row =
                 crate::ui::checkbox(("facet", index), choice.label.clone(), checked, cx, toggle)
-                    .accessibility_label(choice.accessible.clone())
-                    .flex_none()
-                    .px_2()
-                    .mx_0()
-                    .h_menu_row()
-                    .rounded_control()
-                    .hover(move |s| s.bg(colors.fill_hover))
-                    .child(
-                        div()
-                            .ml_auto()
-                            .flex_none()
-                            .text_secondary()
-                            .font_features(crate::theme::tabular_digits())
-                            .text_color(colors.muted_foreground)
-                            .child(choice.count.clone()),
-                    ),
+                    .accessibility_label(choice.accessible.clone());
+            list = list.child(
+                checkbox_row(row, cx).child(
+                    div()
+                        .ml_auto()
+                        .flex_none()
+                        .text_secondary()
+                        .font_features(crate::theme::tabular_digits())
+                        .text_color(colors.muted_foreground)
+                        .child(choice.count.clone()),
+                ),
             );
         }
         let show_missing = facet.null_count > 0
@@ -145,13 +146,7 @@ impl FilterEditor {
                 editor.draft.select_all(!all_selected);
                 cx.notify();
             }),
-        )
-        .flex_none()
-        .px_2()
-        .mx_0()
-        .h_menu_row()
-        .rounded_control()
-        .hover(move |s| s.bg(colors.fill_hover));
+        );
         let search_field =
             crate::ui::search_input("Search values", &self.search, window, cx).h_menu_row();
         div().flex().flex_col().gap_2().child(search_field).child(
@@ -161,18 +156,13 @@ impl FilterEditor {
                 .aria_label("Value selection")
                 .flex()
                 .flex_col()
-                .child(select_all)
+                .child(checkbox_row(select_all, cx))
                 .child(compact::separator(window, cx))
                 .child(list)
                 .when(show_missing, |group| {
-                    group.child(compact::separator(window, cx)).child(
-                        self.include_missing(facet.null_count, cx)
-                            .flex_none()
-                            .px_2()
-                            .h_menu_row()
-                            .rounded_control()
-                            .hover(move |s| s.bg(colors.fill_hover)),
-                    )
+                    group
+                        .child(compact::separator(window, cx))
+                        .child(checkbox_row(self.include_missing(facet.null_count, cx), cx))
                 })
                 .test_support(),
         )
