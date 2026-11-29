@@ -121,7 +121,7 @@ impl TableView {
             Summary::Filters => (
                 "filter-count",
                 "filter",
-                Mark::Filtered.element(colors.accent).into_any_element(),
+                Mark::Filtered.element(colors.accent_ink).into_any_element(),
             ),
             Summary::Sorts => (
                 "sort-count",

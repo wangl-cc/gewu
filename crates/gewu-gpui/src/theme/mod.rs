@@ -21,42 +21,73 @@ pub(crate) enum ElevatedShadow {
     Deep,
 }
 
+/// The colors components draw with. Themes derive them from a few base colors when they are
+/// built, so components never blend or adjust them.
+///
+/// An *overlay* is translucent and layers over whatever is below it. Every other color is final.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GewuPalette {
     pub canvas: Hsla,
+    /// Overlay on alternate rows.
     pub stripe: Hsla,
     pub surface: Hsla,
     pub elevated: Hsla,
+    /// Overlay of a control standing out of its track, adapting to what it sits on.
+    pub raised: Hsla,
+    /// Overlay behind a modal dialog.
     pub backdrop: Hsla,
+    /// Overlay of control borders and separators.
     pub border: Hsla,
-    pub input_hover: Hsla,
-    pub grid: Hsla,
+    /// Overlay of a hovered field's border.
+    pub border_hover: Hsla,
+    /// Overlay around popovers and menus.
     pub elevated_border: Hsla,
+    /// Overlay of table and chart lines.
+    pub grid: Hsla,
     pub foreground: Hsla,
     pub muted_foreground: Hsla,
+    /// Overlay under segmented controls.
     pub segment_track: Hsla,
-    pub segment_thumb: Hsla,
-    pub switch_track_off: Hsla,
-    pub switch_thumb: Hsla,
-    pub button_secondary: Hsla,
-    pub button_secondary_hover: Hsla,
+    /// Overlay of unaccented controls and selected headers.
+    pub fill: Hsla,
+    /// Overlay of hovered controls and rows.
+    pub fill_hover: Hsla,
+    /// Overlay of pressed controls.
+    pub fill_pressed: Hsla,
+    /// A pressed menu row. Final, because the toolkit already paints hover on its parent.
+    pub menu_pressed: Hsla,
+    /// Fill of accented controls, under `accent_foreground`.
     pub accent: Hsla,
     pub accent_foreground: Hsla,
     pub accent_hover: Hsla,
     pub accent_pressed: Hsla,
+    /// Accented lines, icons and marks.
+    pub accent_ink: Hsla,
+    /// Overlay on selected cells of the active window.
     pub selection_active: Hsla,
+    /// Overlay on selected cells of an inactive window.
     pub selection_inactive: Hsla,
     pub focus_ring: Hsla,
+    /// Overlay on matching text.
     pub find_span: Hsla,
+    /// Overlay on the current match's text.
     pub find_span_current: Hsla,
+    /// Overlay outlining the current match.
     pub find_current_border: Hsla,
     pub danger_text: Hsla,
+    /// Overlay of chart marks.
     pub chart_primary: Hsla,
     pub chart_primary_hover: Hsla,
+    /// Overlay of chart marks outside the selection.
     pub chart_muted: Hsla,
+    /// Overlay on a brushed range.
     pub brush_fill: Hsla,
-    pub chart_grid: Hsla,
+    /// Overlay under proportion bars.
     pub bar_track: Hsla,
+    /// Overlay of scrollbar thumbs.
+    pub scrollbar: Hsla,
+    /// Overlay of the scrollbar thumb in use.
+    pub scrollbar_active: Hsla,
     pub shadow: Hsla,
     pub elevated_shadow: ElevatedShadow,
 }
@@ -129,25 +160,6 @@ impl GewuPalette {
             .unwrap_or_else(|| Theme::default_for(base::Theme::global(cx).appearance).palette)
     }
 
-    pub fn secondary_pressed(self) -> Hsla {
-        self.button_secondary_hover
-            .alpha((self.button_secondary_hover.a + 0.04).min(1.))
-    }
-
-    // The toolkit already paints hover on the parent menu row. An opaque fill keeps
-    // the pressed state identical across keyboard and pointer highlights.
-    pub fn menu_pressed(self) -> Hsla {
-        self.elevated.blend(self.secondary_pressed())
-    }
-
-    pub fn input_hover(self) -> Hsla {
-        self.input_hover
-    }
-
-    pub fn accent_pressed(self) -> Hsla {
-        self.accent_pressed
-    }
-
     pub fn focus_shadows(self) -> Vec<BoxShadow> {
         [(3., self.focus_ring), (1., self.canvas)]
             .map(|(spread, color)| BoxShadow::new(px(0.), px(0.), color).spread_radius(px(spread)))
@@ -172,11 +184,11 @@ impl GewuPalette {
         c.foreground = self.foreground;
         c.muted = self.segment_track;
         c.muted_foreground = self.muted_foreground;
-        c.accent = self.button_secondary_hover;
+        c.accent = self.fill_hover;
         c.accent_foreground = self.foreground;
         c.primary = self.accent;
         c.primary_foreground = self.accent_foreground;
-        c.secondary = self.button_secondary;
+        c.secondary = self.fill;
         c.secondary_foreground = self.foreground;
         c.border = self.border;
         c.input = self.border;
@@ -208,29 +220,29 @@ impl GewuPalette {
             c.popover = self.elevated;
             c.popover_foreground = self.foreground;
             c.colors.list = self.elevated;
-            c.list_hover = self.button_secondary_hover;
-            c.list_active = self.button_secondary_hover;
-            c.accent = self.button_secondary_hover;
+            c.list_hover = self.fill_hover;
+            c.list_active = self.fill_hover;
+            c.accent = self.fill_hover;
             c.accent_foreground = self.foreground;
             c.primary = self.accent;
             c.primary_foreground = self.accent_foreground;
             c.primary_hover = self.accent_hover;
-            c.primary_active = self.accent_pressed();
-            c.secondary = self.button_secondary;
+            c.primary_active = self.accent_pressed;
+            c.secondary = self.fill;
             c.secondary_foreground = self.foreground;
-            c.secondary_hover = self.button_secondary_hover;
+            c.secondary_hover = self.fill_hover;
             c.border = self.border;
             c.input = self.border;
             c.ring = self.focus_ring;
             c.selection = self.selection_active;
             c.button_primary = self.accent;
             c.button_primary_hover = self.accent_hover;
-            c.button_primary_active = self.accent_pressed();
+            c.button_primary_active = self.accent_pressed;
             c.button_primary_foreground = self.accent_foreground;
-            c.button_secondary = self.button_secondary;
-            c.button_secondary_hover = self.button_secondary_hover;
+            c.button_secondary = self.fill;
+            c.button_secondary_hover = self.fill_hover;
             c.button_secondary_foreground = self.foreground;
-            c.button_secondary_active = self.secondary_pressed();
+            c.button_secondary_active = self.fill_pressed;
             c.radius = px(6.);
             c.radius_lg = px(10.);
         });

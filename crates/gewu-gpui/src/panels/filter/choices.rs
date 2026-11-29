@@ -106,7 +106,7 @@ impl FilterEditor {
                     .px_2()
                     .h(px(compact::ROW_HEIGHT))
                     .rounded(px(6.))
-                    .hover(move |s| s.bg(colors.button_secondary_hover))
+                    .hover(move |s| s.bg(colors.fill_hover))
                     .child(
                         div()
                             .ml_auto()
@@ -146,7 +146,7 @@ impl FilterEditor {
         .px_2()
         .h(px(compact::ROW_HEIGHT))
         .rounded(px(6.))
-        .hover(move |s| s.bg(colors.button_secondary_hover));
+        .hover(move |s| s.bg(colors.fill_hover));
         let search_field = crate::ui::search_input("Search values", &self.search, window, cx)
             .h(px(compact::ROW_HEIGHT));
         div().flex().flex_col().gap_2().child(search_field).child(
@@ -166,7 +166,7 @@ impl FilterEditor {
                             .px_2()
                             .h(px(compact::ROW_HEIGHT))
                             .rounded(px(6.))
-                            .hover(move |s| s.bg(colors.button_secondary_hover)),
+                            .hover(move |s| s.bg(colors.fill_hover)),
                     )
                 })
                 .test_support(),

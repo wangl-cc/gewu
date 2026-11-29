@@ -14,13 +14,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     } else {
         colors.selection_inactive
     };
-    let header_selection = if active {
-        colors.button_secondary
-    } else {
-        colors
-            .button_secondary
-            .alpha(colors.button_secondary.a * 0.55)
-    };
+    let header_selection = colors.fill;
     let focus = if active {
         colors.focus_ring
     } else {
@@ -201,7 +195,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                 } else if frame.header_hover == Some(HeaderHover::Column(*column)) {
                     window.paint_quad(fill(
                         rect(*x, 0., *width, HEADER_HEIGHT - hairline),
-                        colors.button_secondary_hover,
+                        colors.fill_hover,
                     ));
                 }
                 let (thickness, color) =
@@ -285,7 +279,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                         }
                         if let Some(filtered) = header.funnel {
                             let (mark, color) = if filtered {
-                                (Mark::Filtered, colors.accent)
+                                (Mark::Filtered, colors.accent_ink)
                             } else {
                                 (Mark::Unfiltered, muted)
                             };
@@ -318,8 +312,12 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                     .apply_along(cross, |start| start + (target - thickness) / 2.),
             bar.thumb.size.apply_along(cross, |_| thickness),
         );
-        let alpha = if active { 0.8 } else { 0.55 };
-        window.paint_quad(fill(bounds, muted.alpha(alpha)).corner_radii(thickness / 2.));
+        let thumb = if active {
+            colors.scrollbar_active
+        } else {
+            colors.scrollbar
+        };
+        window.paint_quad(fill(bounds, thumb).corner_radii(thickness / 2.));
     }
 }
 

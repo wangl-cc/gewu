@@ -47,23 +47,23 @@ fn button_chrome(
             Some(colors.accent),
             colors.accent_foreground,
             colors.accent_hover,
-            colors.accent_pressed(),
+            colors.accent_pressed,
         ),
         ButtonTone::Secondary => (
             Some(if active {
-                colors.button_secondary_hover
+                colors.fill_hover
             } else {
-                colors.button_secondary
+                colors.fill
             }),
             colors.foreground,
-            colors.button_secondary_hover,
-            colors.secondary_pressed(),
+            colors.fill_hover,
+            colors.fill_pressed,
         ),
         ButtonTone::Ghost => (
-            active.then_some(colors.button_secondary),
+            active.then_some(colors.fill),
             colors.foreground,
-            colors.button_secondary_hover,
-            colors.secondary_pressed(),
+            colors.fill_hover,
+            colors.fill_pressed,
         ),
     };
     base::Button::new(id)
@@ -220,7 +220,7 @@ pub(crate) fn options_trigger(
         .size(px(22.))
         .rounded(px(5.))
         .child(sliders_icon(if active || expanded {
-            colors.accent
+            colors.accent_ink
         } else {
             colors.muted_foreground
         }))
@@ -328,7 +328,7 @@ pub(crate) fn input_frame<T: Styled + InteractiveElement + FluentBuilder>(
         .text_size(px(13.))
         .text_color(colors.foreground)
         .when(enabled, |s| {
-            s.hover(move |s| s.border_color(colors.input_hover()))
+            s.hover(move |s| s.border_color(colors.border_hover))
         })
         .when(!enabled, |s| {
             s.opacity(crate::theme::DISABLED_OPACITY).cursor_default()
@@ -451,13 +451,13 @@ pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + F
         .text_size(px(12.))
         .text_color(colors.foreground)
         .when(selected, |c| {
-            c.bg(colors.segment_thumb)
+            c.bg(colors.raised)
                 .shadow_xs()
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .when(!selected, |c| {
-            c.hover(move |s| s.bg(colors.button_secondary_hover))
-                .active(move |s| s.bg(colors.secondary_pressed()))
+            c.hover(move |s| s.bg(colors.fill_hover))
+                .active(move |s| s.bg(colors.fill_pressed))
         })
         .child(label.into())
 }
@@ -533,9 +533,9 @@ pub(crate) fn checkbox_state(
                 })
                 .group_active("checkbox", move |s| {
                     if filled {
-                        s.bg(colors.accent_pressed())
+                        s.bg(colors.accent_pressed)
                     } else {
-                        s.bg(colors.button_secondary_hover)
+                        s.bg(colors.fill_hover)
                     }
                 })
                 .when(mixed, |box_| {

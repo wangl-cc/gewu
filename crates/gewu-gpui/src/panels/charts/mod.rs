@@ -85,14 +85,14 @@ pub(super) fn histogram(
         .w_full()
         .h(px(96.))
         .border_b(hairline)
-        .border_color(colors.chart_grid)
+        .border_color(colors.grid)
         .child(
             div()
                 .absolute()
                 .top(relative(0.55))
                 .w_full()
                 .h(hairline)
-                .bg(colors.chart_grid),
+                .bg(colors.grid),
         );
     let peak = histogram.counts.iter().copied().max().unwrap_or(0);
     for (index, &count) in histogram.counts.iter().enumerate() {

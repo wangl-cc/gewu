@@ -339,7 +339,7 @@ impl Render for FindController {
                 colors.border
             })
             .when(!active_focus, |field| {
-                field.hover(move |s| s.border_color(colors.input_hover()))
+                field.hover(move |s| s.border_color(colors.border_hover))
             })
             .rounded(px(6.))
             .child(trigger);
@@ -349,11 +349,7 @@ impl Render for FindController {
                     .size(px(20.))
                     .rounded(px(4.))
                     .text_color(colors.muted_foreground)
-                    .hover(move |style| {
-                        style
-                            .bg(colors.button_secondary_hover)
-                            .text_color(colors.foreground)
-                    })
+                    .hover(move |style| style.bg(colors.fill_hover).text_color(colors.foreground))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(base::input::Escape), cx)
                     })

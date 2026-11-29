@@ -322,7 +322,7 @@ impl Render for ScatterChart {
                     let x = data.left() + data.size.width * tick.fraction;
                     window.paint_quad(fill(
                         Bounds::new(point(x, drawing.top()), size(rule, drawing.size.height)),
-                        colors.chart_grid,
+                        colors.grid,
                     ));
                     draw_tick(
                         tick.label.text(base),
@@ -337,7 +337,7 @@ impl Render for ScatterChart {
                     let y = data.bottom() - data.size.height * tick.fraction;
                     window.paint_quad(fill(
                         Bounds::new(point(drawing.left(), y), size(drawing.size.width, rule)),
-                        colors.chart_grid,
+                        colors.grid,
                     ));
                     draw_tick(tick.label.text(base), drawing.left(), y, true, window, cx);
                 }

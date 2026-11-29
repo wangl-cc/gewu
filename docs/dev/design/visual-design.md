@@ -53,7 +53,13 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 - **前景色按角色成对写死，不在运行时计算**：每组实心填充色与其前景成对声明（`accent` / `accent_foreground`、`danger_fill` / `danger_fill_foreground`），组件只读取不计算；彻底移除 [theme.rs](../../../crates/gewu-gpui/src/theme.rs) 中的 `contrasting_ink`。`Default` 主题中强调色与危险色的实心填充上一律使用纯白字、纯白勾；淡色叠底（选区、查找命中）和中性控件一律使用 `foreground`。
 - **不以对比度数值作为默认主题目标**：下表颜色基于 AppKit 语义色与桌面工具经验选定作为参考起点，最终以亮/暗实拍截图肉眼校准为准；全部颜色字面量仅允许出现在 [theme.rs](../../../crates/gewu-gpui/src/theme.rs)（与主题单测）内。
 
-以下列出本轮先落地的实际使用的 **34 个语义颜色 Token**（`disabled_opacity` 归入第四节状态规则）：
+颜色分三层，组件只读第三层，自己不混色、不改透明度：
+
+1. **基础色**：每套主题各自选定约十个颜色（[default.rs](../../../crates/gewu-gpui/src/theme/palettes/default.rs)、[catppuccin.rs](../../../crates/gewu-gpui/src/theme/palettes/catppuccin.rs)）。
+2. **衍生规则**：编译期由基础色混色或加透明度得出（[neutral.rs](../../../crates/gewu-gpui/src/theme/palettes/neutral.rs)）。高对比模式与 `Default` 同一套规则，只用更强的档位；规则得不出的值由单套主题覆盖，并写明原因。
+3. **语义 Token**：`GewuPalette` 的字段。注为“叠加”的是半透明色，叠在下层之上；其余是最终色。
+
+下表为 `Default` 的取值：
 
 | 分组 | Token 名称 | `Default Light` | `Default Dark` | 参考依据与层级说明 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -63,19 +69,24 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 表面层级 | `elevated` | `#FFFFFF` | `#2C2C2E` | 菜单、Tooltip、筛选浮层与模态弹窗，暗色明确高于 `surface` |
 | 表面层级 | `backdrop` | `#000000@24%` | `#000000@46%` | 模态对话框背景压暗遮罩 |
 | 边线网格 | `border` | `#000000@11%` | `#FFFFFF@12%` | 对齐 `separatorColor`，面板分割线与控件常规边框 |
-| 边线网格 | `grid` | `#000000@7%` | `#FFFFFF@7%` | 数据表列分割线，弱于面板 `border` |
+| 边线网格 | `border_hover` | `#000000@20%` | `#FFFFFF@22%` | 叠加：输入框悬停边框 |
+| 边线网格 | `grid` | `#000000@7%` | `#FFFFFF@7%` | 叠加：数据表列分割线与图表网格线，弱于面板 `border` |
 | 边线网格 | `elevated_border` | `#000000@12%` | `#FFFFFF@13%` | 浮层与弹窗细边框（暗色提供边缘微弱高光） |
 | 文字前景 | `foreground` | `#262626` | `#E5E5E7` | 对齐 `labelColor`，正文、单元格数值、按钮主文字 |
 | 文字前景 | `muted_foreground` | `#68686D` | `#98989D` | 对齐 `secondaryLabelColor`，列类型、行号、斜体 `null`、说明标签 |
 | 通用控件 | `segment_track` | `#000000@6%` | `#000000@28%` | 分段控件凹槽底色（浅色配极淡 `border` 轮廓避免悬浮感） |
-| 通用控件 | `segment_thumb` | `#FFFFFF` | `#FFFFFF@16%` | 分段控件选中滑块（暗色参考 `controlColor`，严格亮于 `segment_track`） |
-| 通用控件 | `switch_track_off` | `#000000@16%` | `#FFFFFF@20%` | 开关关闭态中性轨道，不再复用 `muted_foreground` |
-| 通用控件 | `switch_thumb` | `#FFFFFF` | `#FFFFFF` | 开关圆形拨块，全状态保持纯白实体 |
-| 通用控件 | `button_secondary` | `#000000@6%` | `#FFFFFF@11%` | 全应用唯一的次级按钮默认底色 |
-| 通用控件 | `button_secondary_hover` | `#000000@10%` | `#FFFFFF@16%` | 次级按钮与菜单项悬停底色 |
-| 强调状态 | `accent` | `#007AFF` | `#0A84FF` | 主题固定强调色，用于主按钮、复选框、开态开关与激活漏斗 |
+| 通用控件 | `raised` | `#FFFFFF` | `#FFFFFF@16%` | 分段控件选中滑块（暗色参考 `controlColor`，严格亮于 `segment_track`） |
+| 通用控件 | `fill` | `#000000@6%` | `#FFFFFF@11%` | 叠加：次级按钮与选中的列头、行号（不随窗口失焦变浅） |
+| 通用控件 | `fill_hover` | `#000000@10%` | `#FFFFFF@16%` | 叠加：控件、列表行与列头的悬停底色 |
+| 通用控件 | `fill_pressed` | `#000000@14%` | `#FFFFFF@20%` | 叠加：控件按下底色 |
+| 通用控件 | `menu_pressed` | 由 `elevated` 混 `fill_pressed` | 同左 | 菜单项按下的不透明底色（组件库已在父行绘制悬停） |
+| 通用控件 | `scrollbar` | `muted_foreground@55%` | 同左 | 叠加：滚动条滑块 |
+| 通用控件 | `scrollbar_active` | `muted_foreground@80%` | 同左 | 叠加：拖动中的滚动条滑块 |
+| 强调状态 | `accent` | `#007AFF` | `#0A84FF` | 主题固定强调色，用于主按钮与复选框的填充 |
 | 强调状态 | `accent_foreground` | `#FFFFFF` | `#FFFFFF` | 成对写死的纯白文字与纯白复选框对勾 |
 | 强调状态 | `accent_hover` | `#006CE6` | `#2693FF` | 实心强调色按钮不透明悬停底色 |
+| 强调状态 | `accent_pressed` | 由 `accent` 混 12% 黑 | 同左 | 实心强调色按钮按下底色 |
+| 强调状态 | `accent_ink` | `#007AFF` | `#0A84FF` | 强调色的线条、图标与标记（漏斗、插入线、边线）；`accent` 只作填充 |
 | 强调状态 | `selection_active` | `#007AFF@16%` | `#0A84FF@22%` | 激活窗口选区底色，同步映射对应表头与行号栏高亮 |
 | 强调状态 | `selection_inactive` | `#DCDCDC@55%` | `#FFFFFF@10%` | 对齐 `unemphasizedSelectedContentBackgroundColor`，窗口失焦中性选区 |
 | 强调状态 | `focus_ring` | `#007AFF` | `#0A84FF` | 键盘焦点环与当前单元格内框（失焦退化为 `border` 加深中性灰） |
@@ -89,7 +100,6 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 图表数据 | `chart_primary_hover` | `#007AFF` | `#0A84FF` | 图表柱与散点悬停/高光色 |
 | 图表数据 | `chart_muted` | `#000000@20%` | `#FFFFFF@22%` | 范围筛选直方图未选中柱子的中性灰 |
 | 图表数据 | `brush_fill` | `#007AFF@14%` | `#0A84FF@18%` | 范围直方图刷选区间底色（配合 `1px` `accent` 描边） |
-| 图表数据 | `chart_grid` | `#000000@7%` | `#FFFFFF@8%` | 直方图与散点图参考网格线 |
 | 图表数据 | `bar_track` | `#000000@7%` | `#FFFFFF@10%` | `Common values` 100% 宽度圆角底轨 |
 
 框架兼容说明：在 [theme.rs](../../../crates/gewu-gpui/src/theme.rs) 中将核心通用字段同步映射到 `gpui_kit::base::ColorTokens`（`background`、`surface`、`foreground`、`muted_foreground`、`border`、`primary`、`primary_foreground`、`secondary`、`destructive`、`ring`、`selection`），供内置基础组件消费；完整 34 项 `GewuPalette` 作为全局扩展供 Gewu 表格与面板直接读取。
@@ -103,13 +113,12 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 控件类型 | 默认 | 悬停 | 按下 | 禁用 | 焦点 | 窗口失焦 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 主按钮 | `accent` 底 + `accent_foreground` 白字 | `accent_hover`（不透明） | `accent` 微压暗（不透明） | `opacity(0.45)` + 无 hover | `focus_ring` 外框 | 底色不变或按原生略弱化、文字保持可读 |
-| 次级按钮 | `button_secondary` 底 + `foreground` 字（全应用唯一样式，统一替换白底描边按钮） | `button_secondary_hover` | 底色再深一阶（`+4%` alpha） | `opacity(0.45)` + 无 hover | `focus_ring` 外框 | 保持中性外观 |
+| 次级按钮 | `fill` 底 + `foreground` 字（全应用唯一样式，统一替换白底描边按钮） | `fill_hover` | 底色再深一阶（`+4%` alpha） | `opacity(0.45)` + 无 hover | `focus_ring` 外框 | 保持中性外观 |
 | 危险按钮 | `danger_fill` 底 + `danger_fill_foreground` 白字 | 不透明略压暗 `#C32E30` | 再压暗 `#AD2628` | `opacity(0.45)` + 无 hover | `focus_ring` 外框 | 保持可读 |
-| 分段控件（全应用 5 处共用唯一组件） | 槽 `segment_track` + 选块 `segment_thumb` + `foreground` 字 | 未选项底轻叠 `button_secondary_hover` | 未选项微沉降反馈 | `opacity(0.45)` | 外槽现 `focus_ring` | 保持中性层次，不随强调色变化 |
+| 分段控件（全应用 5 处共用唯一组件） | 槽 `segment_track` + 选块 `raised` + `foreground` 字 | 未选项底轻叠 `fill_hover` | 未选项微沉降反馈 | `opacity(0.45)` | 外槽现 `focus_ring` | 保持中性层次，不随强调色变化 |
 | 复选框 | 未选 `canvas` 底 + `muted_foreground` 框；已选 `accent` 底 + `accent_foreground` 白勾 | 框边略加深 / `accent_hover` | 轻微缩小或底色略压暗 | `opacity(0.45)` | 勾选框外 `focus_ring` | 已选可保持柔和中性或中性灰边 |
-| 开关 | 关闭 `switch_track_off`；开启 `accent`；圆点恒为 `switch_thumb` | 轨道微加深 | 轨道轻压暗 | `opacity(0.45)` | 胶囊外 `focus_ring` | 退为中性轨道色，圆点位置不变 |
 | 输入框 / 下拉框（`26–28pt` 齐平） | `canvas` 或 `surface` 底 + `1px` `border` + `foreground`（占位符 `muted_foreground`） | 边框略加深至 `#000000@20%` / `#FFFFFF@22%` | 下拉触发保持悬停加深 | `opacity(0.45)` | `focus_ring` `2px` 外框 | 焦点框消退或退回 `border` |
-| 右键 / 下拉菜单项（`elevated` 容器，行高 `24–26pt`） | 透明底 + `foreground` 字（快捷键 `muted_foreground`） | `button_secondary_hover` 圆角高亮条 | 底色微加深 | `muted_foreground` + `opacity(0.45)` | 键盘高亮同悬停条 | 菜单关闭 |
+| 右键 / 下拉菜单项（`elevated` 容器，行高 `24–26pt`） | 透明底 + `foreground` 字（快捷键 `muted_foreground`） | `fill_hover` 圆角高亮条 | 底色微加深 | `muted_foreground` + `opacity(0.45)` | 键盘高亮同悬停条 | 菜单关闭 |
 
 ---
 
@@ -152,7 +161,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 ### 6.3 图表与侧栏分布条
 
 - **范围筛选直方图**：未选中柱用 `chart_muted`，选中区间内柱用 `chart_primary`，区间背景铺 `brush_fill` 并加 `1px` `accent` 边界描边；直方图柱间距统一 `1px`。
-- **散点图与坐标轴**：散点使用 `chart_primary`（悬停 `chart_primary_hover`），选中点绘制高辨识度外描边环；坐标轴网格用 `chart_grid`，刻度标签统一 `11pt`、`muted_foreground`、`tnum`。
+- **散点图与坐标轴**：散点使用 `chart_primary`（悬停 `chart_primary_hover`），选中点绘制高辨识度外描边环；坐标轴网格用 `grid`，刻度标签统一 `11pt`、`muted_foreground`、`tnum`。
 - **侧栏 `Common values`**：占比蓝条（`chart_primary`）包裹在 100% 宽度的 `bar_track` 胶囊轨道中，一眼可对照所占比例。
 
 ### 6.4 浮层、菜单与对话框收口
@@ -160,7 +169,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 - **极简单元格纯值预览浮层（原 `Cell details`）**：去掉 `"Cell details"` 粗标题以及 `Remarks` 等冗余列名（单元格已在原位高亮指示），弹开直接展示完整单元格值本身；**字体与表格单元格完全一致**（`13pt` + `tnum`，`null` 斜体弱化）；宽高紧贴内容紧凑自适应（短值不撑出大块留白，长值在最大宽高限制内滚动）；只提供轻巧的 `Copy` 操作，按 `Esc` 或点击外部即关闭。
 - **错误页 `Technical details`**：放入 `12pt` 内边距、`6pt` 圆角的统一浅底（`surface`）细边（`border`）可滚动诊断框中，正文使用 `12pt` 等宽字体。
 - **暗色右键菜单（修复 `dark/18`）**：上下文菜单容器统一采用 `elevated` + `elevated_border` + 柔和投影，菜单项行高收紧至 `24–26pt`。
-- **次级按钮全应用唯一化（修复 `19b`）**：`Visible columns` 顶部的 `Show matching` / `Hide matching` 与底部按钮统一使用标准 `button_secondary`，取消白底细边异形按钮。
+- **次级按钮全应用唯一化（修复 `19b`）**：`Visible columns` 顶部的 `Show matching` / `Hide matching` 与底部按钮统一使用标准 `fill`，取消白底细边异形按钮。
 - **状态栏条件摘要（`16b`、`41`、`42`）**：触发器平时无底色，文字 `11pt` `muted_foreground`，前置表头同款漏斗或排序图标；悬停与展开时才有底色。
 - **编辑弹层（列筛选，`10`、`10b`、`11`、`14`）**：先编辑再应用，宽 `300pt`，无可见标题；分段控件、输入框与列表行高 `24pt`，底部按钮 `22pt`，`Apply` 是唯一的强调色按钮，`Reset` 与 `Cancel` 无底色；已应用的条件说明为 `11pt` `muted_foreground`。
 - **小弹层**：点一下就生效的弹层（筛选摘要、排序摘要）没有标题和 `Done`，宽度随内容取 `240–320pt`，行高 `24pt`，正文 `13pt`、说明 `11pt`；操作为整行文字或 `22pt` 图标按钮，仅悬停时有底色。
@@ -172,7 +181,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 
 - **源码颜色字面量静态检查**：执行 `grep` 确认除 [theme.rs](../../../crates/gewu-gpui/src/theme.rs)（与 [theme_tests.rs](../../../crates/gewu-gpui/src/theme_tests.rs)）外，整个 `crates/gewu-gpui/src/` 不存在任何硬编码颜色值（`rgb(`、`rgba(`、`hsla(`、`white()`、`black()`、`0x...`）。
 - **主题单测重写（[theme_tests.rs](../../../crates/gewu-gpui/src/theme_tests.rs)）**：
-  - `Default` 默认主题**只测结构不变量**（不跑 `4.5 : 1` 断言）：暗色 `luminance(segment_thumb) > luminance(segment_track)`、`luminance(elevated) > luminance(surface) > luminance(canvas)`、`accent_foreground == white()`、`danger_fill_foreground == white()`、暗色 `danger_fill != danger_text`、`accent_hover` 保持不透明（`a == 1.0`）。
+  - `Default` 默认主题**只测结构不变量**（不跑 `4.5 : 1` 断言）：暗色 `luminance(raised) > luminance(segment_track)`、`luminance(elevated) > luminance(surface) > luminance(canvas)`、`accent_foreground == white()`、`danger_fill_foreground == white()`、暗色 `danger_fill != danger_text`、`accent_hover` 保持不透明（`a == 1.0`）。
   - **高对比度模式**单独运行完整的阅读文本与控件 `>= 4.5 : 1` 对比度断言。
 - **完整验收截图清单**：
   - 标准模式：`Light` / `Dark` × 前台活动窗口 & 非活动窗口 × `1×` / `2×` 分辨率，至少覆盖 `03`（单层查找高亮）、`31b`（200 万行整列命中）、`10`（主按钮与复选框白字白勾）、`20`（危险按钮红底白字）、`01`/`21`/`29`（深色分段控件极性与同排控件齐平）、`Log Y` 开与关两态、`18`/`23`（右键菜单抬升表面）、`19b`（次级按钮统一）、`16b`（筛选摘要对齐）、`24`（极简纯值浮层）、`30b`（错误页诊断框）以及 `14`（暗色筛选弹层与范围输入框高度）。

@@ -133,23 +133,51 @@ fn themes_classify_light_and_dark_with_unique_ids() {
 fn default_solid_controls_pair_white_ink_with_opaque_fills() {
     for mode in [ThemeAppearance::Light, ThemeAppearance::Dark] {
         let p = &Theme::default_for(mode).palette;
-        for ink in [p.accent_foreground, p.switch_thumb] {
-            assert_eq!(ink, white());
-        }
-        for fill in [p.accent, p.accent_hover, p.accent_pressed()] {
+        assert_eq!(p.accent_foreground, white());
+        for fill in [p.accent, p.accent_hover, p.accent_pressed] {
             assert_eq!(fill.a, 1.);
         }
         assert!(p.find_span_current.a > p.find_span.a);
     }
 }
 
+fn every_theme() -> impl Iterator<Item = &'static Theme> {
+    [ThemeAppearance::Light, ThemeAppearance::Dark]
+        .map(Theme::high_contrast_for)
+        .into_iter()
+        .chain(Theme::LIGHT.iter().copied())
+        .chain(Theme::DARK.iter().copied())
+}
+
 #[test]
-fn dark_surfaces_and_segment_thumb_rise_above_their_backing() {
+fn every_theme_presses_menu_rows_with_its_own_pressed_fill() {
+    for theme in every_theme() {
+        let p = &theme.palette;
+        let expected = p.elevated.blend(p.fill_pressed).to_rgb();
+        let actual = p.menu_pressed.to_rgb();
+        assert_eq!(p.menu_pressed.a, 1., "{}", theme.id);
+        for (a, b) in [
+            (actual.r, expected.r),
+            (actual.g, expected.g),
+            (actual.b, expected.b),
+        ] {
+            assert!((a - b).abs() < 0.01, "{}", theme.id);
+        }
+        assert!(
+            p.fill.a < p.fill_hover.a && p.fill_hover.a < p.fill_pressed.a,
+            "{}",
+            theme.id
+        );
+    }
+}
+
+#[test]
+fn dark_surfaces_and_raised_controls_rise_above_their_backing() {
     let p = &Theme::default_for(ThemeAppearance::Dark).palette;
     assert!(luminance(p.elevated) > luminance(p.surface));
     assert!(luminance(p.surface) > luminance(p.canvas));
     let track = p.surface.blend(p.segment_track);
-    assert!(luminance(track.blend(p.segment_thumb)) > luminance(track));
+    assert!(luminance(track.blend(p.raised)) > luminance(track));
 }
 
 #[test]
@@ -163,17 +191,13 @@ fn catppuccin_flavors_keep_text_and_control_ink_legible() {
         let p = &theme.palette;
         for backing in [p.canvas, p.surface, p.elevated] {
             assert_contrast(p.foreground, backing, 4.5);
-            for button in [
-                p.button_secondary,
-                p.button_secondary_hover,
-                p.secondary_pressed(),
-            ] {
+            for button in [p.fill, p.fill_hover, p.fill_pressed] {
                 assert_contrast(p.foreground, backing.blend(button), 4.5);
             }
         }
         for backing in [
-            p.segment_thumb,
-            p.surface.blend(p.segment_track).blend(p.segment_thumb),
+            p.raised,
+            p.surface.blend(p.segment_track).blend(p.raised),
             p.canvas.blend(p.selection_active),
             p.canvas.blend(p.selection_inactive),
             p.canvas.blend(p.find_span),
@@ -184,9 +208,8 @@ fn catppuccin_flavors_keep_text_and_control_ink_legible() {
         for backing in [p.canvas, p.surface] {
             assert_contrast(p.muted_foreground, backing, 4.0);
         }
-        for fill in [p.accent, p.accent_hover, p.accent_pressed()] {
+        for fill in [p.accent, p.accent_hover, p.accent_pressed] {
             assert_contrast(p.accent_foreground, fill, 4.5);
-            assert_contrast(p.switch_thumb, fill, 4.5);
         }
     }
     assert_ne!(palettes::catppuccin::LATTE.palette.elevated, white());
@@ -203,10 +226,10 @@ fn high_contrast_text_and_control_ink_remain_legible_in_painted_states() {
             let track = backing.blend(p.segment_track);
             for substrate in [
                 track,
-                track.blend(p.segment_thumb),
-                backing.blend(p.button_secondary),
-                backing.blend(p.button_secondary_hover),
-                backing.blend(p.secondary_pressed()),
+                track.blend(p.raised),
+                backing.blend(p.fill),
+                backing.blend(p.fill_hover),
+                backing.blend(p.fill_pressed),
             ] {
                 assert_contrast(p.foreground, substrate, 4.5);
             }
@@ -224,11 +247,10 @@ fn high_contrast_text_and_control_ink_remain_legible_in_painted_states() {
                 }
             }
         }
-        assert_contrast(p.foreground, p.menu_pressed(), 4.5);
-        assert_contrast(p.muted_foreground, p.surface.blend(p.button_secondary), 4.5);
-        for fill in [p.accent, p.accent_hover, p.accent_pressed()] {
+        assert_contrast(p.foreground, p.menu_pressed, 4.5);
+        assert_contrast(p.muted_foreground, p.surface.blend(p.fill), 4.5);
+        for fill in [p.accent, p.accent_hover, p.accent_pressed] {
             assert_contrast(p.accent_foreground, fill, 4.5);
-            assert_contrast(p.switch_thumb, fill, 4.5);
         }
     }
 }
