@@ -50,28 +50,27 @@ pub(super) struct Steps {
 
 pub(super) const fn light(base: Base, steps: Steps) -> GewuPalette {
     GewuPalette {
-        raised: white(),
         elevated_shadow: ElevatedShadow::Soft,
-        ..layered(base, steps, 0x000000)
+        ..layered(base, steps, 0x000000, 1.)
     }
 }
 
 /// `raised` is the white layered over whatever a raised control sits on.
 pub(super) const fn dark(base: Base, steps: Steps, raised: f32) -> GewuPalette {
     GewuPalette {
-        raised: white_alpha(raised),
         elevated_shadow: ElevatedShadow::Deep,
-        ..layered(base, steps, 0xffffff)
+        ..layered(base, steps, 0xffffff, raised)
     }
 }
 
-const fn layered(base: Base, steps: Steps, neutral: u32) -> GewuPalette {
+const fn layered(base: Base, steps: Steps, neutral: u32, raised: f32) -> GewuPalette {
     GewuPalette {
         canvas: rgb(base.canvas),
         stripe: rgba(neutral, steps.stripe),
         surface: rgb(base.surface),
         elevated: rgb(base.elevated),
-        raised: white(),
+        raised: white_alpha(raised),
+        knob: mix_rgb(base.elevated, 0xffffff, raised),
         backdrop: black_alpha(steps.backdrop),
         border: rgba(neutral, steps.border),
         border_hover: rgba(neutral, steps.border_hover),

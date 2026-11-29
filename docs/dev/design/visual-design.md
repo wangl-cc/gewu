@@ -76,6 +76,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 文字前景 | `muted_foreground` | `#68686D` | `#98989D` | 对齐 `secondaryLabelColor`，列类型、行号、斜体 `null`、说明标签 |
 | 通用控件 | `segment_track` | `#000000@6%` | `#000000@28%` | 分段控件凹槽底色（浅色配极淡 `border` 轮廓避免悬浮感） |
 | 通用控件 | `raised` | `#FFFFFF` | `#FFFFFF@16%` | 分段控件选中滑块（暗色参考 `controlColor`，严格亮于 `segment_track`） |
+| 通用控件 | `knob` | `#FFFFFF` | 由 `elevated` 混 `raised` | 可拖动把手的不透明填充，被盖住的内容不透出 |
 | 通用控件 | `fill` | `#000000@6%` | `#FFFFFF@11%` | 叠加：次级按钮与选中的列头、行号（不随窗口失焦变浅） |
 | 通用控件 | `fill_hover` | `#000000@10%` | `#FFFFFF@16%` | 叠加：控件、列表行与列头的悬停底色 |
 | 通用控件 | `fill_pressed` | `#000000@14%` | `#FFFFFF@20%` | 叠加：控件按下底色 |
@@ -99,7 +100,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 | 图表数据 | `chart_primary` | `#007AFF@75%` | `#0A84FF@82%` | 直方图选中柱、散点与 `Common values` 占比条 |
 | 图表数据 | `chart_primary_hover` | `#007AFF` | `#0A84FF` | 图表柱与散点悬停/高光色 |
 | 图表数据 | `chart_muted` | `#000000@20%` | `#FFFFFF@22%` | 范围筛选直方图未选中柱子的中性灰 |
-| 图表数据 | `brush_fill` | `#007AFF@14%` | `#0A84FF@18%` | 范围直方图刷选区间底色（配合 `1px` `accent` 描边） |
+| 图表数据 | `brush_fill` | `#007AFF@14%` | `#0A84FF@18%` | 范围直方图刷选区间底色（配合两侧 `accent_ink` 边线） |
 | 图表数据 | `bar_track` | `#000000@7%` | `#FFFFFF@10%` | `Common values` 100% 宽度圆角底轨 |
 
 框架兼容说明：在 [theme.rs](../../../crates/gewu-gpui/src/theme.rs) 中将核心通用字段同步映射到 `gpui_kit::base::ColorTokens`（`background`、`surface`、`foreground`、`muted_foreground`、`border`、`primary`、`primary_foreground`、`secondary`、`destructive`、`ring`、`selection`），供内置基础组件消费；完整 34 项 `GewuPalette` 作为全局扩展供 Gewu 表格与面板直接读取。
@@ -137,7 +138,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 - **查找当前命中**：除子串底色外，额外绘制 `1.5px` `find_current_border` 内描边，不单靠背景区分。
 - **表格当前单元格**：带清晰的 `1.5–2px` 单元格内描边，选区边缘清晰。
 - **错误与警示**：报错提示和警示文案旁附带状态图标，不只靠 `danger_text` 红色字传达错误。
-- **图表刷选与选中**：直方图刷选范围除 `brush_fill` 与 `chart_primary` 对 `chart_muted` 的区别外，在选区左右与顶部边界加 `1px` `accent` 描边。
+- **图表刷选与选中**：直方图刷选范围除 `brush_fill` 与 `chart_primary` 对 `chart_muted` 的区别外，在选区左右各加一条通高的 `accent_ink` 边线，上下不加边界。
 - **系统增强**：当 macOS 开启“区分时不只用颜色”（`accessibilityDisplayShouldDifferentiateWithoutColor`）或高对比度模式时，进一步加粗当前选中框、为直方图非选柱/刷选区补充纹理或更明确的边框区分。
 
 ---
@@ -160,7 +161,7 @@ Gewu 不过分追求模仿系统原生控件的外观细节，但绝不能像十
 
 ### 6.3 图表与侧栏分布条
 
-- **范围筛选直方图**：未选中柱用 `chart_muted`，选中区间内柱用 `chart_primary`，区间背景铺 `brush_fill` 并加 `1px` `accent` 边界描边；直方图柱间距统一 `1px`。
+- **范围筛选直方图**：未选中柱用 `chart_muted`，选中区间内柱用 `chart_primary`，区间背景铺满绘图高度的 `brush_fill`，两侧为通高 `accent_ink` 边线，不加图框；边线中间压 `7×22pt` 胶囊把手：`knob` 不透明填充、`1pt` 细边、一道 `muted_foreground` 中线，悬停与拖动只加粗边线、加深投影；直方图柱间距统一 `1px`。
 - **散点图与坐标轴**：散点使用 `chart_primary`（悬停 `chart_primary_hover`），选中点绘制高辨识度外描边环；坐标轴网格用 `grid`，刻度标签统一 `11pt`、`muted_foreground`、`tnum`。
 - **侧栏 `Common values`**：占比蓝条（`chart_primary`）包裹在 100% 宽度的 `bar_track` 胶囊轨道中，一眼可对照所占比例。
 

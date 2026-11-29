@@ -191,6 +191,20 @@ fn every_theme_keeps_marks_and_grid_lines_visible_on_its_surfaces() {
 }
 
 #[test]
+fn every_theme_fills_handles_apart_from_popovers_and_shows_their_grip() {
+    for theme in every_theme() {
+        let p = &theme.palette;
+        assert_eq!(p.knob.a, 1., "{}", theme.id);
+        if theme.appearance == ThemeAppearance::Dark {
+            assert!(luminance(p.knob) > luminance(p.elevated), "{}", theme.id);
+            assert_contrast(p.knob, p.elevated, 1.5);
+        }
+        assert_contrast(p.muted_foreground, p.knob, 2.4);
+        assert_contrast(p.accent_ink, p.knob, 1.8);
+    }
+}
+
+#[test]
 fn dark_surfaces_and_raised_controls_rise_above_their_backing() {
     let p = &Theme::default_for(ThemeAppearance::Dark).palette;
     assert!(luminance(p.elevated) > luminance(p.surface));

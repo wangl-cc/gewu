@@ -82,6 +82,7 @@ pub(crate) struct FilterEditor {
     search_task: Option<Task<()>>,
     load: Load,
     drag: Option<Brush>,
+    hovered_handle: Option<&'static str>,
     scale: AxisScale,
     log_counts: bool,
     display_options: bool,
@@ -151,6 +152,7 @@ impl FilterEditor {
             load: Load::Ready { preview: None },
             scale: AxisScale::Linear,
             drag: None,
+            hovered_handle: None,
             log_counts: false,
             display_options: false,
             search,
@@ -186,6 +188,7 @@ impl FilterEditor {
         let mode = self.draft.mode;
         let keep_exact = self.draft.has_exact_condition();
         self.drag = None;
+        self.hovered_handle = None;
         self.load = Load::Loading(cx.spawn(async move |this, cx| {
             let result: gewu_core::Result<_> = cx
                 .background_spawn(async move {
@@ -338,6 +341,7 @@ impl FilterEditor {
 
     fn select_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.draft.mode = mode;
+        self.hovered_handle = None;
         if mode == Mode::Range && !matches!(self.load, Load::Ready { preview: Some(_) }) {
             self.load(cx);
         }

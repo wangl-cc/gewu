@@ -452,7 +452,7 @@ pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + F
         .text_color(colors.foreground)
         .when(selected, |c| {
             c.bg(colors.raised)
-                .shadow_xs()
+                .shadow(colors.control_shadows())
                 .font_weight(FontWeight::SEMIBOLD)
         })
         .when(!selected, |c| {

@@ -528,8 +528,22 @@ fn dragging_range_handles_adjusts_bounds_independently() {
     ui.update(|w, cx| {
         let min_handle = w.find("range-handle-min").bounds();
         let max_handle = w.find("range-handle-max").bounds();
-        assert!(min_handle.right() <= w.find(("range-bin", 0usize)).bounds().left());
-        assert!(max_handle.left() >= w.find(("range-bin", last)).bounds().right());
+        let first_bin = w.find(("range-bin", 0usize)).bounds();
+        let last_bin = w.find(("range-bin", last)).bounds();
+        for (handle, edge) in [
+            (min_handle, first_bin.left()),
+            (max_handle, last_bin.right()),
+        ] {
+            assert!((handle.center().x - edge).abs() <= gpui_kit::px(1.));
+        }
+        w.click(("range-bin", 5usize), cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        // Both stay reachable around a single bin.
+        let min_handle = w.find("range-handle-min").bounds();
+        let max_handle = w.find("range-handle-max").bounds();
+        assert!(min_handle.right() - max_handle.left() <= gpui_kit::px(2.));
         w.drag_to("range-handle-min", ("range-bin", 2usize), cx);
     });
     settle(&mut ui);

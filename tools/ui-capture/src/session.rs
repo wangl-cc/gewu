@@ -202,6 +202,11 @@ impl CaptureSession {
         self.settle()
     }
 
+    pub fn move_pointer(&mut self, pos: Point<Pixels>) -> Result<()> {
+        self.update_active(|w, cx| w.pointer_move(pos, None, cx))?;
+        self.settle()
+    }
+
     pub fn click_cell(&mut self, column: &str, row: u64, button: MouseButton) -> Result<()> {
         let pos = self
             .app

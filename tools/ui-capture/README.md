@@ -1,6 +1,6 @@
 # Gewu visual review
 
-The twenty-one scenes below cover the Default and high-contrast palettes on macOS at 2× Retina resolution. By default, captures are written under `target/ui-capture/`. In a fresh checkout, [run the capture driver](#reproduce) to generate the 84 Default matrix images, 42 high-contrast images and two truncated-match views.
+The twenty-four scenes below cover the Default and high-contrast palettes on macOS at 2× Retina resolution. By default, captures are written under `target/ui-capture/`. In a fresh checkout, [run the capture driver](#reproduce) to generate the 88 Default matrix images, four views of scenes 14b and 14c in an active window, 48 high-contrast images and two truncated-match views.
 
 | Scene | Default 2× | High contrast 2× |
 | --- | --- | --- |
@@ -25,6 +25,9 @@ The twenty-one scenes below cover the Default and high-contrast palettes on macO
 | 24 · Full cell value and Copy | [Light](../../target/ui-capture/standard/light-active-2x/24-cell-preview.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/24-cell-preview.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/24-cell-preview.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/24-cell-preview.png) |
 | 30b · Expanded Parquet diagnostic | [Light](../../target/ui-capture/standard/light-active-2x/30b-open-error.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/30b-open-error.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/30b-open-error.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/30b-open-error.png) |
 | 14 · Brushed histogram and range inputs at 680 pt | [Light](../../target/ui-capture/standard/light-active-2x/14-range-filter.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14-range-filter.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14-range-filter.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14-range-filter.png) |
+| 14a · Range filter without a selection | [Light](../../target/ui-capture/standard/light-active-2x/14a-range-filter-unbrushed.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14a-range-filter-unbrushed.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14a-range-filter-unbrushed.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14a-range-filter-unbrushed.png) |
+| 14b · Pointer on a range handle | [Light](../../target/ui-capture/standard/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14b-range-handle-hover.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14b-range-handle-hover.png) |
+| 14c · A single selected bin | [Light](../../target/ui-capture/standard/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14c-range-single-bin.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14c-range-single-bin.png) |
 
 The truncated-match pair narrows Remarks to 76 pt and searches for `transect`. Rows 1, 7 and 13 display “Mornin…” with the amber span confined to the ellipsis. Row 1 also has the current-match outline. [Light](../../target/ui-capture/standard/light-active-2x/03b-truncated-ellipsis.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/03b-truncated-ellipsis.png)
 
