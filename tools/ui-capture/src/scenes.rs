@@ -306,9 +306,19 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.capture("40-conditions", "2 filters", None, false, None, None)?;
     s.click_label("2 filters", Some(Role::Button))?;
     s.capture("41-filter-summary", "2 filters", None, false, None, None)?;
+    let clear = s
+        .require_label("Clear filter on Source", None)?
+        .bounds()
+        .center();
+    s.hover(clear)?;
+    s.capture("41a-control-tooltip", "2 filters", None, true, None, None)?;
     s.key("escape")?;
     s.click_label("2 sorts", Some(Role::Button))?;
-    s.capture("42-sort-summary", "2 sorts", None, false, None, None)
+    s.capture("42-sort-summary", "2 sorts", None, false, None, None)?;
+    s.key("escape")?;
+    let header = s.header_bounds("Station")?;
+    s.hover(gpui_kit::point(header.left() + px(20.), header.center().y))?;
+    s.capture("43-header-tooltip", "2 filters", None, true, None, None)
 }
 
 fn cell(s: &mut CaptureSession) -> Result<()> {
