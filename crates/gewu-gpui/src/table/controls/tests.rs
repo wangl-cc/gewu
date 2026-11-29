@@ -396,6 +396,49 @@ fn leaving_the_window_closes_the_sort_picker_without_changing_its_draft() {
 }
 
 #[test]
+fn editing_sorts_without_any_shows_a_status_entry_only_while_the_summary_is_open() {
+    let mut w = window();
+    let grid = w.read(|t| t.focus.clone());
+    w.ui.update(|window, _| assert!(window.try_find("sort-count").is_none()));
+    action(&mut w, EditSort);
+    w.ui.update(|window, cx| {
+        let trigger = window.find("sort-count");
+        assert_eq!(trigger.label(), Some("Not sorted"));
+        assert_eq!(trigger.expanded(), Some(true));
+        let summary = window.find("sort-summary").bounds();
+        assert!(summary.bottom() <= trigger.bounds().top());
+        assert!(summary.right() <= window.viewport_size().width);
+        assert!(window.try_find("clear-sorts").is_none());
+        let focus = w.table.read(cx).controls.panel_focus.clone().unwrap();
+        assert!(focus.contains_focused(window, cx));
+    });
+    w.keys("escape");
+    w.ui.update(|window, _| {
+        assert!(window.try_find("sort-summary").is_none());
+        assert!(window.try_find("sort-count").is_none());
+        assert!(grid.is_focused(window));
+    });
+
+    action(&mut w, EditSort);
+    click(&mut w, "add-sort");
+    w.ui.update(|window, cx| window.input("score", cx));
+    w.settle();
+    w.keys("enter");
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("sort-count").label(), Some("1 sort"));
+        assert!(window.find("sort-summary").visible());
+    });
+    w.keys("escape");
+    w.ui.update(|window, _| assert!(window.find("sort-count").visible()));
+    action(&mut w, EditSort);
+    click(&mut w, "clear-sorts");
+    w.ui.update(|window, _| {
+        assert!(window.try_find("sort-summary").is_none());
+        assert!(window.try_find("sort-count").is_none());
+    });
+}
+
+#[test]
 fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     use gpui_kit::{px, size};
 
@@ -783,46 +826,11 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
     w.settle();
     w.ui.update(|window, _| assert_eq!(window.find("group").label(), Some("group")));
     w.keys("enter");
-    w.ui.update(|window, _| {
-        assert!(
-            window
-                .try_find(("earlier-sort", ids[0].into_raw() as usize))
-                .is_none()
-        );
-        assert!(
-            window
-                .try_find(("later-sort", ids[0].into_raw() as usize))
-                .is_none()
-        );
-    });
     click(&mut w, "add-sort");
     w.ui.update(|window, cx| window.input("score", cx));
     w.settle();
     w.ui.update(|window, _| assert_eq!(window.find("score").label(), Some("score")));
     w.keys("enter");
-    w.ui.update(|window, _| {
-        let select = window
-            .within(("sort-column", 0usize))
-            .find("input")
-            .bounds();
-        let direction = window
-            .find(("sort-direction", ids[0].into_raw() as usize))
-            .bounds();
-        let select_height = select.size.height + gpui_kit::px(2. / window.scale_factor());
-        assert_eq!(select_height, gpui_kit::px(28.));
-        assert_eq!(direction.size.height, select_height);
-        assert_eq!(select.center().y, direction.center().y);
-        assert!(
-            window
-                .try_find(("earlier-sort", ids[0].into_raw() as usize))
-                .is_some()
-        );
-        assert!(
-            window
-                .try_find(("later-sort", ids[0].into_raw() as usize))
-                .is_some()
-        );
-    });
     w.ui.update(|window, cx| window.right_click(("sort-column", 1usize), cx));
     w.settle();
     w.ui.update(|window, _| {
@@ -860,7 +868,7 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
             .collect::<Vec<_>>()
     });
     assert_eq!(actual, [(ids[2], true), (ids[0], false)]);
-    click(&mut w, "close-table-drawer");
+    w.keys("escape");
     click(&mut w, "sort-count");
     let focus = w.read(|table| table.controls.panel_focus.clone().unwrap());
     w.ui.update(|window, _| {
@@ -868,7 +876,6 @@ fn filter_and_sort_summaries_follow_applied_rows_and_rule_priority() {
             window.find("sort-summary").bounds().bottom()
                 <= window.find("sort-count").bounds().top()
         );
-        assert!(window.try_find("close-table-drawer").is_none());
         assert!(focus.is_focused(window));
         assert_eq!(
             window

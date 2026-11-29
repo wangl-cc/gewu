@@ -97,9 +97,7 @@ enum Drawer {
         confirm: Option<columns::HideConfirmation>,
         list: columns::ColumnListScroll,
     },
-    Sort {
-        summary: bool,
-    },
+    Sort,
     Filters,
     Cell {
         anchor: Point<Pixels>,
@@ -171,9 +169,6 @@ impl TableView {
         match &self.controls.drawer {
             Some(Drawer::Filter { editor, .. }) => {
                 editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
-            }
-            Some(Drawer::Sort { summary: true }) if self.data.query().sorts.is_empty() => {
-                self.controls.drawer = None
             }
             Some(Drawer::Filters) if self.data.query().filters.is_empty() => {
                 self.controls.drawer = None
@@ -301,10 +296,9 @@ impl TableView {
                 list,
                 ..
             }) => self.columns_panel(search, confirm.as_ref(), list, window, cx),
-            Some(Drawer::Sort { summary: false }) => self.sort_panel(window, cx),
             Some(Drawer::Cell { value, .. }) => self.cell_panel(value.as_ref(), window, cx),
             // The status-bar triggers own the geometry of their popups.
-            Some(Drawer::Filters | Drawer::Sort { summary: true }) | None => return elements,
+            Some(Drawer::Filters | Drawer::Sort) | None => return elements,
         };
         let entity = cx.weak_entity();
         let target = match &self.controls.drawer {

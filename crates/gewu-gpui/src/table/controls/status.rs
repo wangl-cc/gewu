@@ -87,7 +87,8 @@ impl TableView {
         items
     }
 
-    /// Status-bar triggers for the applied filter and sort summaries.
+    /// Status-bar triggers for the applied filter and sort summaries. The sort summary also
+    /// opens from the menu before any rule exists, with a trigger for as long as it stays open.
     pub(crate) fn condition_summaries(
         &self,
         window: &mut Window,
@@ -99,7 +100,9 @@ impl TableView {
             (Summary::Sorts, applied.sorts.len()),
         ]
         .into_iter()
-        .filter(|(_, count)| *count > 0)
+        .filter(|(summary, count)| {
+            *count > 0 || (*summary == Summary::Sorts && self.open_summary() == Some(*summary))
+        })
         .map(|(summary, count)| self.condition_summary(summary, count, window, cx))
         .collect()
     }
@@ -131,7 +134,11 @@ impl TableView {
                     .into_any_element(),
             ),
         };
-        let label = crate::counted(count as u64, noun);
+        let label = if count == 0 {
+            "Not sorted".into()
+        } else {
+            crate::counted(count as u64, noun)
+        };
         base::Popover::new(id)
             .anchor(Anchor::BottomRight)
             .offset(px(4.))
@@ -146,7 +153,7 @@ impl TableView {
                     t.focus_panel(w, cx);
                     t.controls.drawer = Some(match summary {
                         Summary::Filters => Drawer::Filters,
-                        Summary::Sorts => Drawer::Sort { summary: true },
+                        Summary::Sorts => Drawer::Sort,
                     });
                 } else if t.open_summary() == Some(summary) {
                     t.close_panel(w, cx);
@@ -160,7 +167,7 @@ impl TableView {
     fn open_summary(&self) -> Option<Summary> {
         match &self.controls.drawer {
             Some(Drawer::Filters) => Some(Summary::Filters),
-            Some(Drawer::Sort { summary: true }) => Some(Summary::Sorts),
+            Some(Drawer::Sort) => Some(Summary::Sorts),
             _ => None,
         }
     }

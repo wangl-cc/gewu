@@ -216,6 +216,9 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
 }
 
 fn columns(s: &mut CaptureSession) -> Result<()> {
+    s.action("sort")?;
+    s.capture("21a-sort-empty", "Not sorted", None, false, None, None)?;
+    s.key("escape")?;
     let mut header_menu = |session: &mut CaptureSession| -> Result<()> {
         session.click_header("Source", MouseButton::Right)
     };
@@ -255,7 +258,7 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
     s.click_label("Cancel", None)?;
     s.click_label("Done", None)?;
     s.action("sort")?;
-    s.click_label("Add sort column…", None)?;
+    s.click_label("Add Column…", None)?;
     s.click_label("Find column", None)?;
     s.input("Water")?;
     s.click_label("Water temperature", Some(Role::Label))?;
