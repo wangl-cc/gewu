@@ -89,6 +89,17 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     wide.capture("11c-button-focus", "Match case", None, true, None, None)?;
     wide.key("tab")?;
     wide.capture("11d-primary-focus", "Match case", None, true, None, None)?;
+    wide.click_label("Values", Some(Role::Tab))?;
+    // The search field sits above Select All. Clicking it starts the tab order there.
+    let all = wide.require_label("Select All", None)?.bounds();
+    let search = gpui_kit::point(all.left() + px(60.), all.center().y - px(34.));
+    wide.click_point(search, MouseButton::Left)?;
+    wide.key("shift-tab")?;
+    wide.capture("11e-segment-focus", "Select All", None, true, None, None)?;
+    for _ in 0..3 {
+        wide.key("tab")?;
+    }
+    wide.capture("11f-row-focus", "Select All", None, true, None, None)?;
 
     narrow.click_cell("Station", 0, MouseButton::Left)?;
     narrow.action("filter")?;
@@ -275,6 +286,10 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
         None,
         None,
     )?;
+    s.click_label("Don’t ask again", None)?;
+    s.key("tab")?;
+    s.capture("20a-secondary-focus", "Cancel", None, true, None, None)?;
+    s.click_label("Don’t ask again", None)?;
     s.click_label("Cancel", None)?;
     s.click_label("Done", None)?;
     s.action("sort")?;
@@ -332,6 +347,9 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
         .center();
     s.hover(clear)?;
     s.capture("41a-control-tooltip", "2 filters", None, true, None, None)?;
+    s.key("tab")?;
+    s.key("tab")?;
+    s.capture("41b-icon-focus", "2 filters", None, true, None, None)?;
     s.key("escape")?;
     s.click_label("2 sorts", Some(Role::Button))?;
     s.capture("42-sort-summary", "2 sorts", None, false, None, None)?;
