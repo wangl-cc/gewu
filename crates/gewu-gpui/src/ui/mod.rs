@@ -69,6 +69,11 @@ fn button_chrome(
             colors.fill_pressed,
         ),
     };
+    let focus = if matches!(tone, ButtonTone::Primary) {
+        colors.accent_focus_shadows()
+    } else {
+        colors.focus_shadows()
+    };
     base::Button::new(id)
         .styles(|styles| {
             styles.disabled(|style| {
@@ -89,7 +94,7 @@ fn button_chrome(
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(pressed))
-                .focus_visible(move |s| s.shadow(colors.focus_shadows()))
+                .focus_visible(move |s| s.shadow(focus))
         })
 }
 
@@ -334,13 +339,17 @@ pub(crate) fn input_frame<T: Styled + InteractiveElement + FluentBuilder>(
         .border_color(colors.border)
         .text_body()
         .text_color(colors.foreground)
-        .when(enabled, |s| {
+        .when(enabled && !focused, |s| {
             s.hover(move |s| s.border_color(colors.border_hover))
         })
         .when(!enabled, |s| {
             s.opacity(crate::theme::DISABLED_OPACITY).cursor_default()
         })
-        .when(focused, |s| s.shadow(colors.focus_shadows()))
+        .when(focused, |s| {
+            // The focus line takes the border's place.
+            s.border_color(transparent_black())
+                .shadow(colors.focus_shadows())
+        })
 }
 
 pub(crate) fn search_input(
@@ -495,6 +504,11 @@ pub(crate) fn toggle_button(
             colors.fill_pressed,
         )
     };
+    let focus = if pressed {
+        colors.accent_focus_shadows()
+    } else {
+        colors.focus_shadows()
+    };
     base::Toggle::new(id)
         .pressed(pressed)
         .disabled(disabled)
@@ -518,7 +532,7 @@ pub(crate) fn toggle_button(
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(active))
-                .focus_visible(move |s| s.shadow(colors.focus_shadows()))
+                .focus_visible(move |s| s.shadow(focus))
         })
         .child(label.into())
 }
@@ -564,6 +578,10 @@ pub(crate) fn checkbox_state(
         .group("checkbox")
         .cursor_pointer()
         .focus_visible(move |s| s.shadow(colors.focus_shadows()))
+        // Room for the focus line around the mark and label, without moving them.
+        .px_1()
+        .mx_neg_1()
+        .rounded_small()
         .on_change(move |_, ev, w, cx| activate(ev, w, cx))
         .flex()
         .items_center()
