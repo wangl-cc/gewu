@@ -1,5 +1,4 @@
-//! The Sort drawer and the status bar's sort summary: adding, replacing, reversing and reordering
-//! sort rules.
+//! The status bar's sort summary: adding, replacing, reversing and reordering sort rules.
 use std::collections::HashSet;
 
 use gewu_core::{ColumnId, ColumnSort};
@@ -7,11 +6,10 @@ use gpui_kit::{
     assets::IconName,
     base::{self, TestSupportExt},
     component::menu::PopupMenu,
-    prelude::FluentBuilder,
     *,
 };
 
-use super::{ColumnDrag, Drawer, Order, TableView, button};
+use super::{ColumnDrag, Drawer, Order, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
@@ -21,7 +19,7 @@ use crate::{
 impl TableView {
     pub(crate) fn open_sort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_panel(window, cx);
-        self.controls.drawer = Some(Drawer::Sort { summary: false });
+        self.controls.drawer = Some(Drawer::Sort);
         self.controls.menu = None;
         cx.notify();
     }
@@ -66,7 +64,6 @@ impl TableView {
     fn sort_choice(
         &self,
         priority: Option<usize>,
-        style: ChoiceStyle,
         options: Vec<Choice<ColumnId>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -101,35 +98,17 @@ impl TableView {
                 || ElementId::from("add-sort"),
                 |index| ("sort-column", index).into(),
             ),
-            style,
-            label: match (replacing, style) {
-                (Some(_), _) => "Sort column",
-                (None, ChoiceStyle::Field) => "Add sort column…",
-                (None, ChoiceStyle::Row) => "Add Column…",
+            style: ChoiceStyle::Row,
+            label: if replacing.is_some() {
+                "Sort column"
+            } else {
+                "Add Column…"
             },
             options,
             selected: replacing,
             searchable: true,
         }
         .element(window, cx, pick)
-    }
-
-    fn sort_direction(
-        &self,
-        id: ColumnId,
-        descending: bool,
-        cx: &mut Context<Self>,
-    ) -> base::Button {
-        let raw = id.into_raw() as usize;
-        let (text, accessible) = if descending {
-            ("▼ Desc", "Sort descending")
-        } else {
-            ("▲ Asc", "Sort ascending")
-        };
-        button(("sort-direction", raw), text, false, cx)
-            .accessibility_label(accessible)
-            .w(px(68.))
-            .on_click(cx.listener(move |t, _, _, cx| t.set_direction(id, !descending, cx)))
     }
 
     /// One rule's row: dragging, the context menu and the keyboard reorder it.
@@ -217,92 +196,7 @@ impl TableView {
             .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_sort(id, 1, cx)))
     }
 
-    pub(super) fn sort_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let colors = crate::theme::GewuPalette::get(cx);
-        let mut panel = self.drawer("Sort", window, cx);
-        let sorts = &self.requested_query().sorts;
-        let choices = self.sort_choices();
-        let mut rows = div()
-            .id("sort-list")
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_1();
-        for (index, sort) in sorts.iter().enumerate() {
-            let id = sort.column;
-            let Some(col) = self.data.columns.iter().find(|c| c.id == id) else {
-                continue;
-            };
-            let raw = id.into_raw() as usize;
-            let descending = sort.descending;
-            let row = self
-                .sort_rule(index, col, cx)
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(24.))
-                        .font_features(crate::theme::tabular_digits())
-                        .text_xs()
-                        .text_color(colors.muted_foreground)
-                        .cursor(CursorStyle::OpenHand)
-                        .child(format!("⠿ {}", index + 1)),
-                )
-                .child(div().flex_1().min_w_0().child(self.sort_choice(
-                    Some(index),
-                    ChoiceStyle::Field,
-                    choices.options(Some(id)),
-                    window,
-                    cx,
-                )))
-                .child(self.sort_direction(id, descending, cx))
-                .when(sorts.len() > 1, |row| {
-                    row.child(
-                        super::icon_button(("earlier-sort", raw), "Move rule earlier", "↑", cx)
-                            .disabled(index == 0)
-                            .on_click(cx.listener(move |t, _, _, cx| t.move_sort(id, -1, cx))),
-                    )
-                    .child(
-                        super::icon_button(("later-sort", raw), "Move rule later", "↓", cx)
-                            .disabled(index + 1 == sorts.len())
-                            .on_click(cx.listener(move |t, _, _, cx| t.move_sort(id, 1, cx))),
-                    )
-                })
-                .child(
-                    super::icon_button(("remove-sort", raw), "Remove rule", "×", cx).on_click(
-                        cx.listener(move |t, _, _, cx| {
-                            t.change_sorts(|s| s.retain(|r| r.column != id), cx)
-                        }),
-                    ),
-                );
-            rows = rows.child(row);
-        }
-        panel = panel.child(rows);
-        let add_row = self.sort_choice(None, ChoiceStyle::Field, choices.options(None), window, cx);
-        if sorts.is_empty() {
-            panel = panel.child(add_row);
-        } else {
-            panel = panel.child(
-                div()
-                    .pt_2()
-                    .border_t(px(1. / window.scale_factor()))
-                    .border_color(colors.border)
-                    .child(add_row),
-            );
-        }
-        let mut footer = super::footer();
-        if !sorts.is_empty() {
-            footer = footer.child(
-                button("clear-sorts", "Clear sorting", false, cx)
-                    .on_click(cx.listener(|t, _, _, cx| t.change_sorts(Vec::clear, cx))),
-            );
-        }
-        panel
-            .child(footer.child(self.close_button("Done", cx)))
-            .into_any_element()
-    }
-
-    /// The status bar's compact sort editor.
+    /// The sort editor. It opens without any rules so the first can be added.
     pub(super) fn sort_summary(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let sorts = &self.requested_query().sorts;
         let choices = self.sort_choices();
@@ -326,7 +220,6 @@ impl TableView {
                     .child(self.sort_handle(index, sorts.len(), column, cx))
                     .child(div().flex_1().min_w_0().child(self.sort_choice(
                         Some(index),
-                        ChoiceStyle::Row,
                         choices.options(Some(id)),
                         window,
                         cx,
@@ -354,9 +247,14 @@ impl TableView {
                     ),
             );
         }
+        if sorts.is_empty() {
+            return panel
+                .child(self.sort_choice(None, choices.options(None), window, cx))
+                .into_any_element();
+        }
         panel
             .child(compact::separator(window, cx))
-            .child(self.sort_choice(None, ChoiceStyle::Row, choices.options(None), window, cx))
+            .child(self.sort_choice(None, choices.options(None), window, cx))
             .child(
                 compact::row_button("clear-sorts", "Clear All Sorting", cx)
                     .child("Clear All Sorting")
