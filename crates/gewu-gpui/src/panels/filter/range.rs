@@ -200,7 +200,7 @@ impl FilterEditor {
                                 })
                                 .when(!active && *count > 0, |bar| {
                                     bar.border(cues.unselected_bin_outline)
-                                        .border_color(colors.muted_foreground)
+                                        .border_color(colors.chart_muted)
                                 })
                                 .group_hover("range-bin", move |s| {
                                     s.bg(colors.chart_primary_hover)
