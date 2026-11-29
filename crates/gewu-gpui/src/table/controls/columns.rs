@@ -140,7 +140,7 @@ impl TableView {
                 .id(("column-rule", raw))
                 .flex()
                 .items_center()
-                .h(px(29.))
+                .h_menu_row()
                 .px_2()
                 .flex_none()
                 .gap_2()
@@ -177,7 +177,7 @@ impl TableView {
                         .w(px(64.))
                         .flex_none()
                         .truncate()
-                        .text_xs()
+                        .text_secondary()
                         .text_color(colors.muted_foreground)
                         .child(column.display_type.clone()),
                 );

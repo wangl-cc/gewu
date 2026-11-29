@@ -59,7 +59,7 @@ impl Inspector {
                 .gap_1()
                 .cursor_pointer()
                 .text_color(colors.foreground)
-                .text_size(px(12.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(crate::ui::chevron(
                     if expanded {
@@ -306,7 +306,7 @@ impl Inspector {
                                 .child(
                                     div()
                                         .flex_none()
-                                        .text_size(px(12.))
+                                        .text_secondary()
                                         .text_color(colors.muted_foreground)
                                         .font_features(crate::theme::tabular_digits())
                                         .child(format!(

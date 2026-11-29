@@ -4,7 +4,9 @@ use gpui_kit::{Pixels, px};
 
 /// Labels, fields and buttons.
 pub(crate) const TEXT_BODY: Pixels = px(13.);
-/// Hints, counts, legends and the status bar.
+/// The heading of a window that shows a message instead of content.
+pub(crate) const TEXT_EMPTY_TITLE: Pixels = px(15.);
+/// Hints, counts, legends, tooltips, compact buttons and the status bar.
 pub(crate) const TEXT_SECONDARY: Pixels = px(11.);
 
 /// Buttons and fields in windows and dialogs.

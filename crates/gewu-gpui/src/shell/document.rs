@@ -401,7 +401,7 @@ impl Document {
                 .gap_2()
                 .px_3()
                 .py_1()
-                .text_sm()
+                .text_body()
                 .child(crate::ui::errors::warning_icon())
                 .child(button("retry-open", "Retry", false, cx).on_click(retry))
                 .child(
@@ -425,8 +425,7 @@ impl Document {
             .max_w(px(475.))
             .child(
                 div()
-                    .text_lg()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_empty_title()
                     .flex()
                     .items_center()
                     .gap_2()
@@ -438,6 +437,7 @@ impl Document {
                     .id("open-error-reason")
                     .role(Role::Alert)
                     .aria_label(reason.clone())
+                    .text_body()
                     .text_color(colors.muted_foreground)
                     .child(reason),
             )
@@ -483,7 +483,7 @@ impl Document {
                     .border_color(colors.border)
                     .bg(colors.surface)
                     .font_family(Theme::global(cx).tokens.typography.mono.clone())
-                    .text_size(px(12.))
+                    .text_secondary()
                     .test_support()
                     .child(details),
             );
@@ -689,7 +689,7 @@ impl Render for Document {
                     .flex_none()
                     .px_3()
                     .py_1()
-                    .text_sm()
+                    .text_body()
                     .child("Opening…")
                     .into_any_element(),
             ),
@@ -787,7 +787,7 @@ fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
         .bg(colors.surface)
         .border_b_1()
         .border_color(colors.border)
-        .text_sm()
+        .text_body()
         .child(title.test_support())
 }
 

@@ -22,13 +22,13 @@ impl Render for HeaderTip {
             .max_w(px(400.))
             .px_2()
             .py_1()
-            .rounded_container()
+            .rounded_control()
             .bg(colors.elevated)
             .shadow(colors.elevated_shadows())
             .text_color(colors.foreground)
             .border_1()
             .border_color(colors.elevated_border)
-            .text_sm()
+            .text_secondary()
             .child(self.0.clone())
     }
 }

@@ -348,8 +348,8 @@ impl Render for FindController {
         if searching {
             field = field.child(
                 crate::ui::ghost_button("close-find", "Clear search", false, false, cx)
-                    .size(px(20.))
-                    .rounded_small()
+                    .size_compact()
+                    .rounded_compact()
                     .text_color(colors.muted_foreground)
                     .hover(move |style| style.bg(colors.fill_hover).text_color(colors.foreground))
                     .on_click(|_, window, cx| {

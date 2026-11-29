@@ -89,7 +89,7 @@ impl Inspector {
             .h_control()
             .px(px(8.))
             .rounded_control()
-            .text_size(px(12.))
+            .text_body()
             .when(pressed, |toggle| {
                 toggle
                     .bg(colors.accent)
@@ -128,7 +128,7 @@ impl Inspector {
                 div()
                     .flex_none()
                     .w(px(14.))
-                    .text_xs()
+                    .text_secondary()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(colors.muted_foreground)
                     .child(short),
