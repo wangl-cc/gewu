@@ -2,10 +2,12 @@
 pub(crate) mod compact;
 pub(crate) mod container;
 pub(crate) mod errors;
+pub(crate) mod focus;
 pub(crate) mod marks;
 pub(crate) mod messages;
 pub(crate) mod style;
 
+use focus::{Ringed, ring, shows_focus};
 use gpui_kit::{
     assets::IconName,
     base::{
@@ -17,6 +19,12 @@ use gpui_kit::{
     *,
 };
 use style::RoleStyles;
+
+use crate::theme::metrics;
+
+pub(crate) type Button = Ringed<base::Button>;
+pub(crate) type Checkbox = Ringed<base::Checkbox>;
+pub(crate) type Toggle = Ringed<base::Toggle>;
 
 #[derive(Clone, Copy)]
 pub(crate) enum ChevronDirection {
@@ -43,7 +51,7 @@ fn button_chrome(
     active: bool,
     disabled: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     let colors = crate::theme::GewuPalette::get(cx);
     let (fill, ink, hover, pressed) = match tone {
         ButtonTone::Primary => (
@@ -69,12 +77,8 @@ fn button_chrome(
             colors.fill_pressed,
         ),
     };
-    let focus = if matches!(tone, ButtonTone::Primary) {
-        colors.accent_focus_shadows()
-    } else {
-        colors.focus_shadows()
-    };
-    base::Button::new(id)
+    let id = id.into();
+    let control = base::Button::new(id.clone())
         .styles(|styles| {
             styles.disabled(|style| {
                 style
@@ -94,8 +98,8 @@ fn button_chrome(
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(pressed))
-                .focus_visible(move |s| s.shadow(focus))
-        })
+        });
+    Ringed::new(id, control).over_accent(matches!(tone, ButtonTone::Primary))
 }
 
 fn labeled_button(
@@ -106,7 +110,7 @@ fn labeled_button(
     active: bool,
     disabled: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     let control = button_chrome(id, tone, active, disabled, cx)
         .accessibility_label(label.clone())
         .whitespace_nowrap();
@@ -133,7 +137,7 @@ pub(crate) fn button(
     label: impl Into<SharedString>,
     accented: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     let tone = if accented {
         ButtonTone::Primary
     } else {
@@ -156,7 +160,7 @@ pub(crate) fn compact_button(
     tone: ButtonTone,
     disabled: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     labeled_button(
         id,
         label.into(),
@@ -172,7 +176,7 @@ pub(crate) fn status_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     cx: &App,
-) -> base::Button {
+) -> Button {
     labeled_button(
         id,
         label.into(),
@@ -191,7 +195,7 @@ pub(crate) fn status_trigger(
     label: impl Into<SharedString>,
     open: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     let label = label.into();
     ghost_button(id, label.clone(), open, false, cx)
         .aria_expanded(open)
@@ -212,16 +216,11 @@ pub(crate) fn ghost_button(
     active: bool,
     disabled: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     button_chrome(id, ButtonTone::Ghost, active, disabled, cx).accessibility_label(label.into())
 }
 
-pub(crate) fn options_trigger(
-    id: &'static str,
-    active: bool,
-    expanded: bool,
-    cx: &App,
-) -> base::Button {
+pub(crate) fn options_trigger(id: &'static str, active: bool, expanded: bool, cx: &App) -> Button {
     let colors = crate::theme::GewuPalette::get(cx);
     ghost_button(id, "Display options", expanded, false, cx)
         .aria_expanded(expanded)
@@ -239,16 +238,18 @@ pub(crate) fn disclosure(
     label: &'static str,
     expanded: bool,
     cx: &App,
-) -> base::Button {
+) -> Button {
     let colors = crate::theme::GewuPalette::get(cx);
     let direction = if expanded {
         ChevronDirection::Down
     } else {
         ChevronDirection::Right
     };
-    base::Button::new(id)
+    Ringed::new(id.into(), base::Button::new(id))
+        .clear_of_content(true)
         .accessibility_label(label)
         .aria_expanded(expanded)
+        .rounded_small()
         .flex()
         .items_center()
         .justify_start()
@@ -348,7 +349,7 @@ pub(crate) fn input_frame<T: Styled + InteractiveElement + FluentBuilder>(
         .when(focused, |s| {
             // The focus line takes the border's place.
             s.border_color(transparent_black())
-                .shadow(colors.focus_shadows())
+                .shadow(colors.focus_border_shadows())
         })
 }
 
@@ -410,6 +411,30 @@ pub(crate) fn segmented_tabs(
     segment_track(id.into(), base::Tabs::new(id).aria_label(label), window, cx)
 }
 
+/// Tabs that scroll within `scroll`, which would clip a ring of their own.
+pub(crate) fn scrolling_tabs(
+    id: &'static str,
+    label: &'static str,
+    scroll: &ScrollHandle,
+    tabs: impl FnOnce(base::Tabs) -> base::Tabs,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let ring = segment_ring(id.into(), window, cx);
+    let track = base::Tabs::new(id).aria_label(label);
+    let track = plain_segment_track(id.into(), track, window, cx)
+        .flex_shrink_1()
+        .min_w_0()
+        .overflow_x_scroll()
+        .track_scroll(scroll);
+    div()
+        .relative()
+        .flex()
+        .min_w_0()
+        .child(tabs(track))
+        .children(ring)
+}
+
 pub(crate) fn segmented_radios(
     id: impl Into<ElementId>,
     label: &'static str,
@@ -423,19 +448,23 @@ pub(crate) fn segmented_radios(
     segment_track(id, radios, window, cx)
 }
 
-fn segment_track<T: Styled + InteractiveElement + FluentBuilder>(
+fn segment_track<T: Styled + InteractiveElement + ParentElement>(
+    id: ElementId,
+    track: T,
+    window: &mut Window,
+    cx: &mut App,
+) -> T {
+    let ring = segment_ring(id.clone(), window, cx);
+    plain_segment_track(id, track, window, cx).children(ring)
+}
+
+fn plain_segment_track<T: Styled + InteractiveElement>(
     id: ElementId,
     track: T,
     window: &mut Window,
     cx: &mut App,
 ) -> T {
     let colors = crate::theme::GewuPalette::get(cx);
-    // The tab or radio owns keyboard focus. The group paints a single ring around its children.
-    let focus = window.use_keyed_state(id, cx, |_, cx| cx.focus_handle().tab_stop(false));
-    let focus = focus.read(cx);
-    let focused = window.is_window_active()
-        && window.last_input_was_keyboard()
-        && focus.contains_focused(window, cx);
     track
         .flex()
         .items_center()
@@ -444,8 +473,23 @@ fn segment_track<T: Styled + InteractiveElement + FluentBuilder>(
         .p_0p5()
         .rounded_control()
         .bg(colors.segment_track)
-        .track_focus(focus)
-        .when(focused, |s| s.shadow(colors.focus_shadows()))
+        .track_focus(&segment_focus(id, window, cx))
+}
+
+/// The tab or radio owns keyboard focus. The group paints a single ring around its children.
+fn segment_focus(id: ElementId, window: &mut Window, cx: &mut App) -> FocusHandle {
+    window
+        .use_keyed_state(id, cx, |_, cx| cx.focus_handle().tab_stop(false))
+        .read(cx)
+        .clone()
+}
+
+fn segment_ring(id: ElementId, window: &mut Window, cx: &mut App) -> Option<Div> {
+    let focused = segment_focus(id, window, cx).contains_focused(window, cx);
+    shows_focus(focused, window).then(|| {
+        let colors = crate::theme::GewuPalette::get(cx);
+        ring(metrics::CONTROL_RADIUS, px(0.), colors.focus_ring)
+    })
 }
 
 pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + FluentBuilder>(
@@ -485,7 +529,7 @@ pub(crate) fn toggle_button(
     pressed: bool,
     disabled: bool,
     cx: &App,
-) -> base::Toggle {
+) -> Toggle {
     let colors = crate::theme::GewuPalette::get(cx);
     let (fill, ink, weight, hover, active) = if pressed {
         (
@@ -504,12 +548,8 @@ pub(crate) fn toggle_button(
             colors.fill_pressed,
         )
     };
-    let focus = if pressed {
-        colors.accent_focus_shadows()
-    } else {
-        colors.focus_shadows()
-    };
-    base::Toggle::new(id)
+    let id = id.into();
+    let control = base::Toggle::new(id.clone())
         .pressed(pressed)
         .disabled(disabled)
         .styles(|styles| {
@@ -532,9 +572,9 @@ pub(crate) fn toggle_button(
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(active))
-                .focus_visible(move |s| s.shadow(focus))
         })
-        .child(label.into())
+        .child(label.into());
+    Ringed::new(id, control).over_accent(pressed)
 }
 
 pub(crate) fn checkbox(
@@ -543,7 +583,7 @@ pub(crate) fn checkbox(
     checked: bool,
     cx: &App,
     activate: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> base::Checkbox {
+) -> Checkbox {
     let state = if checked {
         CheckboxState::Checked
     } else {
@@ -559,13 +599,14 @@ pub(crate) fn checkbox_state(
     state: CheckboxState,
     cx: &App,
     activate: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> base::Checkbox {
+) -> Checkbox {
     let checked = state == CheckboxState::Checked;
     let mixed = state == CheckboxState::Indeterminate;
     let filled = checked || mixed;
     let colors = crate::theme::GewuPalette::get(cx);
     let label = label.into();
-    base::Checkbox::new(id)
+    let id = id.into();
+    let control = base::Checkbox::new(id.clone())
         .accessibility_label(label.clone())
         .state(state)
         .styles(|styles| {
@@ -577,10 +618,6 @@ pub(crate) fn checkbox_state(
         })
         .group("checkbox")
         .cursor_pointer()
-        .focus_visible(move |s| s.shadow(colors.focus_shadows()))
-        // Room for the focus line around the mark and label, without moving them.
-        .px_1()
-        .mx_neg_1()
         .rounded_small()
         .on_change(move |_, ev, w, cx| activate(ev, w, cx))
         .flex()
@@ -646,5 +683,18 @@ pub(crate) fn checkbox_state(
                     )
                 }),
         )
-        .child(div().min_w_0().truncate().child(label))
+        .child(div().min_w_0().truncate().child(label));
+    Ringed::new(id, control).clear_of_content(true)
+}
+
+/// A checkbox that fills a row of a popover's list.
+pub(crate) fn checkbox_row(checkbox: Checkbox, cx: &App) -> Checkbox {
+    let colors = crate::theme::GewuPalette::get(cx);
+    checkbox
+        .clear_of_content(false)
+        .flex_none()
+        .px_2()
+        .h_menu_row()
+        .rounded_control()
+        .hover(move |s| s.bg(colors.fill_hover))
 }
