@@ -76,6 +76,19 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     wide.capture("10-value-filter", "Select All", None, false, None, None)?;
     wide.click_label("Text", Some(Role::Tab))?;
     wide.capture("11-text-filter", "Match case", None, false, None, None)?;
+    // The field sits above its checkboxes. Clicking it starts the tab order there.
+    let whole = wide.require_label("Whole value", None)?.bounds().center();
+    wide.click_point(whole - gpui_kit::point(px(0.), px(34.)), MouseButton::Left)?;
+    wide.input("Green")?;
+    wide.capture("11a-field-focus", "Match case", None, true, None, None)?;
+    wide.key("tab")?;
+    wide.capture("11b-checkbox-focus", "Match case", None, true, None, None)?;
+    for _ in 0..3 {
+        wide.key("tab")?;
+    }
+    wide.capture("11c-button-focus", "Match case", None, true, None, None)?;
+    wide.key("tab")?;
+    wide.capture("11d-primary-focus", "Match case", None, true, None, None)?;
 
     narrow.click_cell("Station", 0, MouseButton::Left)?;
     narrow.action("filter")?;
