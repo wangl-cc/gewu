@@ -7,6 +7,10 @@ use crate::{
     ui::{button, checkbox, segment, segmented_radios, style::RoleStyles},
 };
 
+const CHOICE_WIDTH: Pixels = px(196.);
+/// Aligns a dependent checkbox with the label of the one above.
+const CHECKBOX_INDENT: Pixels = px(22.);
+
 struct Settings;
 struct SettingsWindow(AnyWindowHandle);
 impl Global for SettingsWindow {}
@@ -85,7 +89,7 @@ impl Render for Settings {
                     .child(div().flex_1().child(label))
                     .child(
                         button(("minus", index), "−", false, cx)
-                            .w(px(28.))
+                            .size_control()
                             .accessibility_label(format!("Decrease {label}"))
                             .disabled(n <= min)
                             .on_click(move |_, _, cx| {
@@ -94,14 +98,14 @@ impl Render for Settings {
                     )
                     .child(
                         div()
-                            .w(px(24.))
+                            .w_6()
                             .text_center()
                             .font_features(crate::theme::tabular_digits())
                             .child(n.to_string()),
                     )
                     .child(
                         button(("plus", index), "+", false, cx)
-                            .w(px(28.))
+                            .size_control()
                             .accessibility_label(format!("Increase {label}"))
                             .disabled(n >= max)
                             .on_click(move |_, _, cx| {
@@ -154,7 +158,7 @@ impl Render for Settings {
                 .items_center()
                 .child(div().flex_1().child(label))
                 .child(
-                    div().w(px(196.)).child(
+                    div().w(CHOICE_WIDTH).child(
                         ChoiceField {
                             id,
                             style: ChoiceStyle::Field,
@@ -220,7 +224,7 @@ impl Render for Settings {
             p.show_row_numbers = !p.show_row_numbers
         }))
         .child(
-            div().pl(px(22.)).child(
+            div().pl(CHECKBOX_INDENT).child(
                 choice(1, "Start row numbering at 1", p.row_number_base == 1, |p| {
                     if p.show_row_numbers {
                         p.row_number_base = 1 - p.row_number_base;

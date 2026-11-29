@@ -24,5 +24,9 @@ pub(crate) const CONTROL_RADIUS: Pixels = px(6.);
 pub(crate) const COMPACT_RADIUS: Pixels = px(5.);
 /// Status-bar controls, and parts inset within a control.
 pub(crate) const SMALL_RADIUS: Pixels = px(4.);
+/// The space a floating container keeps to the window's sides, both together.
+pub(crate) const CONTAINER_MARGIN: Pixels = px(12.);
+/// The most a list popover or a dialog grows before it scrolls.
+pub(crate) const CONTAINER_MAX_HEIGHT: Pixels = px(400.);
 /// Popovers, dialogs and other floating surfaces.
 pub(crate) const CONTAINER_RADIUS: Pixels = px(10.);

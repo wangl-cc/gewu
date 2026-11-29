@@ -5,6 +5,9 @@ use gpui_kit::prelude::FluentBuilder;
 use super::*;
 use crate::ui::{compact, style::RoleStyles};
 
+/// The value list scrolls beyond this height, so the editor keeps its buttons in view.
+const LIST_HEIGHT: Pixels = px(210.);
+
 pub(super) struct ChoiceRow {
     label: SharedString,
     accessible: SharedString,
@@ -87,7 +90,7 @@ impl FilterEditor {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut list = div()
             .id("facet-list")
-            .max_h(px(210.))
+            .max_h(LIST_HEIGHT)
             .overflow_y_scroll()
             .flex()
             .flex_col();

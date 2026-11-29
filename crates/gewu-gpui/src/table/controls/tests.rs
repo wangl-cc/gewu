@@ -81,7 +81,7 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
     });
     action(&mut w, ManageColumns);
     click(&mut w, ("column-earlier", 1usize));
-    click(&mut w, "close-table-drawer");
+    click(&mut w, "close-dialog");
     assert_eq!(w.selection().unwrap().head.column, col(0));
     w.ui.update(|window, _| {
         assert_eq!(
@@ -173,8 +173,8 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     w.ui.update(|window, cx| window.within("popup-menu").click(2usize, cx));
     w.settle();
     assert!(w.read(|table| matches!(
-        &table.controls.drawer,
-        Some(super::Drawer::Cell { value: Some(value), .. }) if value.as_ref() == text
+        &table.controls.panel,
+        Some(super::Panel::Cell { value: Some(value), .. }) if value.as_ref() == text
     )));
     assert_eq!(w.selection().unwrap().head.column, col(1));
     let row_bottom = w.read(|table| {
@@ -186,14 +186,14 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
         assert!(preview.top() >= row_bottom + gpui_kit::px(3.));
         let copy = window.find("copy-cell");
         assert!(copy.visible() && copy.bounds().center().y < window.viewport_size().height);
-        assert!(window.try_find("close-table-drawer").is_none());
+        assert!(window.try_find("close-dialog").is_none());
         cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("previous".into()));
         preview.size
     });
     click(&mut w, "copy-cell");
     assert_eq!(w.clipboard().as_deref(), Some(text.as_str()));
     w.keys("escape");
-    assert!(w.read(|table| table.controls.drawer.is_none()));
+    assert!(w.read(|table| table.controls.panel.is_none()));
 
     w.ui.simulate_event(gpui_kit::MouseDownEvent {
         button: gpui_kit::MouseButton::Left,
@@ -210,7 +210,7 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
         "short {short:?}, long {long:?}"
     );
     w.click(w.header(0), Modifiers::default());
-    assert!(w.read(|table| table.controls.drawer.is_none()));
+    assert!(w.read(|table| table.controls.panel.is_none()));
 }
 
 fn open_header_menu(w: &mut TableWindow) {
@@ -351,7 +351,7 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     // The first two rows offer sorting. The next available command is Filter Column,
     // beyond both unavailable clear commands and the separator.
     w.keys("down down down enter");
-    assert!(w.read(|table| matches!(table.controls.drawer, Some(super::Drawer::Filter { .. }))));
+    assert!(w.read(|table| matches!(table.controls.panel, Some(super::Panel::Filter { .. }))));
     assert!(w.read(|table| table.requested_query().sorts.is_empty()));
 }
 
@@ -466,7 +466,7 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     assert!(w.read(|t| t.data.queries().error().is_some()));
     assert!(w.read(|t| t.data.columns.position(group).is_some()));
     assert_eq!(w.source_rows(), [0, 2, 4]);
-    click(&mut w, "close-table-drawer");
+    click(&mut w, "close-dialog");
     click(&mut w, "filter-count");
     w.ui.update(|window, _| {
         assert!(
@@ -518,10 +518,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", group));
     w.ui.update(|window, _| {
-        assert_eq!(
-            window.find("table-drawer-title").label(),
-            Some("Hide “group”?")
-        );
+        assert_eq!(window.find("dialog-title").label(), Some("Hide “group”?"));
         assert_eq!(
             window.find("hide-explanation").label(),
             Some("This removes filtering on this column.")
@@ -539,7 +536,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     assert_eq!(w.read(|t| t.data.columns.ids()[..3].to_vec()), [
         ids[2], ids[1], ids[0]
     ]);
-    click(&mut w, "close-table-drawer");
+    click(&mut w, "close-dialog");
     w.click(w.cell(0, 0), Modifiers::default());
     w.keys("cmd-c");
     assert_eq!(
@@ -656,7 +653,7 @@ fn dragging_the_last_of_28_columns_to_the_top_scrolls_and_reorders_it() {
     w.settle();
     let (from, to) = w.ui.update(|window, _| {
         let list = window.find("column-list").bounds();
-        let panel = window.find("table-drawer").bounds();
+        let panel = window.find("table-dialog").bounds();
         assert!(panel.left() >= px(0.) && panel.right() <= window.viewport_size().width);
         assert!(panel.top() >= px(0.) && panel.bottom() <= window.viewport_size().height);
         let from = window

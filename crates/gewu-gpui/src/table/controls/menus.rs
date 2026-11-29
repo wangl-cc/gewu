@@ -10,15 +10,25 @@ use gpui_kit::{
     *,
 };
 
-use super::{Cell, Drawer, Selection, TableView, button};
+use super::{Cell, Panel, Selection, TableView, button};
 use crate::{
     actions::{
         AnalyzeColumn, AnalyzeSelectedColumn, ClearColumnFilter, ClearColumnSort, ClearSorting,
         CopyCell, EditFilter, FilterColumn, HideColumn, ManageColumns, SortColumn, ViewCell,
     },
     table::{HEADER_HEIGHT, grid::GridHit},
-    ui::style::RoleStyles,
+    theme::metrics,
+    ui::{container, style::RoleStyles},
 };
+
+/// The component library's menu row, whose hover fill this row's pressed fill must match.
+const ROW_HEIGHT: Pixels = px(26.);
+const MIN_WIDTH: Pixels = px(194.);
+
+/// The cell popover fits its value between these.
+const CELL_MIN_WIDTH: Pixels = px(160.);
+const CELL_MAX_WIDTH: Pixels = px(420.);
+const CELL_MAX_HEIGHT: Pixels = px(280.);
 
 pub(super) struct OpenMenu {
     position: Point<Pixels>,
@@ -30,11 +40,10 @@ pub(super) struct OpenMenu {
 impl OpenMenu {
     pub(super) fn element(&self, window: &Window, cx: &App) -> AnyElement {
         deferred(
-            anchored().position(self.position).snap_to_window().child(
-                crate::ui::elevated(div(), window, cx)
-                    .overflow_hidden()
-                    .child(self.popup.clone()),
-            ),
+            anchored()
+                .position(self.position)
+                .snap_to_window()
+                .child(container::menu(self.popup.clone(), window, cx)),
         )
         .with_priority(base::POPUP_PRIORITY + 1)
         .into_any_element()
@@ -64,7 +73,7 @@ pub(super) fn menu_item(
             .gap_3()
             .mx_neg_2()
             .px_2()
-            .h(px(26.))
+            .h(ROW_HEIGHT)
             .rounded_control()
             .text_body()
             // GPUI registers the row's hitbox for its cursor; active styling alone
@@ -129,7 +138,7 @@ impl TableView {
                 menu_item(label, enabled, shortcut).action(action)
             };
             let column = column_id;
-            let menu = menu.min_w(px(194.)).action_context(focus.clone());
+            let menu = menu.min_w(MIN_WIDTH).action_context(focus.clone());
             let menu = if let Some((row, column)) = target {
                 menu.item(item(
                     "Copy Cell",
@@ -306,7 +315,7 @@ impl TableView {
             );
         self.set_selection(Some(Selection::single(cell)), cx);
         self.focus_panel(window, cx);
-        self.controls.drawer = Some(Drawer::Cell { anchor, value });
+        self.controls.panel = Some(Panel::Cell { anchor, value });
         cx.notify();
     }
 
@@ -318,16 +327,10 @@ impl TableView {
     ) -> AnyElement {
         let copy = value.cloned().unwrap_or_default();
         let colors = crate::theme::GewuPalette::get(cx);
-        let viewport = window.viewport_size();
-        crate::ui::elevated(div().id("cell-preview"), window, cx)
-            .test_support()
-            .min_w(px(160.).min(viewport.width - px(12.)))
-            .max_w(px(420.).min(viewport.width - px(12.)))
-            .max_h(px(280.).min(viewport.height - px(12.)))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_3()
+        container::content_popover("cell-preview", "Cell value", window, cx)
+            .min_w(container::fit_width(CELL_MIN_WIDTH, window))
+            .max_w(container::fit_width(CELL_MAX_WIDTH, window))
+            .max_h(CELL_MAX_HEIGHT.min(window.viewport_size().height - metrics::CONTAINER_MARGIN))
             .child(
                 div()
                     .id("cell-detail-text")
@@ -341,7 +344,7 @@ impl TableView {
                     .child(value.cloned().unwrap_or_else(|| "null".into())),
             )
             .child(
-                super::footer().child(
+                container::footer().child(
                     button("copy-cell", "Copy", false, cx)
                         .accessibility_label("Copy cell value")
                         .on_click(cx.listener(move |table, _, _, cx| {

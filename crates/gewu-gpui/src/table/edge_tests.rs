@@ -536,7 +536,7 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (2, 1));
     w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 2 of 3")));
-    w.ui.update(|window, cx| window.click("close-table-drawer", cx));
+    w.ui.update(|window, cx| window.click("close-dialog", cx));
     w.keys("cmd-g");
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (2, 2));
@@ -567,7 +567,7 @@ fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
     w.settle();
     assert_eq!(w.read(|t| t.data.columns.len()), 0);
     assert_eq!(w.selection(), None);
-    w.ui.update(|window, cx| window.click("close-table-drawer", cx));
+    w.ui.update(|window, cx| window.click("close-dialog", cx));
     w.keys("escape cmd-a down cmd-c");
     assert_eq!(w.selection(), None);
 }

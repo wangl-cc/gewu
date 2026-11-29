@@ -1,4 +1,4 @@
-//! The Columns drawer: showing, hiding and reordering columns. Hiding a column that a filter
+//! The Columns dialog: showing, hiding and reordering columns. Hiding a column that a filter
 //! or sort uses waits for the query that removes those conditions.
 use gewu_core::ColumnId;
 use gpui_kit::{
@@ -7,14 +7,17 @@ use gpui_kit::{
     *,
 };
 
-use super::{Cell, ColumnDrag, Drawer, Order, Preferences, Selection, TableView, button};
+use super::{Cell, ColumnDrag, Order, Panel, Preferences, Selection, TableView, button};
 use crate::{
     table::{
         columns::{TableColumns, VisibleCol},
         data::TableQuery,
     },
-    ui::style::RoleStyles,
+    ui::{container, style::RoleStyles},
 };
+
+const GRIP_WIDTH: Pixels = px(10.);
+const TYPE_WIDTH: Pixels = px(64.);
 
 fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
     query.filters.iter().any(|filter| filter.column == id)
@@ -49,7 +52,7 @@ impl TableView {
         });
         self.focus_panel(window, cx);
         self.controls.menu = None;
-        self.controls.drawer = Some(Drawer::Columns {
+        self.controls.panel = Some(Panel::Columns {
             search,
             _events: events,
             confirm: None,
@@ -70,7 +73,7 @@ impl TableView {
         if let Some(confirmation) = confirm {
             return self.hide_confirmation(confirmation, window, cx);
         }
-        let mut panel = self.drawer("Visible columns", window, cx);
+        let mut panel = container::dialog("table-dialog", "Visible columns", window, cx);
         let query = search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
         for (position, column) in self.data.columns.visible_then_hidden() {
@@ -149,7 +152,7 @@ impl TableView {
                     div()
                         .id(("column-grip", raw))
                         .test_support()
-                        .w(px(10.))
+                        .w(GRIP_WIDTH)
                         .text_color(colors.muted_foreground)
                         .when(position.is_some(), |g| g.cursor(CursorStyle::OpenHand))
                         .child(if position.is_some() { "⠿" } else { "" }),
@@ -174,7 +177,7 @@ impl TableView {
                 )
                 .child(
                     div()
-                        .w(px(64.))
+                        .w(TYPE_WIDTH)
                         .flex_none()
                         .truncate()
                         .text_secondary()
@@ -218,8 +221,7 @@ impl TableView {
                             .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, 1, cx))),
                     );
             } else {
-                row = row
-                    .children((0..2).map(|_| div().size(px(super::ICON_BUTTON_SIZE)).flex_none()));
+                row = row.children((0..2).map(|_| div().size_compact().flex_none()));
             }
             rows = rows.child(row);
         }
@@ -239,7 +241,7 @@ impl TableView {
                     .child(rows),
             )
             .child(
-                super::footer()
+                container::footer()
                     .flex_wrap()
                     .child(
                         button("restore-column-order", "Restore default order", false, cx)
@@ -250,7 +252,13 @@ impl TableView {
                                 }
                             })),
                     )
-                    .child(self.close_button("Done", cx)),
+                    .child(
+                        button("close-dialog", "Done", false, cx).on_click(cx.listener(
+                            |t, _, w, cx| {
+                                t.close_panel(w, cx);
+                            },
+                        )),
+                    ),
             )
             .into_any_element()
     }
@@ -293,7 +301,7 @@ impl TableView {
                 format!("This removes {removed} on {}.", names.join(", ")),
             )
         };
-        self.drawer(title, window, cx)
+        container::dialog("table-dialog", title, window, cx)
             .child(
                 crate::ui::errors::inline_warning(message.clone())
                     .id("hide-explanation")
@@ -307,10 +315,10 @@ impl TableView {
                 confirmation.skip_future,
                 cx,
                 cx.listener(|t, _, _, cx| {
-                    if let Some(Drawer::Columns {
+                    if let Some(Panel::Columns {
                         confirm: Some(confirm),
                         ..
-                    }) = &mut t.controls.drawer
+                    }) = &mut t.controls.panel
                     {
                         confirm.skip_future = !confirm.skip_future;
                     }
@@ -318,7 +326,7 @@ impl TableView {
                 }),
             ))
             .child(
-                super::footer()
+                container::footer()
                     .child(
                         button("cancel-hide", "Cancel", false, cx)
                             .on_click(cx.listener(|t, _, w, cx| t.cancel_hide(w, cx))),
@@ -341,14 +349,14 @@ impl TableView {
         if drag.document != cx.entity_id() || drag.order != Order::Columns {
             return;
         }
-        if let Some(Drawer::Columns { list, .. }) = &mut self.controls.drawer {
+        if let Some(Panel::Columns { list, .. }) = &mut self.controls.panel {
             let delta = event
                 .bounds
                 .contains(&event.event.position)
                 .then(|| base::AutoScroll::compute_delta(event.event.position.y, event.bounds))
                 .flatten();
             list.edge.set(delta, cx, |delta, table, cx| {
-                if let Some(Drawer::Columns { list, .. }) = &mut table.controls.drawer {
+                if let Some(Panel::Columns { list, .. }) = &mut table.controls.panel {
                     let mut offset = list.scroll.offset();
                     let next = (offset.y - delta).clamp(-list.scroll.max_offset().y, px(0.));
                     if offset.y == next {
@@ -364,13 +372,13 @@ impl TableView {
     }
 
     fn stop_column_scroll(&mut self) {
-        if let Some(Drawer::Columns { list, .. }) = &mut self.controls.drawer {
+        if let Some(Panel::Columns { list, .. }) = &mut self.controls.panel {
             list.edge.stop();
         }
     }
 
     pub(super) fn cancel_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Drawer::Columns { confirm, .. }) = &mut self.controls.drawer {
+        if let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel {
             *confirm = None;
         }
         self.focus_panel(window, cx);
@@ -378,7 +386,7 @@ impl TableView {
     }
 
     pub(super) fn confirm_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Drawer::Columns { confirm, .. }) = &mut self.controls.drawer else {
+        let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel else {
             return;
         };
         let Some(confirmation) = confirm.take() else {
@@ -399,7 +407,7 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         if self.hiding_clears_conditions(ids) && !Preferences::get(cx).skip_hide_warning {
-            if let Some(Drawer::Columns { confirm, .. }) = &mut self.controls.drawer {
+            if let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel {
                 *confirm = Some(HideConfirmation {
                     ids: ids.to_owned(),
                     skip_future: false,
@@ -492,7 +500,7 @@ impl TableView {
             .filter_panel_column()
             .is_some_and(|id| columns.position(id).is_none())
         {
-            self.controls.drawer = None;
+            self.controls.panel = None;
         }
         let selection = selected
             .filter(|_| !columns.is_empty())

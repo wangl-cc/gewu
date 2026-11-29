@@ -114,7 +114,7 @@ impl TableView {
                 self.set_selection(None, cx);
                 self.apply_pending_hides(cx);
                 self.grid_changed(cx);
-                self.refresh_query_drawer(cx);
+                self.refresh_query_panel(cx);
             }
             QueryCompletion::Reverted => {
                 if self.apply_pending_hides(cx) {

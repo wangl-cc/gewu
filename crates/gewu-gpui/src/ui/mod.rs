@@ -1,5 +1,6 @@
 //! Shared low-level UI primitives styled with `GewuPalette`.
 pub(crate) mod compact;
+pub(crate) mod container;
 pub(crate) mod errors;
 pub(crate) mod marks;
 pub(crate) mod messages;
@@ -108,13 +109,13 @@ fn labeled_button(
         ButtonSize::Regular => control.h_control().px_2().rounded_control().text_body(),
         ButtonSize::Compact => control
             .h_compact()
-            .px(px(8.))
+            .px_2()
             .rounded_compact()
             .text_secondary()
             .font_weight(FontWeight::MEDIUM),
         ButtonSize::Status => control
             .h_status()
-            .px(px(6.))
+            .px_1p5()
             .rounded_small()
             .text_secondary()
             .font_features(crate::theme::tabular_digits()),
@@ -190,7 +191,7 @@ pub(crate) fn status_trigger(
     ghost_button(id, label.clone(), open, false, cx)
         .aria_expanded(open)
         .h_status()
-        .px(px(6.))
+        .px_1p5()
         .gap_1()
         .rounded_small()
         .whitespace_nowrap()
@@ -372,7 +373,7 @@ pub(crate) fn list_action_bar(cx: &App) -> Div {
         .flex()
         .items_center()
         .flex_wrap()
-        .gap(px(6.))
+        .gap_1p5()
         .px_2()
         .py(px(5.))
         .bg(colors.surface)
@@ -380,7 +381,7 @@ pub(crate) fn list_action_bar(cx: &App) -> Div {
         .border_color(colors.border)
 }
 
-pub(crate) fn elevated<T: Styled>(surface: T, window: &Window, cx: &App) -> T {
+fn elevated<T: Styled>(surface: T, window: &Window, cx: &App) -> T {
     let colors = crate::theme::GewuPalette::get(cx);
     surface
         .rounded_container()
@@ -431,7 +432,7 @@ fn segment_track<T: Styled + InteractiveElement + FluentBuilder>(
         .items_center()
         .flex_none()
         .h_control()
-        .p(px(2.))
+        .p_0p5()
         .rounded_control()
         .bg(colors.segment_track)
         .track_focus(focus)
@@ -464,6 +465,60 @@ pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + F
         .when(!selected, |c| {
             c.hover(move |s| s.bg(colors.fill_hover))
                 .active(move |s| s.bg(colors.fill_pressed))
+        })
+        .child(label.into())
+}
+
+/// A text button that stays pressed while its setting is on.
+pub(crate) fn toggle_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    pressed: bool,
+    disabled: bool,
+    cx: &App,
+) -> base::Toggle {
+    let colors = crate::theme::GewuPalette::get(cx);
+    let (fill, ink, weight, hover, active) = if pressed {
+        (
+            colors.accent,
+            colors.accent_foreground,
+            FontWeight::SEMIBOLD,
+            colors.accent_hover,
+            colors.accent_pressed,
+        )
+    } else {
+        (
+            colors.fill,
+            colors.foreground,
+            FontWeight::MEDIUM,
+            colors.fill_hover,
+            colors.fill_pressed,
+        )
+    };
+    base::Toggle::new(id)
+        .pressed(pressed)
+        .disabled(disabled)
+        .styles(|styles| {
+            styles.disabled(|style| {
+                style
+                    .opacity(crate::theme::DISABLED_OPACITY)
+                    .cursor_default()
+            })
+        })
+        .flex_none()
+        .h_control()
+        .px_2()
+        .rounded_control()
+        .text_body()
+        .font_weight(weight)
+        .bg(fill)
+        .text_color(ink)
+        .when(!disabled, |toggle| {
+            toggle
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .active(move |s| s.bg(active))
+                .focus_visible(move |s| s.shadow(colors.focus_shadows()))
         })
         .child(label.into())
 }

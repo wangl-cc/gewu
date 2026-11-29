@@ -3,7 +3,7 @@ use base::TestSupportExt;
 
 use super::*;
 use crate::ui::{
-    ButtonTone, checkbox, compact_button, segment, segmented_radios, segmented_tabs,
+    ButtonTone, checkbox, compact_button, container, segment, segmented_radios, segmented_tabs,
     style::RoleStyles,
 };
 
@@ -94,17 +94,12 @@ impl FilterEditor {
 impl Render for FilterEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let mut panel = crate::ui::elevated(div().id("filter-editor"), window, cx)
-            .overflow_y_scroll()
-            .max_h_full()
-            .role(Role::Group)
-            .aria_label(format!("Filter {}", self.column.name))
-            .w(px(300.).min(window.viewport_size().width))
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_3()
-            .text_body();
+        let mut panel = container::edit_popover(
+            "filter-editor",
+            format!("Filter {}", self.column.name),
+            window,
+            cx,
+        );
         if self.draft.mode == Mode::Values
             && self
                 .draft

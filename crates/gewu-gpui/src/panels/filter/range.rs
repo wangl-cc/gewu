@@ -2,12 +2,20 @@
 use gpui_kit::{base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
-use crate::{theme::GewuPalette, ui::style::RoleStyles};
+use crate::{
+    theme::GewuPalette,
+    ui::{container, style::RoleStyles},
+};
 
 const PLOT_HEIGHT: f32 = 72.;
 /// A single selected bin is about six points wide, so its two handles barely overlap.
 const HANDLE_WIDTH: f32 = 7.;
 const HANDLE_HEIGHT: f32 = 22.;
+/// The line down a handle's middle.
+const GRIP_HEIGHT: f32 = 10.;
+/// The display options hang under the button that opens them.
+const OPTIONS_TOP: Pixels = px(26.);
+const OPTIONS_WIDTH: Pixels = px(176.);
 
 /// A handle under the pointer or being dragged. Its fill stays the same.
 fn lifted<T: Styled>(handle: T, colors: GewuPalette) -> T {
@@ -114,16 +122,15 @@ impl FilterEditor {
                 }
             }));
         if self.display_options {
-            let mut popover = crate::ui::elevated(div().id("range-options-popover"), window, cx)
-                .occlude()
-                .absolute()
-                .top(px(26.))
-                .right_0()
-                .w(px(176.))
-                .p(px(10.))
-                .flex()
-                .flex_col()
-                .gap_2();
+            let mut popover =
+                container::content_popover("range-options-popover", "Display options", window, cx)
+                    .occlude()
+                    .absolute()
+                    .top(OPTIONS_TOP)
+                    .right_0()
+                    .w(OPTIONS_WIDTH)
+                    .p(px(10.))
+                    .gap_2();
             if self.column.capabilities.logarithmic {
                 popover = popover.child(crate::ui::checkbox(
                     "filter-log-bins",
@@ -147,7 +154,7 @@ impl FilterEditor {
                     cx.notify();
                 }),
             ));
-            options_host = options_host.child(popover.test_support());
+            options_host = options_host.child(popover);
         }
         let header = div()
             .w_full()
@@ -307,7 +314,7 @@ impl FilterEditor {
                         div()
                             .flex_none()
                             .w(px(1.))
-                            .h(px(10.))
+                            .h(px(GRIP_HEIGHT))
                             .bg(colors.muted_foreground),
                     )
                     .on_hover(cx.listener(move |editor, hovered: &bool, _, cx| {

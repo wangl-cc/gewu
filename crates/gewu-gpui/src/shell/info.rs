@@ -9,6 +9,8 @@ use crate::{
     ui::{button, messages::format_count, style::RoleStyles},
 };
 
+const LABEL_WIDTH: Pixels = px(116.);
+
 struct FileDetails {
     path: PathBuf,
     rows: Vec<(String, String)>,
@@ -122,7 +124,7 @@ impl Render for FileDetails {
                 .gap_3()
                 .child(
                     div()
-                        .w(px(116.))
+                        .w(LABEL_WIDTH)
                         .flex_none()
                         .text_color(colors.muted_foreground)
                         .child(key),

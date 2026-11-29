@@ -25,6 +25,12 @@ use crate::{
     ui::{button, disclosure, segment, segmented_tabs, style::RoleStyles},
 };
 
+const TITLEBAR_HEIGHT: Pixels = px(52.);
+const FOOTER_HEIGHT: Pixels = px(24.);
+/// An error that takes the whole window.
+const MESSAGE_WIDTH: Pixels = px(475.);
+const DETAILS_HEIGHT: Pixels = px(135.);
+
 /// A scatter point revealed in the table, marked in the chart until the selection leaves it.
 struct MarkedPoint {
     chart: EntityId,
@@ -422,7 +428,7 @@ impl Document {
             .gap_3()
             .px_4()
             .w_full()
-            .max_w(px(475.))
+            .max_w(MESSAGE_WIDTH)
             .child(
                 div()
                     .text_empty_title()
@@ -474,10 +480,10 @@ impl Document {
                 div()
                     .id("open-error-text")
                     .aria_label(details.clone())
-                    .max_h(px(135.))
+                    .max_h(DETAILS_HEIGHT)
                     .w_full()
                     .overflow_y_scroll()
-                    .p(px(12.))
+                    .p_3()
                     .rounded_control()
                     .border_1()
                     .border_color(colors.border)
@@ -654,7 +660,7 @@ impl Document {
             .items_center()
             .gap_2()
             .px_2()
-            .min_h(px(24.))
+            .min_h(FOOTER_HEIGHT)
             .border_t_1()
             .border_color(colors.border)
             .bg(colors.surface)
@@ -782,7 +788,7 @@ fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
         .flex()
         .items_center()
         .gap_2()
-        .h(px(52.))
+        .h(TITLEBAR_HEIGHT)
         .pr_3()
         .bg(colors.surface)
         .border_b_1()
@@ -803,7 +809,7 @@ impl Render for WorksheetTabs {
             .id("worksheet-options")
             .flex()
             .min_w_0()
-            .py(px(2.))
+            .py_0p5()
             .test_support();
         if let Some(document) = self.document.upgrade() {
             let mut tabs = segmented_tabs("worksheet-tabs", "Worksheets", window, cx)

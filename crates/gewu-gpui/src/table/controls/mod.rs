@@ -24,7 +24,7 @@ mod status;
 
 #[derive(Default)]
 pub(super) struct Controls {
-    drawer: Option<Drawer>,
+    panel: Option<Panel>,
     menu: Option<menus::OpenMenu>,
     /// Column visibility commits with the query that clears these columns' conditions.
     pub(super) pending_hides: HashSet<ColumnId>,
@@ -85,7 +85,7 @@ enum PopoverTarget {
     Header(Rc<ValueCell<Point<Pixels>>>),
 }
 
-enum Drawer {
+enum Panel {
     Filter {
         column: ColumnId,
         editor: Entity<FilterEditor>,
@@ -146,11 +146,11 @@ impl TableView {
         Some((column, row))
     }
 
-    /// Close the open menu and drawer without moving focus.
+    /// Close the open menu and panel without moving focus.
     pub(crate) fn dismiss_panels(&mut self, cx: &mut Context<Self>) {
         let menu = self.controls.menu.take();
-        let drawer = self.controls.drawer.take();
-        if menu.is_some() || drawer.is_some() {
+        let panel = self.controls.panel.take();
+        if menu.is_some() || panel.is_some() {
             cx.notify();
         }
     }
@@ -159,19 +159,19 @@ impl TableView {
     pub(super) fn grid_changed(&mut self, cx: &mut Context<Self>) {
         self.grid.reset_interaction();
         self.controls.menu = None;
-        if matches!(self.controls.drawer, Some(Drawer::Cell { .. })) {
-            self.controls.drawer = None;
+        if matches!(self.controls.panel, Some(Panel::Cell { .. })) {
+            self.controls.panel = None;
         }
         cx.emit(TableEvent::ContextChanged);
     }
 
-    pub(super) fn refresh_query_drawer(&mut self, cx: &mut Context<Self>) {
-        match &self.controls.drawer {
-            Some(Drawer::Filter { editor, .. }) => {
+    pub(super) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
+        match &self.controls.panel {
+            Some(Panel::Filter { editor, .. }) => {
                 editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
             }
-            Some(Drawer::Filters) if self.data.query().filters.is_empty() => {
-                self.controls.drawer = None
+            Some(Panel::Filters) if self.data.query().filters.is_empty() => {
+                self.controls.panel = None
             }
             _ => {}
         }
@@ -186,7 +186,7 @@ impl TableView {
     }
 
     pub(crate) fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.controls.menu.take().is_none() && self.controls.drawer.take().is_none() {
+        if self.controls.menu.take().is_none() && self.controls.panel.take().is_none() {
             return false;
         }
         window.focus(&self.focus, cx);
@@ -230,7 +230,7 @@ impl TableView {
             },
         );
         self.controls.menu = None;
-        self.controls.drawer = Some(Drawer::Filter {
+        self.controls.panel = Some(Panel::Filter {
             column: id,
             editor,
             _events: events,
@@ -239,8 +239,8 @@ impl TableView {
     }
 
     pub(super) fn filter_panel_column(&self) -> Option<ColumnId> {
-        match &self.controls.drawer {
-            Some(Drawer::Filter { column, .. }) => Some(*column),
+        match &self.controls.panel {
+            Some(Panel::Filter { column, .. }) => Some(*column),
             _ => None,
         }
     }
@@ -288,21 +288,21 @@ impl TableView {
         if let Some(menu) = &self.controls.menu {
             elements.push(menu.element(window, cx));
         }
-        let panel = match &self.controls.drawer {
-            Some(Drawer::Filter { editor, .. }) => editor.clone().into_any_element(),
-            Some(Drawer::Columns {
+        let panel = match &self.controls.panel {
+            Some(Panel::Filter { editor, .. }) => editor.clone().into_any_element(),
+            Some(Panel::Columns {
                 search,
                 confirm,
                 list,
                 ..
             }) => self.columns_panel(search, confirm.as_ref(), list, window, cx),
-            Some(Drawer::Cell { value, .. }) => self.cell_panel(value.as_ref(), window, cx),
+            Some(Panel::Cell { value, .. }) => self.cell_panel(value.as_ref(), window, cx),
             // The status-bar triggers own the geometry of their popups.
-            Some(Drawer::Filters | Drawer::Sort) | None => return elements,
+            Some(Panel::Filters | Panel::Sort) | None => return elements,
         };
         let entity = cx.weak_entity();
-        let target = match &self.controls.drawer {
-            Some(Drawer::Cell { anchor, .. }) => Some(PopoverTarget::Point(*anchor)),
+        let target = match &self.controls.panel {
+            Some(Panel::Cell { anchor, .. }) => Some(PopoverTarget::Point(*anchor)),
             _ => filter_anchor.map(PopoverTarget::Header),
         };
         let overlay = if let Some(target) = target {
@@ -365,14 +365,14 @@ impl TableView {
                     let table = entity.clone();
                     move |_, window, cx| {
                         table
-                            .update(cx, |table, cx| match &table.controls.drawer {
-                                Some(Drawer::Columns {
+                            .update(cx, |table, cx| match &table.controls.panel {
+                                Some(Panel::Columns {
                                     confirm: Some(_), ..
                                 }) => {
                                     table.confirm_hide(window, cx);
                                     false
                                 }
-                                Some(Drawer::Columns { search, .. })
+                                Some(Panel::Columns { search, .. })
                                     if search.focus_handle(cx).is_focused(window) =>
                                 {
                                     false
@@ -387,9 +387,9 @@ impl TableView {
                     move |_, window, cx| {
                         table
                             .update(cx, |table, cx| {
-                                if let Some(Drawer::Columns {
+                                if let Some(Panel::Columns {
                                     confirm: Some(_), ..
-                                }) = &table.controls.drawer
+                                }) = &table.controls.panel
                                 {
                                     table.cancel_hide(window, cx);
                                     false
@@ -410,45 +410,7 @@ impl TableView {
         elements.push(overlay);
         elements
     }
-
-    fn drawer(
-        &self,
-        title: impl Into<SharedString>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> base::ObservedElement<Stateful<Div>> {
-        let title = title.into();
-        crate::ui::elevated(div().id("table-drawer"), window, cx)
-            .test_support()
-            .flex_none()
-            .w(px(368.).min((window.viewport_size().width - px(12.)).max(px(0.))))
-            .max_h(px(400.).min((window.viewport_size().height - px(40.)).max(px(0.))))
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_3()
-            .text_body()
-            .child(
-                div()
-                    .id("table-drawer-title")
-                    .role(Role::Label)
-                    .aria_label(title.clone())
-                    .test_support()
-                    .flex_none()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
-            )
-    }
-
-    fn close_button(&self, label: &'static str, cx: &mut Context<Self>) -> base::Button {
-        button("close-table-drawer", label, false, cx).on_click(cx.listener(|t, _, w, cx| {
-            t.close_panel(w, cx);
-        }))
-    }
 }
-
-const ICON_BUTTON_SIZE: f32 = 22.;
 
 fn icon_button(
     id: impl Into<ElementId>,
@@ -458,19 +420,10 @@ fn icon_button(
 ) -> base::Button {
     let colors = crate::theme::GewuPalette::get(cx);
     crate::ui::ghost_button(id, label, false, false, cx)
-        .size(px(ICON_BUTTON_SIZE))
+        .size_compact()
         .rounded_control()
         .text_color(colors.muted_foreground)
         .child(glyph)
-}
-
-fn footer() -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_end()
-        .gap_2()
 }
 
 #[cfg(test)]
