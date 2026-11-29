@@ -159,9 +159,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
                 let frame = div()
                     .min_w_0()
                     .rounded(px(6.))
-                    .when(!empty, |row| {
-                        row.hover(move |s| s.bg(colors.button_secondary_hover))
-                    })
+                    .when(!empty, |row| row.hover(move |s| s.bg(colors.fill_hover)))
                     .when(empty, |row| row.opacity(crate::theme::DISABLED_OPACITY))
                     .when(focused, |row| row.shadow(colors.focus_shadows()));
                 (frame, px(crate::ui::compact::ROW_HEIGHT))

@@ -271,7 +271,7 @@ fn pressing_anywhere_in_a_menu_row_paints_the_full_row() {
         ui.simulate_mouse_down(press, MouseButton::Left, Modifiers::default());
         ui.update(|window, cx| {
             window.render_frame(cx);
-            let fill = crate::theme::GewuPalette::get(cx).menu_pressed();
+            let fill = crate::theme::GewuPalette::get(cx).menu_pressed;
             let row = bounds.scale(window.scale_factor());
             assert!(
                 window

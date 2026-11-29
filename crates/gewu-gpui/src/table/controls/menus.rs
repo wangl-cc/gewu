@@ -70,7 +70,7 @@ pub(super) fn menu_item(
             // does not register one. Native menus keep the arrow over their items.
             .cursor_default()
             .when(enabled, |row| {
-                row.active(move |s| s.bg(palette.menu_pressed()))
+                row.active(move |s| s.bg(palette.menu_pressed))
             })
             .when(!enabled, |row| row.opacity(crate::theme::DISABLED_OPACITY))
             .child(label)

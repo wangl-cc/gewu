@@ -193,7 +193,7 @@ impl TableView {
             )
             .on_drag(payload.clone(), |drag, _, _, cx| cx.new(|_| drag.clone()))
             .drag_over::<ColumnDrag>(move |style, drag, _, _| {
-                payload.insertion_indicator(style, drag, colors.accent)
+                payload.insertion_indicator(style, drag, colors.accent_ink)
             })
             .on_drop(cx.listener(move |t, drag: &ColumnDrag, _, cx| {
                 if drag.document != cx.entity_id() || drag.order != Order::Sorting {

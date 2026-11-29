@@ -6,6 +6,7 @@ use super::Theme;
 pub(crate) mod catppuccin;
 pub(crate) mod default;
 pub(crate) mod high_contrast;
+mod neutral;
 
 pub(crate) const LIGHT: &[&Theme] = &[&default::LIGHT, &catppuccin::LATTE];
 pub(crate) const DARK: &[&Theme] = &[

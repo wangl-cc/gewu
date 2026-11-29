@@ -99,19 +99,19 @@ impl Inspector {
                         toggle
                             .cursor_pointer()
                             .hover(move |s| s.bg(colors.accent_hover))
-                            .active(move |s| s.bg(colors.accent_pressed()))
+                            .active(move |s| s.bg(colors.accent_pressed))
                     })
             })
             .when(!pressed, |toggle| {
                 toggle
-                    .bg(colors.button_secondary)
+                    .bg(colors.fill)
                     .text_color(colors.foreground)
                     .font_weight(FontWeight::MEDIUM)
                     .when(supports_log, |toggle| {
                         toggle
                             .cursor_pointer()
-                            .hover(move |s| s.bg(colors.button_secondary_hover))
-                            .active(move |s| s.bg(colors.secondary_pressed()))
+                            .hover(move |s| s.bg(colors.fill_hover))
+                            .active(move |s| s.bg(colors.fill_pressed))
                     })
             })
             .when(supports_log, |toggle| {
@@ -147,7 +147,7 @@ impl Inspector {
         let active = custom || self.scatter_options_open;
         let formatted_limit = crate::ui::messages::format_count(u64::from(self.settings.limit));
         let ink = if active {
-            colors.accent
+            colors.accent_ink
         } else {
             colors.muted_foreground
         };
@@ -167,10 +167,7 @@ impl Inspector {
         .text_size(px(11.))
         .font_features(crate::theme::tabular_digits())
         .text_color(ink)
-        .hover(move |s| {
-            s.bg(colors.button_secondary_hover)
-                .text_color(colors.foreground)
-        })
+        .hover(move |s| s.bg(colors.fill_hover).text_color(colors.foreground))
         .child(format!("Max {formatted_limit}"))
         .child(crate::ui::chevron(crate::ui::ChevronDirection::Down, ink));
         let content = self.scatter_options_open.then(|| {

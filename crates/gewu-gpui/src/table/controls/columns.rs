@@ -141,7 +141,7 @@ impl TableView {
                 .px_2()
                 .flex_none()
                 .gap_2()
-                .hover(move |r| r.bg(colors.button_secondary_hover))
+                .hover(move |r| r.bg(colors.fill_hover))
                 .child(
                     div()
                         .id(("column-grip", raw))
@@ -189,7 +189,7 @@ impl TableView {
                 row = row
                     .on_drag(payload.clone(), |drag, _, _, cx| cx.new(|_| drag.clone()))
                     .drag_over::<ColumnDrag>(move |style, drag, _, _| {
-                        payload.insertion_indicator(style, drag, colors.accent)
+                        payload.insertion_indicator(style, drag, colors.accent_ink)
                     })
                     .on_drop(cx.listener(move |t, drag: &ColumnDrag, _, cx| {
                         if drag.document != cx.entity_id() || drag.order != Order::Columns {

@@ -148,14 +148,14 @@ impl FilterEditor {
                 .flex()
                 .items_end()
                 .border_b(hairline)
-                .border_color(colors.chart_grid)
+                .border_color(colors.grid)
                 .child(
                     div()
                         .absolute()
                         .top(relative(0.55))
                         .w_full()
                         .h(hairline)
-                        .bg(colors.chart_grid),
+                        .bg(colors.grid),
                 );
             let selected = self.selected_bins(cx);
             for (i, count) in h.histogram.counts.iter().enumerate() {
@@ -249,7 +249,7 @@ impl FilterEditor {
                         .border_l(edge)
                         .border_t(cues.brush_outline)
                         .border_r(edge)
-                        .border_color(colors.accent),
+                        .border_color(colors.accent_ink),
                 );
             }
             for (id, label, position, is_end) in [
@@ -258,7 +258,7 @@ impl FilterEditor {
             ] {
                 let border_width = if active_selection { px(1.5) } else { hairline };
                 let edge_color = if active_selection {
-                    colors.accent
+                    colors.accent_ink
                 } else {
                     colors.muted_foreground
                 };
@@ -285,14 +285,14 @@ impl FilterEditor {
                     .border_color(edge_color)
                     .shadow_xs()
                     .cursor(CursorStyle::ResizeLeftRight)
-                    .hover(move |s| s.border_color(colors.accent))
+                    .hover(move |s| s.border_color(colors.accent_ink))
                     .child(
                         div()
                             .w(px(if active_selection { 1.5 } else { 1. }))
                             .h(px(10.))
                             .rounded_full()
                             .bg(edge_color)
-                            .group_hover(id, move |s| s.bg(colors.accent)),
+                            .group_hover(id, move |s| s.bg(colors.accent_ink)),
                     )
                     .on_mouse_down(
                         MouseButton::Left,
