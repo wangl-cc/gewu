@@ -5,8 +5,16 @@ use gpui_kit::{assets::IconName, base::TestSupportExt};
 use super::*;
 use crate::{
     table::Notice,
-    ui::{compact, marks::Mark, messages::format_count, style::RoleStyles},
+    ui::{
+        compact, container,
+        marks::{MARK_SIZE, Mark},
+        messages::format_count,
+        style::RoleStyles,
+    },
 };
+
+/// A column name beside its condition truncates at this width.
+const NAME_WIDTH: Pixels = px(140.);
 
 /// The applied conditions a status-bar popover lists.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,7 +138,7 @@ impl TableView {
                 "sort-count",
                 "sort",
                 compact::icon(IconName::ArrowUpDown, cx)
-                    .size(px(12.))
+                    .size(px(MARK_SIZE))
                     .into_any_element(),
             ),
         };
@@ -151,9 +159,9 @@ impl TableView {
             .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
                 if *open {
                     t.focus_panel(w, cx);
-                    t.controls.drawer = Some(match summary {
-                        Summary::Filters => Drawer::Filters,
-                        Summary::Sorts => Drawer::Sort,
+                    t.controls.panel = Some(match summary {
+                        Summary::Filters => Panel::Filters,
+                        Summary::Sorts => Panel::Sort,
                     });
                 } else if t.open_summary() == Some(summary) {
                     t.close_panel(w, cx);
@@ -165,30 +173,22 @@ impl TableView {
     }
 
     fn open_summary(&self) -> Option<Summary> {
-        match &self.controls.drawer {
-            Some(Drawer::Filters) => Some(Summary::Filters),
-            Some(Drawer::Sort) => Some(Summary::Sorts),
+        match &self.controls.panel {
+            Some(Panel::Filters) => Some(Summary::Filters),
+            Some(Panel::Sort) => Some(Summary::Sorts),
             _ => None,
         }
     }
 
-    /// The surface of an open summary. It holds keyboard focus as its rows come and go.
-    pub(super) fn summary_surface(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        window: &Window,
-        cx: &App,
-    ) -> base::ObservedElement<Stateful<Div>> {
-        compact::surface(id, label, window, cx)
-            .when_some(self.controls.panel_focus.as_ref(), |surface, focus| {
-                surface.track_focus(focus)
-            })
-    }
-
     fn filter_summary(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let mut panel = self.summary_surface("filter-summary", "Active filters", window, cx);
+        let mut panel = container::list_popover(
+            "filter-summary",
+            "Active filters",
+            self.controls.panel_focus.as_ref(),
+            window,
+            cx,
+        );
         for entry in &self.data.query().filters {
             let id = entry.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
@@ -207,7 +207,7 @@ impl TableView {
             .child(
                 div()
                     .flex_none()
-                    .max_w(px(140.))
+                    .max_w(NAME_WIDTH)
                     .truncate()
                     .child(crate::table::data::preview_with_limit(&column.name, 36)),
             )

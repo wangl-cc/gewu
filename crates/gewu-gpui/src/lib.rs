@@ -3,7 +3,7 @@
 //! Code map:
 //! - `shell`: the application, document windows and their import, export and update jobs.
 //! - `table`: the grid of one displayed view — interaction model, layout, frames, painting, Find
-//!   and the table's drawers.
+//!   and the table's panels.
 //! - `panels`: the Inspector and the filter editor.
 //! - `preferences`, `theme`, `ui`: settings, palettes and shared widgets and wording.
 //! - `platform`: storage, the clipboard, the update helper and, in `platform::macos`, every

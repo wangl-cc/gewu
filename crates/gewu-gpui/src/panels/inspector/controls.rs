@@ -1,8 +1,9 @@
 //! The Inspector's pickers and chart options popovers.
-use gpui_kit::prelude::FluentBuilder;
-
 use super::*;
-use crate::ui::{segment, style::RoleStyles};
+use crate::ui::{container, segment, style::RoleStyles, toggle_button};
+
+/// The width of the maximum-points popover.
+const LIMITS_WIDTH: Pixels = px(228.);
 
 impl Inspector {
     pub(super) fn picker(
@@ -74,52 +75,9 @@ impl Inspector {
             panel.load(cx);
             cx.notify();
         });
-        let log_toggle = base::Toggle::new(log_id)
-            .pressed(pressed)
-            .disabled(!supports_log)
+        let log_toggle = toggle_button(log_id, "Log", pressed, !supports_log, cx)
             .accessibility_label(log_label)
-            .styles(|styles| {
-                styles.disabled(|style| {
-                    style
-                        .opacity(crate::theme::DISABLED_OPACITY)
-                        .cursor_default()
-                })
-            })
-            .flex_none()
-            .h_control()
-            .px(px(8.))
-            .rounded_control()
-            .text_body()
-            .when(pressed, |toggle| {
-                toggle
-                    .bg(colors.accent)
-                    .text_color(colors.accent_foreground)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .when(supports_log, |toggle| {
-                        toggle
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(colors.accent_hover))
-                            .active(move |s| s.bg(colors.accent_pressed))
-                    })
-            })
-            .when(!pressed, |toggle| {
-                toggle
-                    .bg(colors.fill)
-                    .text_color(colors.foreground)
-                    .font_weight(FontWeight::MEDIUM)
-                    .when(supports_log, |toggle| {
-                        toggle
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(colors.fill_hover))
-                            .active(move |s| s.bg(colors.fill_pressed))
-                    })
-            })
-            .when(supports_log, |toggle| {
-                toggle
-                    .focus_visible(move |s| s.shadow(colors.focus_shadows()))
-                    .on_change(move |_, ev, w, cx| click_log(ev, w, cx))
-            })
-            .child("Log");
+            .on_change(move |_, ev, w, cx| click_log(ev, w, cx));
         div()
             .flex()
             .items_center()
@@ -162,7 +120,7 @@ impl Inspector {
         .aria_expanded(self.scatter_options_open)
         .gap_1()
         .h_compact()
-        .px(px(6.))
+        .px_1p5()
         .rounded_compact()
         .text_secondary()
         .font_features(crate::theme::tabular_digits())
@@ -188,20 +146,22 @@ impl Inspector {
                     .on_change(move |_, ev, w, cx| pick(ev, w, cx));
                 choices = choices.child(segment(radio, label, selected, cx));
             }
-            crate::ui::elevated(div(), window, cx)
-                .w(px(228.))
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_2()
+            container::content_popover("scatter-limit-options", "Maximum points", window, cx)
+                .w(LIMITS_WIDTH)
                 .child(
                     div()
-                        .text_secondary()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(colors.muted_foreground)
-                        .child("Maximum points"),
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_secondary()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(colors.muted_foreground)
+                                .child("Maximum points"),
+                        )
+                        .child(choices),
                 )
-                .child(choices)
         });
         base::Popover::new("scatter-limit-popover")
             .anchor(Anchor::TopRight)

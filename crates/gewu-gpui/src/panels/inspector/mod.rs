@@ -439,7 +439,7 @@ impl Inspector {
                         .children(has_plot.then(|| {
                             div()
                                 .w_full()
-                                .h(px(16.))
+                                .h_4()
                                 .flex()
                                 .items_center()
                                 .text_secondary()

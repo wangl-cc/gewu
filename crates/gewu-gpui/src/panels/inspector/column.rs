@@ -2,7 +2,10 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{button, segment, style::RoleStyles};
+use crate::ui::{button, container, segment, style::RoleStyles};
+
+/// The width of the histogram options popover.
+const BINS_WIDTH: Pixels = px(236.);
 
 fn show_storage(col: &ColumnInfo) -> bool {
     if col.technical_type.eq_ignore_ascii_case(&col.display_type) {
@@ -318,7 +321,7 @@ impl Inspector {
                         )
                         .child(
                             div()
-                                .h(px(4.))
+                                .h_1()
                                 .w_full()
                                 .rounded_full()
                                 .bg(colors.bar_track)
@@ -364,26 +367,23 @@ impl Inspector {
                     .on_change(move |_, ev, w, cx| pick(ev, w, cx));
                 choices = choices.child(segment(radio, bins.to_string(), selected, cx));
             }
-            let mut body = crate::ui::elevated(div(), window, cx)
-                .w(px(236.))
-                .p_3()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_secondary()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors.muted_foreground)
-                                .child("Bins"),
-                        )
-                        .child(choices),
-                );
+            let mut body =
+                container::content_popover("histogram-options", "Histogram options", window, cx)
+                    .w(BINS_WIDTH)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_secondary()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(colors.muted_foreground)
+                                    .child("Bins"),
+                            )
+                            .child(choices),
+                    );
             let mut flags = div().flex().flex_col().gap_2();
             if supports_log {
                 flags = flags.child(crate::ui::checkbox(

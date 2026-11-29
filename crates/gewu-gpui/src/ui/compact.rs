@@ -1,35 +1,7 @@
-//! Small popovers that act at once: sized to their content, with menu-height rows and no title
-//! or confirming button.
-use gpui_kit::{
-    assets::IconName,
-    base::{self, ObservedElement, TestSupportExt},
-    component::Icon,
-    *,
-};
+//! The parts of small popovers: menu-height rows, icons and icon buttons.
+use gpui_kit::{assets::IconName, base, component::Icon, *};
 
 use crate::ui::style::RoleStyles;
-
-pub(crate) fn surface(
-    id: &'static str,
-    label: &'static str,
-    window: &Window,
-    cx: &App,
-) -> ObservedElement<Stateful<Div>> {
-    let viewport = window.viewport_size();
-    super::elevated(div().id(id), window, cx)
-        .role(Role::Group)
-        .aria_label(label)
-        .test_support()
-        .flex_none()
-        .min_w(px(240.).min((viewport.width - px(12.)).max(px(0.))))
-        .max_w(px(320.).min((viewport.width - px(12.)).max(px(0.))))
-        .max_h(px(400.).min((viewport.height - px(40.)).max(px(0.))))
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .p_1()
-        .text_body()
-}
 
 pub(crate) fn icon(name: IconName, cx: &App) -> Icon {
     Icon::new(name)

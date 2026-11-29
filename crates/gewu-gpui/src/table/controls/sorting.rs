@@ -9,17 +9,20 @@ use gpui_kit::{
     *,
 };
 
-use super::{ColumnDrag, Drawer, Order, TableView};
+use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
-    ui::{compact, style::RoleStyles},
+    ui::{compact, container, style::RoleStyles},
 };
+
+/// Fixed so that the summary keeps its width as rules change.
+const SUMMARY_WIDTH: Pixels = px(280.);
 
 impl TableView {
     pub(crate) fn open_sort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_panel(window, cx);
-        self.controls.drawer = Some(Drawer::Sort);
+        self.controls.panel = Some(Panel::Sort);
         self.controls.menu = None;
         cx.notify();
     }
@@ -200,9 +203,14 @@ impl TableView {
     pub(super) fn sort_summary(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let sorts = &self.requested_query().sorts;
         let choices = self.sort_choices();
-        let mut panel = self
-            .summary_surface("sort-summary", "Sort", window, cx)
-            .w(px(280.));
+        let mut panel = container::list_popover(
+            "sort-summary",
+            "Sort",
+            self.controls.panel_focus.as_ref(),
+            window,
+            cx,
+        )
+        .w(SUMMARY_WIDTH);
         for (index, sort) in sorts.iter().enumerate() {
             let id = sort.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
@@ -287,7 +295,7 @@ impl TableView {
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(2.))
+            .gap_0p5()
             .h_menu_row()
             .pl_1()
             .rounded_compact()
