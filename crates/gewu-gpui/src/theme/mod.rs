@@ -34,6 +34,9 @@ pub(crate) struct GewuPalette {
     pub elevated: Hsla,
     /// Overlay of a control standing out of its track, adapting to what it sits on.
     pub raised: Hsla,
+    /// Fill of a draggable handle. Final, so nothing the handle covers shows through, and one
+    /// step above popovers in dark themes.
+    pub knob: Hsla,
     /// Overlay behind a modal dialog.
     pub backdrop: Hsla,
     /// Overlay of control borders and separators.
@@ -166,10 +169,27 @@ impl GewuPalette {
             .into()
     }
 
+    /// Under a control standing on its track or line.
+    pub fn control_shadows(self) -> Vec<BoxShadow> {
+        vec![self.shadow_at(1., 2., 0., 0.05)]
+    }
+
+    /// Under such a control while it is hovered or dragged.
+    pub fn lifted_shadows(self) -> Vec<BoxShadow> {
+        vec![
+            self.shadow_at(1., 3., 0., 0.1),
+            self.shadow_at(1., 2., -1., 0.1),
+        ]
+    }
+
+    fn shadow_at(self, y: f32, blur: f32, spread: f32, alpha: f32) -> BoxShadow {
+        BoxShadow::new(px(0.), px(y), self.shadow.alpha(alpha))
+            .blur_radius(px(blur))
+            .spread_radius(px(spread))
+    }
+
     pub fn elevated_shadows(self) -> Vec<BoxShadow> {
-        let shadow = |y, blur, alpha| {
-            BoxShadow::new(px(0.), px(y), self.shadow.alpha(alpha)).blur_radius(px(blur))
-        };
+        let shadow = |y, blur, alpha| self.shadow_at(y, blur, 0., alpha);
         match self.elevated_shadow {
             ElevatedShadow::Soft => vec![shadow(4., 16., 0.12), shadow(1., 3., 0.06)],
             ElevatedShadow::Deep => vec![shadow(6., 20., 0.36)],

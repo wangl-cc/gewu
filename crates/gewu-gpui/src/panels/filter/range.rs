@@ -2,6 +2,20 @@
 use gpui_kit::{base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
+use crate::theme::GewuPalette;
+
+const PLOT_HEIGHT: f32 = 72.;
+/// A single selected bin is about six points wide, so its two handles barely overlap.
+const HANDLE_WIDTH: f32 = 7.;
+const HANDLE_HEIGHT: f32 = 22.;
+
+/// A handle under the pointer or being dragged. Its fill stays the same.
+fn lifted<T: Styled>(handle: T, colors: GewuPalette) -> T {
+    handle
+        .border(px(1.5))
+        .border_color(colors.accent_ink)
+        .shadow(colors.lifted_shadows())
+}
 
 impl FilterEditor {
     fn range_field(&self, index: usize, window: &Window, cx: &App) -> Div {
@@ -49,6 +63,12 @@ impl FilterEditor {
             }
         }
         Self::labeled(label, control, cx).flex_1()
+    }
+
+    fn end_drag(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
+            cx.notify();
+        }
     }
 
     pub(super) fn range(&self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -144,7 +164,7 @@ impl FilterEditor {
             let mut bars = div()
                 .relative()
                 .w_full()
-                .h(px(72.))
+                .h(px(PLOT_HEIGHT))
                 .flex()
                 .items_end()
                 .border_b(hairline)
@@ -187,7 +207,10 @@ impl FilterEditor {
                         .pr(hairline)
                         .cursor(cursor)
                         .accessibility_label(hint.clone())
-                        .tooltip(crate::ui::tooltip(hint))
+                        // A handle over a bin would otherwise raise the bin's tooltip.
+                        .when(self.hovered_handle.is_none(), |bin| {
+                            bin.tooltip(crate::ui::tooltip(hint))
+                        })
                         .child(
                             div()
                                 .w_full()
@@ -237,63 +260,64 @@ impl FilterEditor {
                 ),
                 None => (0., 1., false),
             };
-            if active_selection {
-                let edge = cues.brush_outline.max(px(1.5));
-                bars = bars.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left(relative(left))
-                        .w(relative(right - left))
-                        .h_full()
-                        .border_l(edge)
-                        .border_t(cues.brush_outline)
-                        .border_r(edge)
-                        .border_color(colors.accent_ink),
-                );
-            }
+            let (edge, ink) = if active_selection {
+                (cues.brush_outline.max(px(1.5)), colors.accent_ink)
+            } else {
+                (hairline, colors.muted_foreground)
+            };
             for (id, label, position, is_end) in [
                 ("range-handle-min", "Adjust minimum bound", left, false),
                 ("range-handle-max", "Adjust maximum bound", right, true),
             ] {
-                let border_width = if active_selection { px(1.5) } else { hairline };
-                let edge_color = if active_selection {
-                    colors.accent_ink
-                } else {
-                    colors.muted_foreground
-                };
+                let dragged = selected.is_some_and(|(first, last)| {
+                    let anchor = if is_end { first } else { last };
+                    matches!(self.drag, Some(Brush::Extend { anchor: a }) if a == anchor)
+                });
+                let line = div()
+                    .absolute()
+                    .top_0()
+                    .left(relative(position))
+                    .ml(-edge / 2.)
+                    .w(edge)
+                    .h_full()
+                    .bg(ink);
                 let handle = div()
                     .id(id)
                     .role(Role::Slider)
                     .aria_label(label)
-                    .group(id)
                     .absolute()
                     .top(relative(0.5))
-                    .mt(px(-12.))
+                    .mt(px(-HANDLE_HEIGHT / 2.))
                     .left(relative(position))
-                    .when(!is_end, |h| {
-                        h.ml(px(-8.)).rounded_l(px(4.)).rounded_r(px(2.))
-                    })
-                    .when(is_end, |h| h.rounded_r(px(4.)).rounded_l(px(2.)))
-                    .w(px(8.))
-                    .h(px(24.))
+                    .ml(px(-HANDLE_WIDTH / 2.))
+                    .w(px(HANDLE_WIDTH))
+                    .h(px(HANDLE_HEIGHT))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(colors.elevated)
-                    .border(border_width)
-                    .border_color(edge_color)
-                    .shadow_xs()
+                    .rounded_full()
+                    .bg(colors.knob)
+                    .border(px(1.))
+                    .border_color(ink)
+                    .shadow(colors.control_shadows())
+                    .when(dragged, |knob| lifted(knob, colors))
+                    .hover(move |knob| lifted(knob, colors))
                     .cursor(CursorStyle::ResizeLeftRight)
-                    .hover(move |s| s.border_color(colors.accent_ink))
                     .child(
                         div()
-                            .w(px(if active_selection { 1.5 } else { 1. }))
+                            .flex_none()
+                            .w(px(1.))
                             .h(px(10.))
-                            .rounded_full()
-                            .bg(edge_color)
-                            .group_hover(id, move |s| s.bg(colors.accent_ink)),
+                            .bg(colors.muted_foreground),
                     )
+                    .on_hover(cx.listener(move |editor, hovered: &bool, _, cx| {
+                        if *hovered {
+                            editor.hovered_handle = Some(id);
+                        } else if editor.hovered_handle == Some(id) {
+                            editor.hovered_handle = None;
+                        }
+                        cx.notify();
+                    }))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |editor, _, window, cx| {
@@ -301,37 +325,18 @@ impl FilterEditor {
                             cx.stop_propagation();
                         }),
                     );
-                bars = bars.child(handle.test_support());
+                bars = bars.child(line).child(handle.test_support());
             }
             bars = bars
                 .on_mouse_up(
                     MouseButton::Left,
-                    cx.listener(|editor, _, _, _| editor.drag = None),
+                    cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
                 )
                 .on_mouse_up_out(
                     MouseButton::Left,
-                    cx.listener(|editor, _, _, _| editor.drag = None),
+                    cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
                 );
-            let plot_well = div()
-                .w_full()
-                .rounded(px(6.))
-                .border(hairline)
-                .border_color(colors.border)
-                .bg(colors.canvas)
-                .px(px(10.))
-                .pt(px(6.))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|editor, _, _, _| editor.drag = None),
-                )
-                .on_mouse_up_out(
-                    MouseButton::Left,
-                    cx.listener(|editor, _, _, _| editor.drag = None),
-                )
-                .child(bars);
-            body = body
-                .child(plot_well)
-                .child(charts::histogram_axis(&h.histogram).px(px(10.)));
+            body = body.child(bars).child(charts::histogram_axis(&h.histogram));
         } else {
             body = body.child(if self.scale == AxisScale::Log10 {
                 "No positive finite values to plot"

@@ -109,6 +109,14 @@ fn range(s: &mut CaptureSession) -> Result<()> {
     {
         s.click_label("Range", None)?;
     }
+    s.capture(
+        "14a-range-filter-unbrushed",
+        "Display options",
+        None,
+        false,
+        None,
+        None,
+    )?;
     let start = s
         .require_by(
             "[12.7,",
@@ -126,11 +134,39 @@ fn range(s: &mut CaptureSession) -> Result<()> {
         .bounds()
         .center();
     s.drag(start, finish)?;
+    s.move_pointer(gpui_kit::point(px(10.), px(10.)))?;
     s.capture(
         "14-range-filter",
         "Display options",
         None,
         false,
+        None,
+        None,
+    )?;
+    let handle = s
+        .require_label("Adjust minimum bound", None)?
+        .bounds()
+        .center();
+    s.move_pointer(handle)?;
+    s.capture(
+        "14b-range-handle-hover",
+        "Display options",
+        None,
+        true,
+        None,
+        None,
+    )?;
+    s.click_point(
+        gpui_kit::point(start.x + px(24.), start.y),
+        MouseButton::Left,
+    )?;
+    s.click_point(finish + gpui_kit::point(px(30.), px(0.)), MouseButton::Left)?;
+    s.move_pointer(gpui_kit::point(px(10.), px(10.)))?;
+    s.capture(
+        "14c-range-single-bin",
+        "Display options",
+        None,
+        true,
         None,
         None,
     )
