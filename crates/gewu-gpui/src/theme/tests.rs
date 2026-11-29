@@ -195,9 +195,17 @@ fn every_theme_fills_handles_apart_from_popovers_and_shows_their_grip() {
     for theme in every_theme() {
         let p = &theme.palette;
         assert_eq!(p.knob.a, 1., "{}", theme.id);
+        if theme.id == "high-contrast-dark" {
+            // Its bars nearly reach a lighter fill, so the handle stays close to the popover
+            // and relies on its outline.
+            assert_contrast(p.knob, p.elevated, 1.25);
+            assert_contrast(p.knob, p.elevated.blend(p.chart_muted), 2.5);
+            assert_contrast(p.accent_ink, p.knob, 4.5);
+        } else if theme.appearance == ThemeAppearance::Dark {
+            assert_contrast(p.knob, p.elevated, 1.5);
+        }
         if theme.appearance == ThemeAppearance::Dark {
             assert!(luminance(p.knob) > luminance(p.elevated), "{}", theme.id);
-            assert_contrast(p.knob, p.elevated, 1.5);
         }
         assert_contrast(p.muted_foreground, p.knob, 2.4);
         assert_contrast(p.accent_ink, p.knob, 1.8);
