@@ -397,6 +397,17 @@ fn corrupt(s: &mut CaptureSession) -> Result<()> {
         false,
         None,
         None,
+    )?;
+    // The click left focus on the disclosure. Moving away and back shows it.
+    s.key("tab")?;
+    s.key("shift-tab")?;
+    s.capture(
+        "30c-disclosure-focus",
+        "Technical details",
+        None,
+        true,
+        None,
+        None,
     )
 }
 
