@@ -169,7 +169,9 @@ fn range(s: &mut CaptureSession) -> Result<()> {
         true,
         None,
         None,
-    )
+    )?;
+    s.click_label("Display options", Some(Role::Button))?;
+    s.capture("14d-range-options", "Log frequency", None, true, None, None)
 }
 
 fn chart(s: &mut CaptureSession) -> Result<()> {
@@ -212,7 +214,12 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
             Some(&mut verify),
         )?;
     }
-    Ok(())
+    s.click_label("Maximum points", Some(Role::Button))?;
+    s.capture("22-scatter-limits", "4,096", None, true, None, None)?;
+    s.key("escape")?;
+    s.action("analyze")?;
+    s.click_label("Display options", Some(Role::Button))?;
+    s.capture("22a-histogram-options", "100 bins", None, true, None, None)
 }
 
 fn columns(s: &mut CaptureSession) -> Result<()> {
