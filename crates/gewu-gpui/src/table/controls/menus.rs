@@ -17,6 +17,7 @@ use crate::{
         CopyCell, EditFilter, FilterColumn, HideColumn, ManageColumns, SortColumn, ViewCell,
     },
     table::{HEADER_HEIGHT, grid::GridHit},
+    ui::style::RoleStyles,
 };
 
 pub(super) struct OpenMenu {
@@ -64,8 +65,8 @@ pub(super) fn menu_item(
             .mx_neg_2()
             .px_2()
             .h(px(26.))
-            .rounded(px(6.))
-            .text_size(px(13.))
+            .rounded_control()
+            .text_body()
             // GPUI registers the row's hitbox for its cursor; active styling alone
             // does not register one. Native menus keep the arrow over their items.
             .cursor_default()

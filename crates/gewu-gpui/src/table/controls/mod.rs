@@ -13,7 +13,7 @@ use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol}
 use crate::{
     panels::{FilterEditor, FilterEvent},
     preferences::Preferences,
-    ui::button,
+    ui::{button, style::RoleStyles},
 };
 
 mod columns;
@@ -465,7 +465,7 @@ fn icon_button(
     let colors = crate::theme::GewuPalette::get(cx);
     crate::ui::ghost_button(id, label, false, false, cx)
         .size(px(ICON_BUTTON_SIZE))
-        .rounded_md()
+        .rounded_control()
         .text_color(colors.muted_foreground)
         .child(glyph)
 }

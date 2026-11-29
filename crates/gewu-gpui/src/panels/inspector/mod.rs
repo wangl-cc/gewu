@@ -17,7 +17,7 @@ use gpui_kit::{
 use sections::{ColumnResults, SectionData};
 
 use super::charts::{self, ScatterChart};
-use crate::ui::{button, segment, segmented_tabs};
+use crate::ui::{button, segment, segmented_tabs, style::RoleStyles};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -354,7 +354,7 @@ impl Inspector {
             .gap_4()
             .p_3()
             .text_color(colors.foreground)
-            .text_size(px(13.));
+            .text_body();
         let mut tabs = segmented_tabs("inspector-tabs", "Inspector", window, cx);
         for (page, label) in [(Page::Column, "Column"), (Page::Chart, "Chart")] {
             let selected = self.settings.page == page;
@@ -430,7 +430,7 @@ impl Inspector {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .text_size(px(11.))
+                                .text_secondary()
                                 .text_color(colors.muted_foreground)
                                 .font_features(crate::theme::tabular_digits())
                                 .child(div().min_w_0().truncate().children(summary))
@@ -442,7 +442,7 @@ impl Inspector {
                                 .h(px(16.))
                                 .flex()
                                 .items_center()
-                                .text_size(px(11.))
+                                .text_secondary()
                                 .font_features(crate::theme::tabular_digits())
                                 .children(readout.map(|readout| {
                                     div()

@@ -10,6 +10,8 @@ use gpui_kit::{
     *,
 };
 
+use crate::{theme::metrics, ui::style::RoleStyles};
+
 #[derive(Clone, PartialEq)]
 pub(crate) struct Choice<T> {
     pub value: T,
@@ -151,18 +153,18 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
         let (frame, height) = match self.style {
             ChoiceStyle::Field => (
                 crate::ui::input_frame(div(), !empty, &focus, window, cx),
-                px(28. - 2. / window.scale_factor()),
+                metrics::CONTROL_HEIGHT - px(2. / window.scale_factor()),
             ),
             ChoiceStyle::Row => {
                 let colors = crate::theme::GewuPalette::get(cx);
                 let focused = focus.is_focused(window) && window.last_input_was_keyboard();
                 let frame = div()
                     .min_w_0()
-                    .rounded(px(6.))
+                    .rounded_control()
                     .when(!empty, |row| row.hover(move |s| s.bg(colors.fill_hover)))
                     .when(empty, |row| row.opacity(crate::theme::DISABLED_OPACITY))
                     .when(focused, |row| row.shadow(colors.focus_shadows()));
-                (frame, px(crate::ui::compact::ROW_HEIGHT))
+                (frame, metrics::MENU_ROW_HEIGHT)
             }
         };
         let trigger = Select::new(&select)
@@ -175,8 +177,8 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             .small()
             .border_0()
             .h(height)
-            .text_size(px(13.))
-            .rounded(px(6.))
+            .text_body()
+            .rounded_control()
             .w_full()
             .menu_max_h(px(220.));
         frame.w_full().child(trigger).into_any_element()

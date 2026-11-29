@@ -15,7 +15,7 @@ use super::{ColumnDrag, Drawer, Order, TableView, button};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
-    ui::compact,
+    ui::{compact, style::RoleStyles},
 };
 
 impl TableView {
@@ -390,11 +390,11 @@ impl TableView {
             .flex()
             .items_center()
             .gap(px(2.))
-            .h(px(compact::ROW_HEIGHT))
+            .h_menu_row()
             .pl_1()
-            .rounded(px(5.))
+            .rounded_compact()
             .cursor(CursorStyle::OpenHand)
-            .text_size(px(11.))
+            .text_secondary()
             .text_color(colors.muted_foreground)
             .font_features(crate::theme::tabular_digits())
             .child(compact::icon(IconName::GripVertical, cx))

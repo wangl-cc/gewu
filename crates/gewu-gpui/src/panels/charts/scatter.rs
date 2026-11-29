@@ -9,6 +9,7 @@ use super::axis::{Axis, seconds};
 use crate::{
     actions::{NextPoint, PreviousPoint, RevealPoint, RevealScatterPoint},
     preferences::Preferences,
+    ui::style::RoleStyles,
 };
 
 const TICK_LINE_HEIGHT: Pixels = px(14.);
@@ -252,7 +253,7 @@ impl Render for ScatterChart {
             .flex_none()
             .flex_col()
             .gap_1()
-            .text_size(px(11.))
+            .text_secondary()
             .text_color(colors.muted_foreground)
             .font_features(crate::theme::tabular_digits());
         let Some(plot) = self.plot.clone() else {

@@ -1,6 +1,9 @@
 //! Column measurement and hover targets share the canvas's actual bounds.
 use super::{columns::VisibleCol, *};
-use crate::ui::marks::{MARK_SIZE, Mark};
+use crate::ui::{
+    marks::{MARK_SIZE, Mark},
+    style::RoleStyles,
+};
 
 const SAMPLE_ROWS: u64 = 128;
 const INITIAL_MAX: f32 = 320.;
@@ -19,7 +22,7 @@ impl Render for HeaderTip {
             .max_w(px(400.))
             .px_2()
             .py_1()
-            .rounded(px(10.))
+            .rounded_container()
             .bg(colors.elevated)
             .shadow(colors.elevated_shadows())
             .text_color(colors.foreground)

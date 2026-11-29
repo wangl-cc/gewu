@@ -22,7 +22,7 @@ use crate::{
     platform,
     preferences::Preferences,
     table::{TableEvent, TableView, data::TableData},
-    ui::{button, disclosure, segment, segmented_tabs},
+    ui::{button, disclosure, segment, segmented_tabs, style::RoleStyles},
 };
 
 /// A scatter point revealed in the table, marked in the chart until the selection leaves it.
@@ -478,7 +478,7 @@ impl Document {
                     .w_full()
                     .overflow_y_scroll()
                     .p(px(12.))
-                    .rounded(px(6.))
+                    .rounded_control()
                     .border_1()
                     .border_color(colors.border)
                     .bg(colors.surface)
@@ -582,8 +582,8 @@ impl Document {
         bar.child(table.read(cx).find_bar().clone()).child(
             crate::ui::ghost_button("show-inspector", "Inspector", inspector_visible, false, cx)
                 .aria_expanded(inspector_visible)
-                .size(px(28.))
-                .rounded(px(6.))
+                .size_control()
+                .rounded_control()
                 .child(
                     div()
                         .w(px(18.))
@@ -659,7 +659,7 @@ impl Document {
             .border_color(colors.border)
             .bg(colors.surface)
             .text_color(colors.muted_foreground)
-            .text_size(px(11.))
+            .text_secondary()
             .font_features(crate::theme::tabular_digits())
             .children(tabs.map(|tabs| div().flex_1().min_w_0().child(tabs)))
             .child(status)
@@ -741,7 +741,7 @@ fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
         .child(
             div()
                 .truncate()
-                .text_size(px(13.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(name),
         );

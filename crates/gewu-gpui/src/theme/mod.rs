@@ -5,6 +5,7 @@ use gpui_kit::{
 };
 
 mod color;
+pub(crate) mod metrics;
 pub(crate) mod palettes;
 
 pub(crate) const DISABLED_OPACITY: f32 = 0.45;
@@ -263,13 +264,13 @@ impl GewuPalette {
             c.button_secondary_hover = self.fill_hover;
             c.button_secondary_foreground = self.foreground;
             c.button_secondary_active = self.fill_pressed;
-            c.radius = px(6.);
-            c.radius_lg = px(10.);
+            c.radius = metrics::CONTROL_RADIUS;
+            c.radius_lg = metrics::CONTAINER_RADIUS;
         });
         let base = base::Theme::global_mut(cx);
         base.appearance = appearance;
         base.tokens.colors = base_colors;
-        base.tokens.radius.lg = px(10.);
+        base.tokens.radius.lg = metrics::CONTAINER_RADIUS;
         base.tokens.shadow.md = self.elevated_shadows();
         cx.set_global(self);
         cx.refresh_windows();

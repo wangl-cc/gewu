@@ -6,7 +6,7 @@ use gpui_kit::{base::SelectableText, *};
 
 use crate::{
     platform,
-    ui::{button, messages::format_count},
+    ui::{button, messages::format_count, style::RoleStyles},
 };
 
 struct FileDetails {
@@ -113,7 +113,7 @@ impl Render for FileDetails {
             .flex_col()
             .gap_2()
             .bg(colors.canvas)
-            .text_size(px(13.))
+            .text_body()
             .text_color(colors.foreground);
         let row = |key: SharedString, value: AnyElement| {
             div()

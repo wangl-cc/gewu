@@ -3,7 +3,8 @@ use base::TestSupportExt;
 
 use super::*;
 use crate::ui::{
-    ButtonTone, checkbox, compact, compact_button, segment, segmented_radios, segmented_tabs,
+    ButtonTone, checkbox, compact_button, segment, segmented_radios, segmented_tabs,
+    style::RoleStyles,
 };
 
 impl FilterEditor {
@@ -33,7 +34,7 @@ impl FilterEditor {
         cx: &App,
     ) -> impl IntoElement + use<> {
         crate::ui::input_frame(div().id(label), true, &input.focus_handle(cx), window, cx)
-            .h(px(compact::ROW_HEIGHT))
+            .h_menu_row()
             .px_2()
             .flex()
             .items_center()
@@ -59,7 +60,7 @@ impl FilterEditor {
             .gap_1()
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_secondary()
                     .text_color(colors.muted_foreground)
                     .child(label),
             )
@@ -68,7 +69,7 @@ impl FilterEditor {
 
     fn note(text: impl Into<SharedString>, cx: &App) -> Div {
         div()
-            .text_size(px(11.))
+            .text_secondary()
             .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
             .child(text.into())
     }
@@ -103,7 +104,7 @@ impl Render for FilterEditor {
             .flex_col()
             .gap_3()
             .p_3()
-            .text_size(px(13.));
+            .text_body();
         if self.draft.mode == Mode::Values
             && self
                 .draft
@@ -136,8 +137,8 @@ impl Render for FilterEditor {
                 has_choices || self.draft.has_exact_condition(),
             );
             if modes.len() > 1 {
-                let mut tabs = segmented_tabs("filter-tabs", "Filter mode", window, cx)
-                    .h(px(compact::ROW_HEIGHT));
+                let mut tabs =
+                    segmented_tabs("filter-tabs", "Filter mode", window, cx).h_menu_row();
                 for mode in modes {
                     let name = match mode {
                         Mode::Values if has_choices => "Values",
@@ -198,8 +199,8 @@ impl Render for FilterEditor {
                     || self.draft.missing != MissingPolicy::Include
                     || self.applied_has_missing_rule());
             if show_missing_policy {
-                let mut choices = segmented_radios("missing-policy", "Missing values", window, cx)
-                    .h(px(compact::ROW_HEIGHT));
+                let mut choices =
+                    segmented_radios("missing-policy", "Missing values", window, cx).h_menu_row();
                 for (id, label, policy) in [
                     ("exclude-missing", "Exclude", MissingPolicy::Exclude),
                     ("include-missing", "Include", MissingPolicy::Include),
@@ -223,7 +224,7 @@ impl Render for FilterEditor {
                         .gap_1()
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_secondary()
                                 .text_color(colors.muted_foreground)
                                 .child(format!(
                                     "Missing values ({})",

@@ -8,9 +8,12 @@ use gpui_kit::{
 };
 
 use super::{Cell, ColumnDrag, Drawer, Order, Preferences, Selection, TableView, button};
-use crate::table::{
-    columns::{TableColumns, VisibleCol},
-    data::TableQuery,
+use crate::{
+    table::{
+        columns::{TableColumns, VisibleCol},
+        data::TableQuery,
+    },
+    ui::style::RoleStyles,
 };
 
 fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
@@ -228,7 +231,7 @@ impl TableView {
                     .min_h_0()
                     .flex_1()
                     .overflow_hidden()
-                    .rounded_md()
+                    .rounded_control()
                     .border_1()
                     .border_color(colors.border)
                     .bg(colors.canvas)

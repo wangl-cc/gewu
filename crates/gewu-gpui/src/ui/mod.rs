@@ -3,6 +3,7 @@ pub(crate) mod compact;
 pub(crate) mod errors;
 pub(crate) mod marks;
 pub(crate) mod messages;
+pub(crate) mod style;
 
 use gpui_kit::{
     assets::IconName,
@@ -14,6 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
     *,
 };
+use style::RoleStyles;
 
 #[derive(Clone, Copy)]
 pub(crate) enum ChevronDirection {
@@ -103,18 +105,18 @@ fn labeled_button(
         .accessibility_label(label.clone())
         .whitespace_nowrap();
     let control = match size {
-        ButtonSize::Regular => control.h(px(28.)).px_2().rounded(px(6.)).text_size(px(13.)),
+        ButtonSize::Regular => control.h_control().px_2().rounded_control().text_body(),
         ButtonSize::Compact => control
-            .h(px(22.))
+            .h_compact()
             .px(px(8.))
-            .rounded(px(5.))
+            .rounded_compact()
             .text_size(px(11.5))
             .font_weight(FontWeight::MEDIUM),
         ButtonSize::Status => control
-            .h(px(19.))
+            .h_status()
             .px(px(6.))
-            .rounded(px(4.))
-            .text_size(px(11.))
+            .rounded_small()
+            .text_secondary()
             .font_features(crate::theme::tabular_digits()),
     };
     control.child(label)
@@ -187,12 +189,12 @@ pub(crate) fn status_trigger(
     let label = label.into();
     ghost_button(id, label.clone(), open, false, cx)
         .aria_expanded(open)
-        .h(px(19.))
+        .h_status()
         .px(px(6.))
         .gap_1()
-        .rounded(px(4.))
+        .rounded_small()
         .whitespace_nowrap()
-        .text_size(px(11.))
+        .text_secondary()
         .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
         .child(mark)
         .child(label)
@@ -217,8 +219,8 @@ pub(crate) fn options_trigger(
     let colors = crate::theme::GewuPalette::get(cx);
     ghost_button(id, "Display options", expanded, false, cx)
         .aria_expanded(expanded)
-        .size(px(22.))
-        .rounded(px(5.))
+        .size_compact()
+        .rounded_compact()
         .child(sliders_icon(if active || expanded {
             colors.accent_ink
         } else {
@@ -319,13 +321,13 @@ pub(crate) fn input_frame<T: Styled + InteractiveElement + FluentBuilder>(
     let colors = crate::theme::GewuPalette::get(cx);
     let focused = enabled && window.is_window_active() && focus.is_focused(window);
     frame
-        .h(px(28.))
+        .h_control()
         .min_w_0()
-        .rounded(px(6.))
+        .rounded_control()
         .bg(colors.canvas)
         .border(px(1. / window.scale_factor()))
         .border_color(colors.border)
-        .text_size(px(13.))
+        .text_body()
         .text_color(colors.foreground)
         .when(enabled, |s| {
             s.hover(move |s| s.border_color(colors.border_hover))
@@ -377,7 +379,7 @@ pub(crate) fn list_action_bar(cx: &App) -> Div {
 pub(crate) fn elevated<T: Styled>(surface: T, window: &Window, cx: &App) -> T {
     let colors = crate::theme::GewuPalette::get(cx);
     surface
-        .rounded(px(10.))
+        .rounded_container()
         .border(px(1. / window.scale_factor()))
         .border_color(colors.elevated_border)
         .bg(colors.elevated)
@@ -424,9 +426,9 @@ fn segment_track<T: Styled + InteractiveElement + FluentBuilder>(
         .flex()
         .items_center()
         .flex_none()
-        .h(px(28.))
+        .h_control()
         .p(px(2.))
-        .rounded(px(6.))
+        .rounded_control()
         .bg(colors.segment_track)
         .track_focus(focus)
         .when(focused, |s| s.shadow(colors.focus_shadows()))
@@ -446,7 +448,7 @@ pub(crate) fn segment<T: Styled + StatefulInteractiveElement + ParentElement + F
         .justify_center()
         .items_center()
         .h_full()
-        .rounded(px(4.))
+        .rounded_small()
         .cursor_pointer()
         .text_size(px(12.))
         .text_color(colors.foreground)
@@ -507,7 +509,7 @@ pub(crate) fn checkbox_state(
         .flex()
         .items_center()
         .gap_2()
-        .text_size(px(13.))
+        .text_body()
         .child(
             div()
                 .id("checkbox-mark")
