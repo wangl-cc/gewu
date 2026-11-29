@@ -129,7 +129,6 @@ impl FilterEditor {
                     .top(OPTIONS_TOP)
                     .right_0()
                     .w(OPTIONS_WIDTH)
-                    .p(px(10.))
                     .gap_2();
             if self.column.capabilities.logarithmic {
                 popover = popover.child(crate::ui::checkbox(
