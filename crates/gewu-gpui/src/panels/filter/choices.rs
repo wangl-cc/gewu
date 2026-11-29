@@ -107,6 +107,7 @@ impl FilterEditor {
                     .accessibility_label(choice.accessible.clone())
                     .flex_none()
                     .px_2()
+                    .mx_0()
                     .h_menu_row()
                     .rounded_control()
                     .hover(move |s| s.bg(colors.fill_hover))
@@ -147,6 +148,7 @@ impl FilterEditor {
         )
         .flex_none()
         .px_2()
+        .mx_0()
         .h_menu_row()
         .rounded_control()
         .hover(move |s| s.bg(colors.fill_hover));
