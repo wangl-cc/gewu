@@ -34,6 +34,10 @@ pub(super) struct Steps {
     pub elevated_border: f32,
     pub grid: f32,
     pub segment_track: f32,
+    /// The white layered over whatever a raised control sits on.
+    pub raised: f32,
+    /// The white mixed into `elevated` for a handle.
+    pub knob: f32,
     pub fill: f32,
     pub fill_hover: f32,
     pub fill_pressed: f32,
@@ -51,26 +55,25 @@ pub(super) struct Steps {
 pub(super) const fn light(base: Base, steps: Steps) -> GewuPalette {
     GewuPalette {
         elevated_shadow: ElevatedShadow::Soft,
-        ..layered(base, steps, 0x000000, 1.)
+        ..layered(base, steps, 0x000000)
     }
 }
 
-/// `raised` is the white layered over whatever a raised control sits on.
-pub(super) const fn dark(base: Base, steps: Steps, raised: f32) -> GewuPalette {
+pub(super) const fn dark(base: Base, steps: Steps) -> GewuPalette {
     GewuPalette {
         elevated_shadow: ElevatedShadow::Deep,
-        ..layered(base, steps, 0xffffff, raised)
+        ..layered(base, steps, 0xffffff)
     }
 }
 
-const fn layered(base: Base, steps: Steps, neutral: u32, raised: f32) -> GewuPalette {
+const fn layered(base: Base, steps: Steps, neutral: u32) -> GewuPalette {
     GewuPalette {
         canvas: rgb(base.canvas),
         stripe: rgba(neutral, steps.stripe),
         surface: rgb(base.surface),
         elevated: rgb(base.elevated),
-        raised: white_alpha(raised),
-        knob: mix_rgb(base.elevated, 0xffffff, raised),
+        raised: white_alpha(steps.raised),
+        knob: mix_rgb(base.elevated, 0xffffff, steps.knob),
         backdrop: black_alpha(steps.backdrop),
         border: rgba(neutral, steps.border),
         border_hover: rgba(neutral, steps.border_hover),
