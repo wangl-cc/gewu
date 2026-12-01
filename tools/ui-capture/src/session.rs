@@ -253,6 +253,21 @@ impl CaptureSession {
         self.settle()
     }
 
+    /// Presses Tab until the control that `matcher` accepts has keyboard focus.
+    pub fn tab_to(&mut self, desc: &str, matcher: impl Fn(&ElementSnapshot) -> bool) -> Result<()> {
+        for _ in 0..120 {
+            self.key("tab")?;
+            let reached = self
+                .elements()?
+                .iter()
+                .any(|el| matcher(el) && el.focused() == Some(true));
+            if reached {
+                return Ok(());
+            }
+        }
+        bail!("Tab did not reach {desc:?}")
+    }
+
     pub fn input(&mut self, text: &str) -> Result<()> {
         self.update_active(|w, cx| w.input(text, cx))?;
         self.settle()
@@ -415,15 +430,7 @@ impl CaptureSession {
                 ThemeAppearance::Dark => "dark",
             };
             let focus_name = if active { "active" } else { "inactive" };
-            let path = self
-                .output
-                .join(self.target.dir_name())
-                .join(format!("{app_name}-{focus_name}-2x"))
-                .join(format!("{code}.png"));
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-
+            let path = self.image_path(app_name, focus_name, code);
             let image = self.app.capture_screenshot(self.active_handle)?;
             let expected = (
                 (viewport.width.as_f32() * scale).round() as u32,
@@ -440,14 +447,7 @@ impl CaptureSession {
                 );
             }
 
-            let writer = BufWriter::new(fs::File::create(&path)?);
-            PngEncoder::new_with_quality(writer, CompressionType::Best, FilterType::Adaptive)
-                .write_image(
-                    image.as_raw(),
-                    image.width(),
-                    image.height(),
-                    ExtendedColorType::Rgba8,
-                )?;
+            write_png(&image, &path)?;
 
             if let Some(check) = verify.as_deref_mut() {
                 check(self)?;
@@ -472,6 +472,39 @@ impl CaptureSession {
             open_menu(self)?;
         }
         Ok(())
+    }
+
+    /// Captures the frame right after clicking `label`, before the work that starts runs.
+    pub fn capture_pending(&mut self, code: &str, label: &str) -> Result<()> {
+        let appearances = match &self.target {
+            CaptureTarget::Mode(_) => vec![ThemeAppearance::Light, ThemeAppearance::Dark],
+            CaptureTarget::Theme(_) => vec![self.target.default_appearance()],
+        };
+        for appearance in appearances {
+            self.set_output(appearance, true)?;
+            let at = self.require_label(label, None)?.bounds().center();
+            self.update_active(|w, cx| {
+                w.pointer_move(at, None, cx);
+                w.pointer_down(at, MouseButton::Left, cx);
+                w.pointer_up(at, MouseButton::Left, cx);
+                w.render_frame(cx);
+            })?;
+            let app_name = match appearance {
+                ThemeAppearance::Light => "light",
+                ThemeAppearance::Dark => "dark",
+            };
+            let image = self.app.capture_screenshot(self.active_handle)?;
+            write_png(&image, &self.image_path(app_name, "active", code))?;
+            println!("{code}\t{app_name}\tactive");
+        }
+        self.set_output(self.target.default_appearance(), true)
+    }
+
+    fn image_path(&self, appearance: &str, focus: &str, code: &str) -> PathBuf {
+        self.output
+            .join(self.target.dir_name())
+            .join(format!("{appearance}-{focus}-2x"))
+            .join(format!("{code}.png"))
     }
 
     fn set_output(&mut self, appearance: ThemeAppearance, active: bool) -> Result<()> {
@@ -507,4 +540,18 @@ impl CaptureSession {
         let handle = self.active_handle;
         self.app.update_window(handle, |_, w, cx| f(w, cx))
     }
+}
+
+fn write_png(image: &image::RgbaImage, path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let writer = BufWriter::new(fs::File::create(path)?);
+    PngEncoder::new_with_quality(writer, CompressionType::Best, FilterType::Adaptive).write_image(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        ExtendedColorType::Rgba8,
+    )?;
+    Ok(())
 }
