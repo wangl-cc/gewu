@@ -142,6 +142,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let harbor = manifest_dir.join("fixtures/Harbor observations.csv");
+    let workbook = repo_root.join("crates/gewu-gpui/tests/fixtures/multi-sheet.xlsx");
     let corrupt = work.join("Damaged observations.parquet");
     fs::write(&corrupt, b"Incomplete example data")?;
     let text_system = gpui_kit::platform::current_platform(true).text_system();
@@ -160,6 +161,7 @@ fn main() -> anyhow::Result<()> {
         for group in &groups {
             let dataset = match group.as_str() {
                 "corrupt" => corrupt.as_path(),
+                "workbook" => workbook.as_path(),
                 "large" => large_sample.as_deref().context("missing large sample")?,
                 _ => harbor.as_path(),
             };

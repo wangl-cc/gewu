@@ -18,6 +18,7 @@ pub const GROUPS: &[&str] = &[
     "cell",
     "preferences",
     "corrupt",
+    "workbook",
     "large",
     "truncated",
 ];
@@ -48,6 +49,7 @@ pub fn run_group(
         "cell" => cell(&mut open(None)?),
         "preferences" => preferences(&mut open(None)?),
         "corrupt" => corrupt(&mut open(None)?),
+        "workbook" => workbook(&mut open(None)?),
         "large" => large(&mut open(None)?),
         "truncated" if !target.is_high_contrast() => truncated(&mut open(None)?),
         "truncated" => Ok(()),
@@ -100,6 +102,21 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
         wide.key("tab")?;
     }
     wide.capture("11f-row-focus", "Select All", None, true, None, None)?;
+    wide.click_label("Text", Some(Role::Tab))?;
+    let whole = wide.require_label("Whole value", None)?.bounds().center();
+    wide.click_point(whole - gpui_kit::point(px(0.), px(34.)), MouseButton::Left)?;
+    wide.input(" nowhere")?;
+    wide.click_label("Apply", None)?;
+    wide.capture("17-no-rows", "Edit filter…", None, false, None, None)?;
+    wide.click_label("Clear filters", None)?;
+    wide.click_cell("Oxygen", 1, MouseButton::Left)?;
+    wide.action("filter")?;
+    wide.click_label("Values", Some(Role::Tab))?;
+    wide.tab_to("Include missing", |el| {
+        el.label()
+            .is_some_and(|label| label.starts_with("Include missing ("))
+    })?;
+    wide.capture("10c-missing-focus", "Select All", None, true, None, None)?;
 
     narrow.click_cell("Station", 0, MouseButton::Left)?;
     narrow.action("filter")?;
@@ -243,7 +260,18 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
     s.key("escape")?;
     s.action("analyze")?;
     s.click_label("Display options", Some(Role::Button))?;
-    s.capture("22a-histogram-options", "100 bins", None, true, None, None)
+    s.capture("22a-histogram-options", "100 bins", None, true, None, None)?;
+    s.key("escape")?;
+    s.tab_to("Overview", |el| el.label() == Some("Overview"))?;
+    s.capture("22b-section-focus", "Overview", None, true, None, None)?;
+    s.action("chart")?;
+    // Changing pages removed the focused heading. The plot comes before the point limits.
+    s.click_cell("Water temperature", 80, MouseButton::Left)?;
+    s.tab_to("Maximum points", |el| {
+        el.role() == Some(Role::Button) && el.label() == Some("Maximum points")
+    })?;
+    s.key("shift-tab")?;
+    s.capture("22c-scatter-focus", "Log Y", None, true, None, None)
 }
 
 fn columns(s: &mut CaptureSession) -> Result<()> {
@@ -275,6 +303,10 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
         None,
         None,
     )?;
+    s.tab_to("Move column earlier", |el| {
+        el.label() == Some("Move column earlier")
+    })?;
+    s.capture("19c-columns-focus", "Hide matching", None, true, None, None)?;
     s.click_label("Done", None)?;
     s.action("columns")?;
     s.click_label("Source", Some(Role::CheckBox))?;
@@ -353,6 +385,8 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.key("escape")?;
     s.click_label("2 sorts", Some(Role::Button))?;
     s.capture("42-sort-summary", "2 sorts", None, false, None, None)?;
+    s.key("tab")?;
+    s.capture("42a-sort-handle-focus", "2 sorts", None, true, None, None)?;
     s.key("escape")?;
     let header = s.header_bounds("Station")?;
     s.hover(gpui_kit::point(header.left() + px(20.), header.center().y))?;
@@ -385,7 +419,21 @@ fn cell(s: &mut CaptureSession) -> Result<()> {
 
 fn preferences(s: &mut CaptureSession) -> Result<()> {
     s.open_settings()?;
-    s.capture("29-settings", "Show row numbers", None, false, None, None)
+    s.capture("29-settings", "Show row numbers", None, false, None, None)?;
+    for label in ["Increase Text size", "Decrease Text size"] {
+        s.click_label(label, None)?;
+    }
+    s.tab_to("Increase Text size", |el| {
+        el.label() == Some("Increase Text size")
+    })?;
+    s.capture(
+        "29a-settings-focus",
+        "Show row numbers",
+        None,
+        true,
+        None,
+        None,
+    )
 }
 
 fn corrupt(s: &mut CaptureSession) -> Result<()> {
@@ -405,6 +453,21 @@ fn corrupt(s: &mut CaptureSession) -> Result<()> {
         "30c-disclosure-focus",
         "Technical details",
         None,
+        true,
+        None,
+        None,
+    )?;
+    s.capture_pending("30d-opening", "Retry")
+}
+
+fn workbook(s: &mut CaptureSession) -> Result<()> {
+    s.tab_to("worksheet", |el| {
+        el.role() == Some(Role::Tab) && el.label() == Some("First")
+    })?;
+    s.capture(
+        "50-worksheet-focus",
+        "First",
+        Some(Role::Tab),
         true,
         None,
         None,
