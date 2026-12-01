@@ -16,7 +16,7 @@ use crate::{
     theme::metrics,
     ui::{
         compact, container,
-        focus::{ring, shows_focus},
+        focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
     },
 };
@@ -296,7 +296,7 @@ impl TableView {
             .read(cx)
             .clone();
         let ring = shows_focus(focus.is_focused(window), window)
-            .then(|| ring(metrics::COMPACT_RADIUS, px(0.), colors.focus_ring));
+            .then(|| ring(metrics::COMPACT_RADIUS, STRADDLE, colors.focus_ring));
         let mut handle = div()
             .id(("sort-handle", raw))
             .role(Role::Slider)
@@ -309,7 +309,9 @@ impl TableView {
             .items_center()
             .gap_0p5()
             .h_menu_row()
-            .pl_1()
+            // Room for the focus ring beside the number, without moving what follows.
+            .px_1()
+            .mr_neg_1()
             .rounded_compact()
             .cursor(CursorStyle::OpenHand)
             .text_secondary()

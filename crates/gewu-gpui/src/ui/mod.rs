@@ -7,7 +7,7 @@ pub(crate) mod marks;
 pub(crate) mod messages;
 pub(crate) mod style;
 
-use focus::{Ringed, ring, shows_focus};
+use focus::{Ringed, STRADDLE, ring, shows_focus};
 use gpui_kit::{
     assets::IconName,
     base::{
@@ -234,7 +234,7 @@ pub(crate) fn options_trigger(id: &'static str, active: bool, expanded: bool, cx
 }
 
 pub(crate) fn disclosure(
-    id: &'static str,
+    id: impl Into<ElementId>,
     label: &'static str,
     expanded: bool,
     cx: &App,
@@ -245,8 +245,9 @@ pub(crate) fn disclosure(
     } else {
         ChevronDirection::Right
     };
-    Ringed::new(id.into(), base::Button::new(id))
-        .clear_of_content(true)
+    let id = id.into();
+    Ringed::new(id.clone(), base::Button::new(id))
+        .reaching(size(px(4.), px(4.)))
         .accessibility_label(label)
         .aria_expanded(expanded)
         .rounded_small()
@@ -488,7 +489,7 @@ fn segment_ring(id: ElementId, window: &mut Window, cx: &mut App) -> Option<Div>
     let focused = segment_focus(id, window, cx).contains_focused(window, cx);
     shows_focus(focused, window).then(|| {
         let colors = crate::theme::GewuPalette::get(cx);
-        ring(metrics::CONTROL_RADIUS, px(0.), colors.focus_ring)
+        ring(metrics::CONTROL_RADIUS, STRADDLE, colors.focus_ring)
     })
 }
 
@@ -684,14 +685,15 @@ pub(crate) fn checkbox_state(
                 }),
         )
         .child(div().min_w_0().truncate().child(label));
-    Ringed::new(id, control).clear_of_content(true)
+    // Its line of text leaves room above and below, but none at the sides.
+    Ringed::new(id, control).reaching(size(px(4.), px(2.)))
 }
 
 /// A checkbox that fills a row of a popover's list.
 pub(crate) fn checkbox_row(checkbox: Checkbox, cx: &App) -> Checkbox {
     let colors = crate::theme::GewuPalette::get(cx);
     checkbox
-        .clear_of_content(false)
+        .reaching(STRADDLE)
         .flex_none()
         .px_2()
         .h_menu_row()

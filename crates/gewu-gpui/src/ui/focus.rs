@@ -7,6 +7,12 @@ use gpui_kit::{
 
 use crate::theme::{GewuPalette, metrics::FOCUS_WIDTH};
 
+/// The reach of a ring half inside the control's edge and half outside.
+pub(crate) const STRADDLE: Size<Pixels> = Size {
+    width: px(1.),
+    height: px(1.),
+};
+
 /// A control that can lend out the focus it owns.
 pub(crate) trait Control: Styled + ParentElement + IntoElement + Sized + 'static {
     fn track_focus(self, focus: &FocusHandle) -> Self;
@@ -33,12 +39,12 @@ impl Control for Toggle {
 /// A control with a ring around its edge while it has keyboard focus.
 ///
 /// The ring is a hollow overlay, because a shadow would also fill a control without an opaque
-/// background. An ancestor that clips its content needs [`FOCUS_WIDTH`] of room around it.
+/// background. An ancestor that clips its content needs room for as far as the ring reaches.
 #[derive(IntoElement)]
 pub(crate) struct Ringed<E: Control> {
     id: ElementId,
     control: E,
-    clearance: Pixels,
+    reach: Size<Pixels>,
     over_accent: bool,
 }
 
@@ -47,18 +53,20 @@ impl<E: Control> Ringed<E> {
         Self {
             id,
             control,
-            clearance: px(0.),
+            reach: STRADDLE,
             over_accent: false,
         }
     }
 
-    /// Keep the ring off the content of a control without padding.
-    pub fn clear_of_content(mut self, clear: bool) -> Self {
-        self.clearance = if clear { FOCUS_WIDTH } else { px(0.) };
+    /// How far the ring reaches past the control. A control without padding needs more than
+    /// the default to keep the ring off its content.
+    pub fn reaching(mut self, reach: Size<Pixels>) -> Self {
+        self.reach = reach;
         self
     }
 
-    /// Around an accent fill, which the plain ring would merge with.
+    /// Around an accent fill, which would hide a ring of its own color and any part of one
+    /// inside its edge.
     pub fn over_accent(mut self, over_accent: bool) -> Self {
         self.over_accent = over_accent;
         self
@@ -156,14 +164,14 @@ impl<E: Control> RenderOnce for Ringed<E> {
             return control;
         }
         let colors = GewuPalette::get(cx);
-        let color = if self.over_accent {
-            colors.accent_ring
+        let (color, reach) = if self.over_accent {
+            (colors.accent_ring, size(FOCUS_WIDTH, FOCUS_WIDTH))
         } else {
-            colors.focus_ring
+            (colors.focus_ring, self.reach)
         };
         let radius = control.style().corner_radii.top_left;
         let radius = radius.map_or(px(0.), |radius| radius.to_pixels(window.rem_size()));
-        control.child(ring(radius, self.clearance, color))
+        control.child(ring(radius, reach, color))
     }
 }
 
@@ -172,18 +180,15 @@ pub(crate) fn shows_focus(has: bool, window: &Window) -> bool {
     has && window.is_window_active() && window.last_input_was_keyboard()
 }
 
-/// A ring around its parent, which has corners of `radius`. It stays `clearance` away from the
-/// sides, where a control without padding has content at its edge. Above and below, a line of
-/// text already has room.
-pub(crate) fn ring(radius: Pixels, clearance: Pixels, color: Hsla) -> Div {
-    let side = FOCUS_WIDTH + clearance;
+/// A ring around its parent, which has corners of `radius`, reaching past its edge.
+pub(crate) fn ring(radius: Pixels, reach: Size<Pixels>, color: Hsla) -> Div {
     div()
         .absolute()
-        .top(-FOCUS_WIDTH)
-        .right(-side)
-        .bottom(-FOCUS_WIDTH)
-        .left(-side)
+        .top(-reach.height)
+        .right(-reach.width)
+        .bottom(-reach.height)
+        .left(-reach.width)
         .border(FOCUS_WIDTH)
         .border_color(color)
-        .rounded(radius + FOCUS_WIDTH)
+        .rounded(radius + reach.height)
 }

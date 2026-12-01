@@ -13,7 +13,7 @@ use gpui_kit::{
 use crate::{
     theme::metrics,
     ui::{
-        focus::{ring, shows_focus},
+        focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
     },
 };
@@ -170,7 +170,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
                     .when(!empty, |row| row.hover(move |s| s.bg(colors.fill_hover)))
                     .when(empty, |row| row.opacity(crate::theme::DISABLED_OPACITY))
                     .when(focused, |row| {
-                        row.child(ring(metrics::CONTROL_RADIUS, px(0.), colors.focus_ring))
+                        row.child(ring(metrics::CONTROL_RADIUS, STRADDLE, colors.focus_ring))
                     });
                 (frame, metrics::MENU_ROW_HEIGHT)
             }
