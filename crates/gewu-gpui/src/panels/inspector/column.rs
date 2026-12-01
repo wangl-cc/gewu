@@ -2,7 +2,7 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{button, container, segment, style::RoleStyles};
+use crate::ui::{button, container, disclosure, segment, style::RoleStyles};
 
 /// The width of the histogram options popover.
 const BINS_WIDTH: Pixels = px(236.);
@@ -52,33 +52,22 @@ impl Inspector {
         for (index, (section, result)) in results.sections.iter().enumerate() {
             let section = *section;
             let expanded = result.is_some();
-            let header = base::Button::new(("inspect-section", section as usize))
-                .accessibility_label(section.title())
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .justify_start()
-                .items_center()
-                .gap_1()
-                .cursor_pointer()
-                .text_color(colors.foreground)
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(crate::ui::chevron(
-                    if expanded {
-                        crate::ui::ChevronDirection::Down
-                    } else {
-                        crate::ui::ChevronDirection::Right
-                    },
-                    colors.muted_foreground,
-                ))
-                .child(section.title())
-                .aria_expanded(expanded)
-                .on_click(cx.listener(move |panel, _, _, cx| {
-                    panel.settings.expansion[section as usize] = Some(!expanded);
-                    panel.load(cx);
-                    cx.notify();
-                }));
+            let header = disclosure(
+                ("inspect-section", section as usize),
+                section.title(),
+                expanded,
+                cx,
+            )
+            .flex_1()
+            .min_w_0()
+            .text_color(colors.foreground)
+            .text_body()
+            .font_weight(FontWeight::SEMIBOLD)
+            .on_click(cx.listener(move |panel, _, _, cx| {
+                panel.settings.expansion[section as usize] = Some(!expanded);
+                panel.load(cx);
+                cx.notify();
+            }));
             let options = match result {
                 Some(Ok(SectionData::Distribution(_))) => Some(self.histogram_options_popover(
                     results.column.capabilities.logarithmic,

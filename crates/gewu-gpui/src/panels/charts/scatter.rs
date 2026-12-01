@@ -10,7 +10,7 @@ use crate::{
     actions::{NextPoint, PreviousPoint, RevealPoint, RevealScatterPoint},
     preferences::Preferences,
     ui::{
-        focus::{ring, shows_focus},
+        focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
     },
 };
@@ -389,7 +389,7 @@ impl Render for ScatterChart {
             format!("Scatter plot, {count}")
         };
         let ring = shows_focus(self.focus.is_focused(window), window)
-            .then(|| ring(px(0.), px(0.), colors.focus_ring));
+            .then(|| ring(px(0.), STRADDLE, colors.focus_ring));
         let mut figure = div()
                 .id("scatter-plot")
                 .w_full().flex_none()

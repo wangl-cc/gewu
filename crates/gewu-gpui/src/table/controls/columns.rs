@@ -133,9 +133,6 @@ impl TableView {
                 MouseButton::Left,
                 cx.listener(|t, _, _, _| t.stop_column_scroll()),
             )
-            // Room for the focus ring of a button in the first or last row.
-            .my(px(-1.))
-            .py(px(1.))
             .min_h_0()
             .overflow_y_scroll()
             .flex()
