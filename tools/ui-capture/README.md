@@ -1,6 +1,6 @@
 # Gewu visual review
 
-The forty-eight scenes below cover the Default and high-contrast palettes on macOS at 2× Retina resolution. By default, captures are written under `target/ui-capture/`. In a fresh checkout, [run the capture driver](#reproduce) to generate the 96 Default matrix images, forty-eight views of scenes 10c, 11a–11f, 14b–14d, 19c, 20a, 22–22c, 29a, 30c, 30d, 41a, 41b, 42a, 43 and 50 in an active window, 96 high-contrast images and two truncated-match views.
+The forty-nine scenes below cover the Default and high-contrast palettes on macOS at 2× Retina resolution. By default, captures are written under `target/ui-capture/`. In a fresh checkout, [run the capture driver](#reproduce) to generate the 96 Default matrix images, fifty views of scenes 10c, 11a–11f, 14b–14e, 19c, 20a, 22–22c, 29a, 30c, 30d, 41a, 41b, 42a, 43 and 50 in an active window, 98 high-contrast images and two truncated-match views.
 
 | Scene | Default 2× | High contrast 2× |
 | --- | --- | --- |
@@ -52,6 +52,7 @@ The forty-eight scenes below cover the Default and high-contrast palettes on mac
 | 14b · Pointer on a range handle | [Light](../../target/ui-capture/standard/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14b-range-handle-hover.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14b-range-handle-hover.png) |
 | 14c · A single selected bin | [Light](../../target/ui-capture/standard/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14c-range-single-bin.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14c-range-single-bin.png) |
 | 14d · Range display options | [Light](../../target/ui-capture/standard/light-active-2x/14d-range-options.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14d-range-options.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14d-range-options.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14d-range-options.png) |
+| 14e · Choosing bins with the keyboard | [Light](../../target/ui-capture/standard/light-active-2x/14e-range-keyboard.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14e-range-keyboard.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14e-range-keyboard.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14e-range-keyboard.png) |
 
 The truncated-match pair narrows Remarks to 76 pt and searches for `transect`. Rows 1, 7 and 13 display “Mornin…” with the amber span confined to the ellipsis. Row 1 also has the current-match outline. [Light](../../target/ui-capture/standard/light-active-2x/03b-truncated-ellipsis.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/03b-truncated-ellipsis.png)
 

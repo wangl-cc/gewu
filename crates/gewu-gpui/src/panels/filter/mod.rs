@@ -82,6 +82,9 @@ pub(crate) struct FilterEditor {
     search_task: Option<Task<()>>,
     load: Load,
     drag: Option<Brush>,
+    /// The histogram is one stop in the tab order. The keyboard moves between its bins.
+    bins_focus: FocusHandle,
+    focused_bin: usize,
     hovered_handle: Option<&'static str>,
     scale: AxisScale,
     log_counts: bool,
@@ -152,6 +155,8 @@ impl FilterEditor {
             load: Load::Ready { preview: None },
             scale: AxisScale::Linear,
             drag: None,
+            bins_focus: cx.focus_handle().tab_stop(true),
+            focused_bin: 0,
             hovered_handle: None,
             log_counts: false,
             display_options: false,
@@ -290,6 +295,27 @@ impl FilterEditor {
             _ => Brush::Extend { anchor: at },
         });
         self.brush(at, window, cx);
+    }
+
+    /// Move the keyboard to the bin `to` picks from the current one and the bin count.
+    fn step_bin(&mut self, to: impl FnOnce(usize, usize) -> usize, cx: &mut Context<Self>) {
+        let n = self.preview().map_or(0, |h| h.ranges.len());
+        let Some(last) = n.checked_sub(1) else {
+            return;
+        };
+        self.focused_bin = to(self.focused_bin.min(last), n).min(last);
+        cx.notify();
+    }
+
+    /// The keyboard's counterpart of clicking the focused bin, or Shift-clicking it.
+    fn choose_focused_bin(&mut self, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let n = self.preview().map_or(0, |h| h.ranges.len());
+        if n == 0 {
+            return;
+        }
+        let at = self.focused_bin.min(n - 1);
+        self.start_brush(at, extend, window, cx);
+        self.drag = None;
     }
 
     pub(super) fn start_handle_drag(

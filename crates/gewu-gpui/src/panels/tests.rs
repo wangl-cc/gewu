@@ -42,6 +42,7 @@ fn open_filter_editor(
     let events = submitted.clone();
     let (handle, _editor, subscription) = app.update(|cx| {
         gpui_kit::init(cx);
+        crate::actions::init(cx);
         let (handle, editor) = gpui_kit::open_window(options(), cx, |w, cx| {
             cx.new(|cx| FilterEditor::new(snapshot, column, applied, w, cx))
         })
@@ -495,6 +496,66 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
     });
     settle(&mut ui);
     ui.update(|w, cx| w.click("apply-filter", cx));
+    settle(&mut ui);
+    assert_eq!(
+        submitted.borrow().as_ref().map(|(_, f)| f.clone()),
+        Some(Some(Filter::range(Some(lower), Some(upper), true)))
+    );
+}
+
+#[test]
+fn the_histogram_is_one_tab_stop_whose_bins_the_arrow_keys_choose() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("keys.csv");
+    let rows = (0..=10).map(|i| format!("{i}\n")).collect::<String>();
+    std::fs::write(&path, format!("value\n{rows}")).unwrap();
+    let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
+    let column = snapshot.dataset().info().columns[0].clone();
+    let distribution = snapshot
+        .analyses()
+        .filter_distribution(column.id, 40, gewu_core::AxisScale::Linear)
+        .unwrap();
+    let ranges = &distribution.as_ref().as_ref().unwrap().ranges;
+    let (lower, upper) = (
+        ranges[2].min.as_ref().unwrap().value.clone(),
+        ranges[4].max.as_ref().unwrap().value.clone(),
+    );
+    let app = TestAppContext::single();
+    let (mut ui, submitted, _events) = open_filter_editor(&app, snapshot, column, None);
+    ui.update(|w, cx| w.click("Range", cx));
+    settle(&mut ui);
+    // The plot comes right before the bounds in the tab order, as a single stop.
+    ui.update(|w, cx| {
+        w.click("Minimum", cx);
+        w.focus_prev(cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        assert_eq!(w.find("range-plot").focused(), Some(true));
+        w.focus_prev(cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        assert_eq!(w.find("range-display-options").focused(), Some(true));
+        w.focus_next(cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, _| {
+        assert_eq!(w.find(("range-bin", 0usize)).focused(), None);
+    });
+    for key in ["right", "right", "space", "right", "right", "shift-space"] {
+        ui.update(|w, cx| w.press(key, cx));
+        settle(&mut ui);
+    }
+    ui.update(|w, cx| {
+        assert!(w.find("range-plot").value().unwrap().contains("1 row"));
+        w.focus_next(cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        assert_eq!(w.find("range-plot").focused(), Some(false));
+        w.click("apply-filter", cx);
+    });
     settle(&mut ui);
     assert_eq!(
         submitted.borrow().as_ref().map(|(_, f)| f.clone()),

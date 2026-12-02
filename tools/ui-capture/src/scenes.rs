@@ -212,7 +212,32 @@ fn range(s: &mut CaptureSession) -> Result<()> {
         None,
     )?;
     s.click_label("Display options", Some(Role::Button))?;
-    s.capture("14d-range-options", "Log frequency", None, true, None, None)
+    s.capture("14d-range-options", "Log frequency", None, true, None, None)?;
+    s.click_label("Display options", Some(Role::Button))?;
+    s.tab_to("the histogram", |el| {
+        el.label()
+            .is_some_and(|label| label == "Distribution" || label.starts_with('['))
+    })?;
+    for key in [
+        "right",
+        "right",
+        "right",
+        "space",
+        "right",
+        "right",
+        "shift-space",
+        "right",
+    ] {
+        s.key(key)?;
+    }
+    s.capture(
+        "14e-range-keyboard",
+        "Display options",
+        None,
+        true,
+        None,
+        None,
+    )
 }
 
 fn chart(s: &mut CaptureSession) -> Result<()> {
