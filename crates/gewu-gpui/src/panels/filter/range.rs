@@ -3,8 +3,13 @@ use gpui_kit::{base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
 use crate::{
+    actions::{ChooseBin, ExtendToBin, FirstBin, LastBin, NextBin, PreviousBin},
     theme::GewuPalette,
-    ui::{container, style::RoleStyles},
+    ui::{
+        container,
+        focus::{STRADDLE, ring, shows_focus},
+        style::RoleStyles,
+    },
 };
 
 const PLOT_HEIGHT: f32 = 72.;
@@ -153,7 +158,9 @@ impl FilterEditor {
                     cx.notify();
                 }),
             ));
-            options_host = options_host.child(popover);
+            // Painted after the plot below, which would otherwise cover it.
+            options_host = options_host
+                .child(deferred(popover).with_priority(container::POPOVER_PRIORITY + 1));
         }
         let header = div()
             .w_full()
@@ -167,7 +174,63 @@ impl FilterEditor {
             .child(options_host);
         let mut body = div().flex().flex_col().gap_1();
         if has_bins {
+            let bins = h.histogram.counts.len();
+            let focused_bin = self.focused_bin.min(bins.saturating_sub(1));
+            let keyboard = shows_focus(self.bins_focus.is_focused(window), window);
+            let focused_hint = format!(
+                "{} · {}",
+                charts::bin_interval(&h.ranges, focused_bin, self.column.floating_point),
+                crate::counted(
+                    h.histogram.counts.get(focused_bin).copied().unwrap_or(0),
+                    "row"
+                )
+            );
             let mut bars = div()
+                .id("range-plot")
+                .test_support()
+                .track_focus(&self.bins_focus)
+                .key_context("GewuHistogram")
+                .role(Role::Slider)
+                .aria_label("Distribution")
+                .aria_value(focused_hint)
+                .on_action(cx.listener(|editor, _: &PreviousBin, _, cx| {
+                    editor.step_bin(|at, _| at.saturating_sub(1), cx)
+                }))
+                .on_action(
+                    cx.listener(|editor, _: &NextBin, _, cx| editor.step_bin(|at, _| at + 1, cx)),
+                )
+                .on_action(cx.listener(|editor, _: &FirstBin, _, cx| editor.step_bin(|_, _| 0, cx)))
+                .on_action(
+                    cx.listener(|editor, _: &LastBin, _, cx| editor.step_bin(|_, n| n - 1, cx)),
+                )
+                .on_action(cx.listener(|editor, _: &ChooseBin, window, cx| {
+                    editor.choose_focused_bin(false, window, cx)
+                }))
+                .on_action(cx.listener(|editor, _: &ExtendToBin, window, cx| {
+                    editor.choose_focused_bin(true, window, cx)
+                }))
+                .on_a11y_action(AccessibleAction::Increment, {
+                    let editor = cx.weak_entity();
+                    move |_, _, cx| {
+                        _ = editor.update(cx, |editor, cx| editor.step_bin(|at, _| at + 1, cx));
+                    }
+                })
+                .on_a11y_action(AccessibleAction::Decrement, {
+                    let editor = cx.weak_entity();
+                    move |_, _, cx| {
+                        _ = editor.update(cx, |editor, cx| {
+                            editor.step_bin(|at, _| at.saturating_sub(1), cx)
+                        });
+                    }
+                })
+                .on_a11y_action(AccessibleAction::Click, {
+                    let editor = cx.weak_entity();
+                    move |_, window, cx| {
+                        _ = editor.update(cx, |editor, cx| {
+                            editor.choose_focused_bin(false, window, cx)
+                        });
+                    }
+                })
                 .relative()
                 .w_full()
                 .h(px(PLOT_HEIGHT))
@@ -188,6 +251,8 @@ impl FilterEditor {
                 let height = charts::bar_height(*count, peak, self.log_counts) * 0.90;
                 let (a, b) = charts::bin_fraction(&h.histogram, i);
                 let active = selected.is_some_and(|(lo, hi)| (lo..=hi).contains(&i));
+                // The ring around the bin the keyboard is on also shows that the plot has focus.
+                let marked = keyboard && i == focused_bin;
                 let interval = charts::bin_interval(&h.ranges, i, self.column.floating_point);
                 let hint = format!("{interval} · {}", crate::counted(*count, "row"));
                 let cursor = match selected {
@@ -202,7 +267,8 @@ impl FilterEditor {
                     _ => CursorStyle::Crosshair,
                 };
                 bars = bars.child(
-                    base::Button::new(("range-bin", i))
+                    div()
+                        .id(("range-bin", i))
                         .flex_none()
                         .w(relative(b - a))
                         .h_full()
@@ -212,7 +278,8 @@ impl FilterEditor {
                         .when(active, |bin| bin.bg(colors.brush_fill))
                         .pr(hairline)
                         .cursor(cursor)
-                        .accessibility_label(hint.clone())
+                        .role(Role::Image)
+                        .aria_label(hint.clone())
                         // A handle over a bin would otherwise raise the bin's tooltip.
                         .when(self.hovered_handle.is_none(), |bin| {
                             bin.tooltip(crate::ui::tooltip(hint))
@@ -238,6 +305,8 @@ impl FilterEditor {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |editor, event: &MouseDownEvent, window, cx| {
+                                window.focus(&editor.bins_focus, cx);
+                                editor.focused_bin = i;
                                 editor.start_brush(i, event.modifiers.shift, window, cx);
                             }),
                         )
@@ -250,12 +319,8 @@ impl FilterEditor {
                                 }
                             },
                         ))
-                        .on_click(cx.listener(move |editor, ev: &ClickEvent, window, cx| {
-                            if matches!(ev, ClickEvent::Keyboard(_)) {
-                                editor.start_brush(i, ev.modifiers().shift, window, cx);
-                                editor.drag = None;
-                            }
-                        })),
+                        .children(marked.then(|| ring(px(0.), STRADDLE, colors.focus_ring)))
+                        .test_support(),
                 );
             }
             let (left, right, active_selection) = match selected {
@@ -354,15 +419,15 @@ impl FilterEditor {
             h.histogram.non_positive_count,
             h.histogram.infinite_count,
         ));
-        // Paint header last via reverse column order so the corner floating card stacks above bins.
+        // The header comes first, so the display options precede the plot in the tab order.
         div()
             .flex()
-            .flex_col_reverse()
+            .flex_col()
             .gap_1()
             .font_features(crate::theme::tabular_digits())
             .text_secondary()
             .text_color(colors.muted_foreground)
-            .child(body)
             .child(header)
+            .child(body)
     }
 }

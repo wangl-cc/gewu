@@ -13,7 +13,7 @@ use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol}
 use crate::{
     panels::{FilterEditor, FilterEvent},
     preferences::Preferences,
-    ui::button,
+    ui::{button, container},
 };
 
 mod columns;
@@ -348,7 +348,9 @@ impl TableView {
                     .into_any_element()
                 }
             };
-            deferred(popup).with_priority(8).into_any_element()
+            deferred(popup)
+                .with_priority(container::POPOVER_PRIORITY)
+                .into_any_element()
         } else {
             base::Dialog::new(cx)
                 .accessibility_label("Table options")

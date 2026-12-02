@@ -1,4 +1,5 @@
-//! Keyboard commands are scoped to the document, the focused grid, scatter plot or sort rule.
+//! Keyboard commands are scoped to the document, the focused grid, scatter plot, range
+//! histogram or sort rule.
 use gewu_core::{ColumnId, ViewRow};
 use gpui_kit::{Action, App, KeyBinding, base::input};
 
@@ -20,7 +21,13 @@ gpui_kit::actions!(gewu, [
     RevealPoint,
     ClearSorting,
     MoveRuleEarlier,
-    MoveRuleLater
+    MoveRuleLater,
+    PreviousBin,
+    NextBin,
+    FirstBin,
+    LastBin,
+    ChooseBin,
+    ExtendToBin
 ]);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -109,6 +116,7 @@ pub(crate) fn init(cx: &mut App) {
     let document = Some("GewuDocument");
     let scatter = Some("GewuScatter");
     let sort_rule = Some("GewuSortRule");
+    let histogram = Some("GewuHistogram");
     // The component library's debug inspector claims this chord globally, including inside a grid.
     #[cfg(all(debug_assertions, target_os = "macos"))]
     cx.bind_keys([KeyBinding::new(
@@ -134,6 +142,14 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("right", NextPoint, scatter),
         KeyBinding::new("enter", RevealPoint, scatter),
         KeyBinding::new("space", RevealPoint, scatter),
+        KeyBinding::new("left", PreviousBin, histogram),
+        KeyBinding::new("right", NextBin, histogram),
+        KeyBinding::new("home", FirstBin, histogram),
+        KeyBinding::new("end", LastBin, histogram),
+        KeyBinding::new("space", ChooseBin, histogram),
+        KeyBinding::new("enter", ChooseBin, histogram),
+        KeyBinding::new("shift-space", ExtendToBin, histogram),
+        KeyBinding::new("shift-enter", ExtendToBin, histogram),
         KeyBinding::new("alt-up", MoveRuleEarlier, sort_rule),
         KeyBinding::new("alt-down", MoveRuleLater, sort_rule),
     ]);
