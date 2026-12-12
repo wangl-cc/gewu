@@ -6,7 +6,7 @@ use super::{CHECK_INTERVAL, RETRY_INTERVAL, Status, UpdateService, Updater, next
 use crate::platform::update::Release;
 
 #[test]
-fn the_update_window_installs_an_offered_release() {
+fn the_update_window_installs_an_offered_release_from_the_keyboard() {
     let dir = tempfile::tempdir().unwrap();
     let bundle = dir.path().join("Gewu Beta.app");
     let executable = bundle.join("Contents/MacOS/Gewu");
@@ -34,11 +34,20 @@ fn the_update_window_installs_an_offered_release() {
     });
     let window = app.read(|cx| updater.read(cx).window.unwrap());
     let mut ui = VisualTestContext::from_window(window, &app);
-    ui.update(|w, cx| w.click("install-update", cx));
+    ui.update(|w, cx| {
+        w.press("tab", cx);
+        assert_eq!(w.find("install-update").focused(), Some(true));
+        w.press("space", cx);
+    });
     ui.run_until_parked();
     app.read(|cx| {
         assert!(matches!(&updater.read(cx).status, Status::Installed(version) if version.to_string() == "2.1.0"));
         assert_eq!(cx.windows().len(), 1);
+    });
+    // The button went away with the offer, but the window keeps the focus that Tab starts from.
+    ui.update(|w, cx| {
+        assert!(w.try_find("install-update").is_none());
+        assert!(w.focused(cx).is_some());
     });
     app.quit();
 }

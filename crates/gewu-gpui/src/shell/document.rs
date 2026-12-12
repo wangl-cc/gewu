@@ -41,6 +41,7 @@ struct MarkedPoint {
 pub(crate) struct Document {
     path: PathBuf,
     focus: FocusHandle,
+    _restore_focus: Subscription,
     title: SharedString,
     table: Option<Entity<TableView>>,
     _table_events: Option<Subscription>,
@@ -82,6 +83,7 @@ impl Document {
         let mut document = Self {
             path,
             focus,
+            _restore_focus: platform::restore_focus(window, cx, Self::focus_target),
             title,
             table: None,
             _table_events: None,
@@ -102,6 +104,14 @@ impl Document {
 
     pub(crate) fn table(&self) -> Option<Entity<TableView>> {
         self.table.clone()
+    }
+
+    /// Where focus returns when the focused element goes away: the table, or the window itself
+    /// before a table opens. Panels return focus to themselves when they change.
+    fn focus_target(&self, cx: &App) -> FocusHandle {
+        self.table
+            .as_ref()
+            .map_or_else(|| self.focus.clone(), |table| table.read(cx).focus.clone())
     }
 
     fn edit_import(

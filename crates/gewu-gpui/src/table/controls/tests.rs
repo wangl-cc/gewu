@@ -939,3 +939,40 @@ fn export_uses_the_displayed_snapshot_from_before_the_save_panel() {
         ]
     );
 }
+
+/// Press and release `key`, as a button needs to activate.
+fn press(w: &mut TableWindow, key: &str) {
+    w.ui.update(|window, cx| window.press(key, cx));
+    w.settle();
+}
+
+/// Tab from the current focus until `id` has it.
+fn tab_to(w: &mut TableWindow, id: impl Into<ElementId>) {
+    let id = id.into();
+    for _ in 0..40 {
+        if w.ui.update(|window, _| window.find(id.clone()).focused()) == Some(true) {
+            return;
+        }
+        w.keys("tab");
+    }
+    panic!("Tab never reached {id:?}");
+}
+
+#[test]
+fn tab_still_moves_after_the_focused_button_removes_itself() {
+    let mut w = window();
+    let grid = w.read(|t| t.focus.clone());
+    action(&mut w, EditFilter);
+    click(&mut w, "all-values");
+    click(&mut w, "apply-filter");
+    tab_to(&mut w, "empty-clear-filters");
+    press(&mut w, "space");
+    w.ui.update(|window, _| {
+        assert!(window.try_find("empty-clear-filters").is_none());
+        assert!(grid.is_focused(window));
+    });
+    w.keys("tab");
+    w.ui.update(|window, cx| {
+        assert!(!grid.is_focused(window) && window.focused(cx).is_some());
+    });
+}

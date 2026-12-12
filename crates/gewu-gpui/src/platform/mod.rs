@@ -37,8 +37,9 @@ fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
 }
 
 /// Open a utility window of `content`, such as Settings, centered at `width` × `height`. It
-/// follows the system appearance and starts with focus of its own: a window without focus has
-/// no key context, so Tab would not reach its controls.
+/// follows the system appearance and holds focus of its own from the start and whenever the
+/// focused element goes away: a window without focus has no key context, so Tab would not
+/// reach its controls.
 pub(crate) fn open_utility_window(
     title: &str,
     width: f32,
@@ -54,7 +55,13 @@ pub(crate) fn open_utility_window(
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            UtilityWindow { content, focus }
+            UtilityWindow {
+                content,
+                focus,
+                _restore_focus: restore_focus(window, cx, |this: &UtilityWindow, _| {
+                    this.focus.clone()
+                }),
+            }
         })
     })?;
     Ok(window)
@@ -63,6 +70,26 @@ pub(crate) fn open_utility_window(
 struct UtilityWindow {
     content: AnyView,
     focus: FocusHandle,
+    _restore_focus: Subscription,
+}
+
+/// Returns focus to `fallback` whenever the focused element leaves `window` for good, such as a
+/// button that removes itself: a window without focus has no key context, so Tab and its other
+/// key bindings would do nothing. Focus given to an element that its view renders later, such as
+/// a popover that opens on the next frame, stays where it is.
+pub(crate) fn restore_focus<V: 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+    fallback: fn(&V, &App) -> FocusHandle,
+) -> Subscription {
+    cx.on_focus_lost(window, move |_, window, cx| {
+        cx.defer_in(window, move |view, window, cx| {
+            if window.focused(cx).is_none() {
+                let focus = fallback(view, cx);
+                window.focus(&focus, cx);
+            }
+        });
+    })
 }
 
 impl Render for UtilityWindow {
