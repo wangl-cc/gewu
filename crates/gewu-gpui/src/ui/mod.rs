@@ -7,7 +7,7 @@ pub(crate) mod marks;
 pub(crate) mod messages;
 pub(crate) mod style;
 
-use focus::{Ringed, STRADDLE, ring, shows_focus};
+use focus::{INSET, Ringed, ring, shows_focus};
 use gpui_kit::{
     assets::IconName,
     base::{
@@ -412,7 +412,7 @@ pub(crate) fn segmented_tabs(
     segment_track(id.into(), base::Tabs::new(id).aria_label(label), window, cx)
 }
 
-/// Tabs that scroll within `scroll`, which would clip a ring of their own.
+/// Tabs that scroll within `scroll`, which would move a ring of their own with the tabs.
 pub(crate) fn scrolling_tabs(
     id: &'static str,
     label: &'static str,
@@ -489,7 +489,7 @@ fn segment_ring(id: ElementId, window: &mut Window, cx: &mut App) -> Option<Div>
     let focused = segment_focus(id, window, cx).contains_focused(window, cx);
     shows_focus(focused, window).then(|| {
         let colors = crate::theme::GewuPalette::get(cx);
-        ring(metrics::CONTROL_RADIUS, STRADDLE, colors.focus_ring)
+        ring(metrics::CONTROL_RADIUS, INSET, colors.focus_ring)
     })
 }
 
@@ -693,7 +693,7 @@ pub(crate) fn checkbox_state(
 pub(crate) fn checkbox_row(checkbox: Checkbox, cx: &App) -> Checkbox {
     let colors = crate::theme::GewuPalette::get(cx);
     checkbox
-        .reaching(STRADDLE)
+        .reaching(INSET)
         .flex_none()
         .px_2()
         .h_menu_row()

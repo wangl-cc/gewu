@@ -13,6 +13,13 @@ pub(crate) const STRADDLE: Size<Pixels> = Size {
     height: px(1.),
 };
 
+/// The reach of a ring wholly inside the control's edge, where fields mark focus with their
+/// border: a list row or a segmented track then keeps the size of the field beside it.
+pub(crate) const INSET: Size<Pixels> = Size {
+    width: px(0.),
+    height: px(0.),
+};
+
 /// A control that can lend out the focus it owns.
 pub(crate) trait Control: Styled + ParentElement + IntoElement + Sized + 'static {
     fn track_focus(self, focus: &FocusHandle) -> Self;

@@ -3,7 +3,7 @@ use base::{CheckboxState, TestSupportExt};
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{checkbox_row, compact, focus::STRADDLE, style::RoleStyles};
+use crate::ui::{checkbox_row, compact, style::RoleStyles};
 
 /// The value list scrolls beyond this height, so the editor keeps its buttons in view.
 const LIST_HEIGHT: Pixels = px(210.);
@@ -90,10 +90,7 @@ impl FilterEditor {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut list = div()
             .id("facet-list")
-            // Room for a row's focus ring, without moving the rows.
-            .m(-STRADDLE.width)
-            .p(STRADDLE.width)
-            .max_h(LIST_HEIGHT + 2. * STRADDLE.height)
+            .max_h(LIST_HEIGHT)
             .overflow_y_scroll()
             .flex()
             .flex_col();
