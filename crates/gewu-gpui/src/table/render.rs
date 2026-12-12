@@ -140,43 +140,55 @@ impl Render for TableView {
                         .left_0()
                         .right_0()
                         .flex()
-                        .flex_col()
                         .items_center()
                         .justify_center()
-                        .gap_3()
                         .child(
-                            div()
-                                .text_body()
-                                .text_color(colors.muted_foreground)
-                                .child("No rows match the current filters"),
-                        )
-                        .child(
+                            // Grid lines would show through the text and the buttons' tinted fill.
                             div()
                                 .flex()
-                                .gap_2()
+                                .flex_col()
+                                .items_center()
+                                .gap_3()
+                                .px_4()
+                                .py_3()
+                                .rounded_container()
+                                .bg(colors.canvas)
                                 .child(
-                                    crate::ui::button(
-                                        "empty-edit-filter",
-                                        "Edit filter…",
-                                        false,
-                                        cx,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |table, _, window, cx| {
-                                            table.filter_column(column, window, cx)
-                                        },
-                                    )),
+                                    div()
+                                        .text_body()
+                                        .text_color(colors.muted_foreground)
+                                        .child("No rows match the current filters"),
                                 )
                                 .child(
-                                    crate::ui::button(
-                                        "empty-clear-filters",
-                                        "Clear filters",
-                                        false,
-                                        cx,
-                                    )
-                                    .on_click(
-                                        cx.listener(|table, _, _, cx| table.clear_filters(cx)),
-                                    ),
+                                    div()
+                                        .flex()
+                                        .gap_2()
+                                        .child(
+                                            crate::ui::button(
+                                                "empty-edit-filter",
+                                                "Edit filter…",
+                                                false,
+                                                cx,
+                                            )
+                                            .on_click(
+                                                cx.listener(move |table, _, window, cx| {
+                                                    table.filter_column(column, window, cx)
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            crate::ui::button(
+                                                "empty-clear-filters",
+                                                "Clear filters",
+                                                false,
+                                                cx,
+                                            )
+                                            .on_click(
+                                                cx.listener(|table, _, _, cx| {
+                                                    table.clear_filters(cx)
+                                                }),
+                                            ),
+                                        ),
                                 ),
                         ),
                 )
