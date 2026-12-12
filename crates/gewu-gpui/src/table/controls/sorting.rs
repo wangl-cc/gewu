@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
-    actions::{MoveRuleEarlier, MoveRuleLater},
+    actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
     theme::metrics,
     ui::{
@@ -199,7 +199,7 @@ impl TableView {
                     cx,
                 );
             }))
-            .key_context("GewuSortRule")
+            .key_context(RULE_CONTEXT)
             .on_action(cx.listener(move |t, _: &MoveRuleEarlier, _, cx| t.move_sort(id, -1, cx)))
             .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_sort(id, 1, cx)))
     }

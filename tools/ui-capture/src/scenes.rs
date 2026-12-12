@@ -322,16 +322,30 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
     s.input("Water")?;
     s.capture(
         "19b-visible-columns",
-        "Hide matching",
+        "All Matching",
         None,
         false,
         None,
         None,
     )?;
-    s.tab_to("Move column earlier", |el| {
-        el.label() == Some("Move column earlier")
+    s.tab_to("Water temperature", |el| {
+        el.role() == Some(Role::CheckBox) && el.label() == Some("Water temperature")
     })?;
-    s.capture("19c-columns-focus", "Hide matching", None, true, None, None)?;
+    s.capture("19c-columns-focus", "All Matching", None, true, None, None)?;
+    let mut column_menu = |session: &mut CaptureSession| -> Result<()> {
+        let row = session.require_label("Water temperature", Some(Role::CheckBox))?;
+        session.click_point(row.bounds().center(), MouseButton::Right)
+    };
+    column_menu(s)?;
+    s.capture(
+        "19d-column-menu",
+        "Move to Bottom",
+        None,
+        false,
+        Some(&mut column_menu),
+        None,
+    )?;
+    s.key("escape")?;
     s.click_label("Done", None)?;
     s.action("columns")?;
     s.click_label("Source", Some(Role::CheckBox))?;

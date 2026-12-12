@@ -154,6 +154,24 @@ pub(crate) fn button(
     )
 }
 
+/// A button that is only its label until the pointer is over it, for a container's secondary
+/// command beside its buttons.
+pub(crate) fn text_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    cx: &App,
+) -> Button {
+    labeled_button(
+        id,
+        label.into(),
+        ButtonTone::Ghost,
+        ButtonSize::Regular,
+        false,
+        false,
+        cx,
+    )
+}
+
 pub(crate) fn compact_button(
     id: impl Into<ElementId>,
     label: &'static str,
@@ -376,20 +394,6 @@ pub(crate) fn search_input(
         )
         .child(div().min_w_0().flex_1().child(Input::new(input)))
         .test_support()
-}
-
-pub(crate) fn list_action_bar(cx: &App) -> Div {
-    let colors = crate::theme::GewuPalette::get(cx);
-    div()
-        .flex()
-        .items_center()
-        .flex_wrap()
-        .gap_1p5()
-        .px_2()
-        .py(px(5.))
-        .bg(colors.surface)
-        .border_b_1()
-        .border_color(colors.border)
 }
 
 fn elevated<T: Styled>(surface: T, window: &Window, cx: &App) -> T {

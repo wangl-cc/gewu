@@ -531,7 +531,15 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     let note = w.read(|t| t.data.columns[col(2)].id.into_raw() as usize);
     w.ui.update(|window, cx| window.dispatch_action(Box::new(crate::actions::ManageColumns), cx));
     w.settle();
-    w.ui.update(|window, cx| window.click(("column-earlier", note), cx));
+    w.ui.update(|window, cx| window.right_click(("column-rule", note), cx));
+    w.settle();
+    // Move Up
+    w.ui.update(|window, cx| {
+        window
+            .within("popup-menu")
+            .within(0usize)
+            .click("menu-content", cx)
+    });
     w.settle();
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (2, 1));
@@ -563,8 +571,11 @@ fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
             Some(true)
         )
     });
-    w.ui.update(|window, cx| window.click("hide-matching", cx));
-    w.settle();
+    // The first press shows the hidden column, as for any mixed selection; the second hides all.
+    for _ in 0..2 {
+        w.ui.update(|window, cx| window.click("all-columns", cx));
+        w.settle();
+    }
     assert_eq!(w.read(|t| t.data.columns.len()), 0);
     assert_eq!(w.selection(), None);
     w.ui.update(|window, cx| window.click("close-dialog", cx));

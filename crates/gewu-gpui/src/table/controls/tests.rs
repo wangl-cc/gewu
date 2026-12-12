@@ -16,6 +16,29 @@ fn action(w: &mut TableWindow, action: impl Action) {
     w.settle();
 }
 
+/// The commands of a column's context menu in the Columns dialog, in menu order.
+#[derive(Clone, Copy)]
+enum ColumnMove {
+    Up,
+    Down,
+    ToTop,
+    ToBottom,
+}
+
+/// Choose `command` from the context menu of `column`'s row in the Columns dialog.
+fn move_column(w: &mut TableWindow, column: gewu_core::ColumnId, command: ColumnMove) {
+    let raw = column.into_raw() as usize;
+    w.ui.update(|window, cx| window.right_click(("column-rule", raw), cx));
+    w.settle();
+    w.ui.update(|window, cx| {
+        window
+            .within("popup-menu")
+            .within(command as usize)
+            .click("menu-content", cx)
+    });
+    w.settle();
+}
+
 fn click(w: &mut TableWindow, id: impl Into<ElementId>) {
     let id = id.into();
     w.ui.update(|window, cx| {
@@ -80,7 +103,8 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
         );
     });
     action(&mut w, ManageColumns);
-    click(&mut w, ("column-earlier", 1usize));
+    let score = w.read(|t| t.data.columns.ids()[1]);
+    move_column(&mut w, score, ColumnMove::Up);
     click(&mut w, "close-dialog");
     assert_eq!(w.selection().unwrap().head.column, col(0));
     w.ui.update(|window, _| {
@@ -511,7 +535,6 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     let mut w = window();
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     let group = ids[0].into_raw() as usize;
-    let score = ids[1].into_raw() as usize;
     w.click(w.cell(0, 0), Modifiers::default());
     w.keys("cmd-alt-shift-l");
     assert_eq!(w.source_rows(), [0, 2, 4]);
@@ -530,8 +553,11 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     w.keys("enter");
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
     let view = w.read(|t| t.data.view().clone());
-    click(&mut w, ("column-later", score));
-    click(&mut w, "show-all-columns");
+    move_column(&mut w, ids[1], ColumnMove::Down);
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("all-columns").indeterminate(), Some(true));
+    });
+    click(&mut w, "all-columns");
     assert!(w.read(|t| Arc::ptr_eq(&view, t.data.view())));
     assert_eq!(w.read(|t| t.data.columns.ids()[..3].to_vec()), [
         ids[2], ids[1], ids[0]
@@ -584,27 +610,33 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
             window.find_by_label("Find column").role(),
             Some(Role::SearchInput)
         );
-        let type_start = window.find(("toggle-column", score)).bounds().right();
-        for raw in [group, note] {
+        let all = window.find("all-columns");
+        assert_eq!(all.label(), Some("All Columns"));
+        assert_eq!(all.checked(), Some(true));
+        let bounds = window.find(("toggle-column", score)).bounds();
+        for id in [
+            "all-columns".into(),
+            ElementId::from(("toggle-column", group)),
+        ] {
+            let other = window.find(id).bounds();
             assert_eq!(
-                window.find(("toggle-column", raw)).bounds().right(),
-                type_start
+                (other.left(), other.right()),
+                (bounds.left(), bounds.right())
             );
         }
-        assert_eq!(
-            window.find(("column-earlier", group)).disabled(),
-            Some(true)
-        );
-        assert_eq!(window.find(("column-later", note)).disabled(), Some(true));
+        assert_eq!(window.find(("column-grip", group)).value(), Some("1 of 3"));
+        assert_eq!(window.find(("column-grip", note)).value(), Some("3 of 3"));
     });
     click(&mut w, ("toggle-column", note));
     w.ui.update(|window, _| {
         assert_eq!(
-            window.find(("toggle-column", note)).bounds().right(),
-            window.find(("toggle-column", score)).bounds().right(),
+            window.find(("toggle-column", note)).bounds().left(),
+            window.find(("toggle-column", score)).bounds().left(),
         );
+        assert!(window.try_find(("column-grip", note)).is_none());
+        assert_eq!(window.find("all-columns").indeterminate(), Some(true));
     });
-    click(&mut w, ("column-earlier", score));
+    move_column(&mut w, ids[1], ColumnMove::Up);
     assert_eq!(w.read(|t| t.data.columns.ids()[..2].to_vec()), [
         ids[1], ids[0]
     ]);
@@ -975,4 +1007,40 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
     w.ui.update(|window, cx| {
         assert!(!grid.is_focused(window) && window.focused(cx).is_some());
     });
+}
+
+#[test]
+fn column_rows_reorder_from_the_keyboard_and_their_menu_and_all_follows_the_search() {
+    let mut w = window();
+    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let order = |w: &TableWindow| w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let group = ("toggle-column", ids[0].into_raw() as usize);
+    action(&mut w, ManageColumns);
+    tab_to(&mut w, group);
+    // The row keeps keyboard focus as it moves.
+    w.keys("alt-down alt-down");
+    assert_eq!(order(&w), [ids[1], ids[2], ids[0]]);
+    w.keys("alt-up");
+    assert_eq!(order(&w), [ids[1], ids[0], ids[2]]);
+    w.ui.update(|window, _| assert_eq!(window.find(group).focused(), Some(true)));
+    move_column(&mut w, ids[2], ColumnMove::ToTop);
+    assert_eq!(order(&w), [ids[2], ids[1], ids[0]]);
+    // Moving the first row up is unavailable.
+    move_column(&mut w, ids[2], ColumnMove::Up);
+    assert_eq!(order(&w), [ids[2], ids[1], ids[0]]);
+    move_column(&mut w, ids[2], ColumnMove::ToBottom);
+    assert_eq!(order(&w), [ids[1], ids[0], ids[2]]);
+
+    // While a search is active, the checkbox for all rows covers only its matches.
+    click(&mut w, "find-column");
+    w.ui.update(|window, cx| window.input("sc", cx));
+    w.settle();
+    w.ui.update(|window, _| {
+        let all = window.find("all-columns");
+        assert_eq!(all.label(), Some("All Matching"));
+        assert_eq!(all.checked(), Some(true));
+    });
+    click(&mut w, "all-columns");
+    assert_eq!(w.read(|t| t.data.columns.ids().to_vec()), [ids[0], ids[2]]);
+    w.ui.update(|window, _| assert_eq!(window.find("all-columns").checked(), Some(false)));
 }

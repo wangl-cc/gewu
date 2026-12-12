@@ -3,22 +3,44 @@
 use gewu_core::ColumnId;
 use gpui_kit::{
     assets::IconName,
-    base::input::{InputAccessibility, InputEvent, InputState},
-    prelude::FluentBuilder,
+    base::{
+        self, CheckboxState, TestSupportExt,
+        input::{InputAccessibility, InputEvent, InputState},
+    },
+    component::menu::PopupMenu,
     *,
 };
 
 use super::{Cell, ColumnDrag, Order, Panel, Preferences, Selection, TableView, button};
 use crate::{
+    actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
     table::{
         columns::{TableColumns, VisibleCol},
         data::TableQuery,
     },
-    ui::{compact, container, style::RoleStyles},
+    ui::{Checkbox, checkbox_row, compact, container, style::RoleStyles},
 };
 
 const GRIP_WIDTH: Pixels = px(14.);
 const TYPE_WIDTH: Pixels = px(64.);
+
+/// A row of the column list, with the handle's lane before its checkbox. The row for all
+/// columns leaves that lane empty, so every checkbox lines up.
+fn rule_row(raw: Option<usize>, checkbox: Checkbox) -> base::ObservedElement<Stateful<Div>> {
+    let id = raw.map_or_else(
+        || ElementId::from("all-columns-rule"),
+        |raw| ("column-rule", raw).into(),
+    );
+    div()
+        .id(id)
+        .test_support()
+        .relative()
+        .flex_none()
+        .flex()
+        .items_center()
+        .pl(GRIP_WIDTH)
+        .child(checkbox.flex_1())
+}
 
 fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
     query.filters.iter().any(|filter| filter.column == id)
@@ -70,11 +92,9 @@ impl TableView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colors = crate::theme::GewuPalette::get(cx);
         if let Some(confirmation) = confirm {
             return self.hide_confirmation(confirmation, window, cx);
         }
-        let mut panel = container::dialog("table-dialog", "Visible columns", window, cx);
         let query = search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
         for (position, column) in self.data.columns.visible_then_hidden() {
@@ -83,43 +103,33 @@ impl TableView {
             }
         }
         let matching: Vec<_> = matches.iter().map(|(_, column)| column.id).collect();
-        let to_show = matching.clone();
         let all_shown = matches.iter().all(|(position, _)| position.is_some());
         let all_hidden = matches.iter().all(|(position, _)| position.is_none());
-        let (show_id, show_label) = if query.is_empty() {
-            ("show-all-columns", "Show all")
+        let state = if all_shown && !matches.is_empty() {
+            CheckboxState::Checked
+        } else if all_hidden {
+            CheckboxState::Unchecked
         } else {
-            ("show-matching", "Show matching")
+            CheckboxState::Indeterminate
         };
-        let hide_label = if query.is_empty() {
-            "Hide all"
-        } else {
-            "Hide matching"
-        };
-        let show_disabled = to_show.is_empty() || all_shown;
-        let hide_disabled = matching.is_empty() || all_hidden;
-        panel = panel.child(crate::ui::search_input("find-column", search, window, cx));
-        let actions = crate::ui::list_action_bar(cx)
-            .child(
-                crate::ui::compact_button(
-                    show_id,
-                    show_label,
-                    crate::ui::ButtonTone::Secondary,
-                    show_disabled,
-                    cx,
-                )
-                .on_click(cx.listener(move |t, _, _, cx| t.set_visible(&to_show, true, cx))),
-            )
-            .child(
-                crate::ui::compact_button(
-                    "hide-matching",
-                    hide_label,
-                    crate::ui::ButtonTone::Secondary,
-                    hide_disabled,
-                    cx,
-                )
-                .on_click(cx.listener(move |t, _, w, cx| t.request_hide(&matching, w, cx))),
-            );
+        let all = crate::ui::checkbox_state(
+            "all-columns",
+            if query.is_empty() {
+                "All Columns"
+            } else {
+                "All Matching"
+            },
+            state,
+            cx,
+            cx.listener(move |t, _, w, cx| {
+                if all_shown {
+                    t.request_hide(&matching, w, cx);
+                } else {
+                    t.set_visible(&matching, true, cx);
+                }
+            }),
+        )
+        .disabled(matches.is_empty());
         let mut rows = div()
             .id("column-list")
             .test_support()
@@ -138,126 +148,29 @@ impl TableView {
             .flex()
             .flex_col();
         for (position, column) in matches {
-            let id = column.id;
-            let raw = id.into_raw() as usize;
-            let mut row = div()
-                .id(("column-rule", raw))
-                .flex()
-                .items_center()
-                .h_menu_row()
-                .px_2()
-                .flex_none()
-                .gap_2()
-                .hover(move |r| r.bg(colors.fill_hover))
-                .child(
-                    div()
-                        .id(("column-grip", raw))
-                        .test_support()
-                        .w(GRIP_WIDTH)
-                        .flex_none()
-                        .when(position.is_some(), |g| {
-                            g.cursor(CursorStyle::OpenHand)
-                                .child(compact::icon(IconName::GripVertical, cx))
-                        }),
-                )
-                .child(
-                    crate::ui::checkbox(
-                        ("toggle-column", raw),
-                        column.name.clone(),
-                        position.is_some(),
-                        cx,
-                        cx.listener(move |t, _, w, cx| {
-                            if t.data.columns.position(id).is_some() {
-                                t.request_hide(&[id], w, cx);
-                            } else {
-                                t.set_visible(&[id], true, cx);
-                            }
-                        }),
-                    )
-                    .flex_1()
-                    .min_w_0(),
-                )
-                .child(
-                    div()
-                        .w(TYPE_WIDTH)
-                        .flex_none()
-                        .truncate()
-                        .text_secondary()
-                        .text_color(colors.muted_foreground)
-                        .child(column.display_type.clone()),
-                );
-            if let Some(position) = position {
-                let payload = ColumnDrag {
-                    document: cx.entity_id(),
-                    order: Order::Columns,
-                    index: position.index(),
-                    id,
-                    name: column.name.clone().into(),
-                };
-                row = row
-                    .on_drag(payload.clone(), |drag, _, _, cx| cx.new(|_| drag.clone()))
-                    .drag_over::<ColumnDrag>(move |style, drag, _, _| {
-                        payload.insertion_indicator(style, drag, colors.accent_ink)
-                    })
-                    .on_drop(cx.listener(move |t, drag: &ColumnDrag, _, cx| {
-                        if drag.document != cx.entity_id() || drag.order != Order::Columns {
-                            return;
-                        }
-                        t.stop_column_scroll();
-                        if let Some(from) = t.data.columns.position(drag.id)
-                            && let Some(to) = t.data.columns.position(id)
-                        {
-                            t.change_columns(true, |columns| columns.move_to(from, to), cx);
-                            cx.notify();
-                        }
-                    }));
-                row = row
-                    .child(
-                        compact::icon_button(
-                            ("column-earlier", raw),
-                            "Move column earlier",
-                            IconName::ArrowUp,
-                            cx,
-                        )
-                        .disabled(position == VisibleCol::FIRST)
-                        .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, -1, cx))),
-                    )
-                    .child(
-                        compact::icon_button(
-                            ("column-later", raw),
-                            "Move column later",
-                            IconName::ArrowDown,
-                            cx,
-                        )
-                        .disabled(Some(position) == self.data.columns.last())
-                        .on_click(cx.listener(move |t, _, _, cx| t.move_column(id, 1, cx))),
-                    );
-            } else {
-                row = row.children((0..2).map(|_| div().size_compact().flex_none()));
-            }
-            rows = rows.child(row);
+            rows = rows.child(self.column_rule(position, column, cx));
         }
-        panel
+        container::dialog("table-dialog", "Visible columns", window, cx)
+            .child(crate::ui::search_input("find-column", search, window, cx))
             .child(
                 div()
+                    .id("column-selection")
+                    .role(Role::Group)
+                    .aria_label("Column selection")
                     .flex()
                     .flex_col()
                     .min_h_0()
                     .flex_1()
-                    .overflow_hidden()
-                    .rounded_control()
-                    .border_1()
-                    .border_color(colors.border)
-                    .bg(colors.canvas)
-                    .child(actions)
+                    .child(rule_row(None, checkbox_row(all, cx)))
+                    .child(compact::separator(window, cx))
                     .child(rows),
             )
             .child(
                 container::footer()
-                    .flex_wrap()
                     .child(
-                        button("restore-column-order", "Restore default order", false, cx)
+                        crate::ui::text_button("restore-column-order", "Restore Default Order", cx)
                             .disabled(self.data.columns.is_in_source_order())
+                            .mr_auto()
                             .on_click(cx.listener(|t, _, _, cx| {
                                 if t.change_columns(true, TableColumns::restore_source_order, cx) {
                                     cx.notify();
@@ -265,7 +178,7 @@ impl TableView {
                             })),
                     )
                     .child(
-                        button("close-dialog", "Done", false, cx).on_click(cx.listener(
+                        button("close-dialog", "Done", true, cx).on_click(cx.listener(
                             |t, _, w, cx| {
                                 t.close_panel(w, cx);
                             },
@@ -273,6 +186,164 @@ impl TableView {
                     ),
             )
             .into_any_element()
+    }
+
+    /// One column's row. A shown column is reordered by dragging, with its context menu, with
+    /// Option-Up and Option-Down while its checkbox has focus, and by assistive technology on
+    /// its handle.
+    fn column_rule(
+        &self,
+        position: Option<VisibleCol>,
+        column: &gewu_core::ColumnInfo,
+        cx: &mut Context<Self>,
+    ) -> base::ObservedElement<Stateful<Div>> {
+        let colors = crate::theme::GewuPalette::get(cx);
+        let id = column.id;
+        let raw = id.into_raw() as usize;
+        let toggle = crate::ui::checkbox(
+            ("toggle-column", raw),
+            column.name.clone(),
+            position.is_some(),
+            cx,
+            cx.listener(move |t, _, w, cx| {
+                if t.data.columns.position(id).is_some() {
+                    t.request_hide(&[id], w, cx);
+                } else {
+                    t.set_visible(&[id], true, cx);
+                }
+            }),
+        )
+        .flex_1()
+        .min_w_0()
+        .child(
+            div()
+                .ml_auto()
+                .flex_none()
+                .max_w(TYPE_WIDTH)
+                .truncate()
+                .text_secondary()
+                .text_color(colors.muted_foreground)
+                .child(column.display_type.clone()),
+        );
+        let Some(position) = position else {
+            return rule_row(Some(raw), checkbox_row(toggle, cx));
+        };
+        let count = self.data.columns.len();
+        let mut handle = div()
+            .id(("column-grip", raw))
+            .role(Role::Slider)
+            .aria_label(format!("Position of {}", column.name))
+            .aria_value(format!("{} of {count}", position.index() + 1))
+            .test_support()
+            .size_full()
+            .flex()
+            .items_center()
+            .cursor(CursorStyle::OpenHand)
+            .child(compact::icon(IconName::GripVertical, cx));
+        for (action, step) in [
+            (AccessibleAction::Increment, -1),
+            (AccessibleAction::Decrement, 1),
+        ] {
+            let table = cx.weak_entity();
+            handle = handle.on_a11y_action(action, move |_, _, cx| {
+                _ = table.update(cx, |t, cx| t.move_column(id, step, cx));
+            });
+        }
+        let payload = ColumnDrag {
+            document: cx.entity_id(),
+            order: Order::Columns,
+            index: position.index(),
+            id,
+            name: column.name.clone().into(),
+        };
+        rule_row(Some(raw), checkbox_row(toggle, cx))
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .w(GRIP_WIDTH)
+                    .h_full()
+                    .child(handle),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |t, event: &MouseDownEvent, window, cx| {
+                    t.open_column_menu(id, event.position, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_drag(payload.clone(), |drag, _, _, cx| cx.new(|_| drag.clone()))
+            .drag_over::<ColumnDrag>(move |style, drag, _, _| {
+                payload.insertion_indicator(style, drag, colors.accent_ink)
+            })
+            .on_drop(cx.listener(move |t, drag: &ColumnDrag, _, cx| {
+                if drag.document != cx.entity_id() || drag.order != Order::Columns {
+                    return;
+                }
+                t.stop_column_scroll();
+                if let Some(from) = t.data.columns.position(drag.id)
+                    && let Some(to) = t.data.columns.position(id)
+                {
+                    t.change_columns(true, |columns| columns.move_to(from, to), cx);
+                    cx.notify();
+                }
+            }))
+            .key_context(RULE_CONTEXT)
+            .on_action(cx.listener(move |t, _: &MoveRuleEarlier, _, cx| t.move_column(id, -1, cx)))
+            .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_column(id, 1, cx)))
+    }
+
+    fn open_column_menu(
+        &mut self,
+        id: ColumnId,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(position), Some(last)) =
+            (self.data.columns.position(id), self.data.columns.last())
+        else {
+            return;
+        };
+        let count = self.data.columns.len();
+        let targets = [
+            ("Move Up", position.step(-1, count)),
+            ("Move Down", position.step(1, count)),
+            ("Move to Top", Some(VisibleCol::FIRST)),
+            ("Move to Bottom", Some(last)),
+        ];
+        let weak = cx.weak_entity();
+        let return_focus = window
+            .focused(cx)
+            .or_else(|| self.controls.panel_focus.clone())
+            .unwrap_or_else(|| self.focus.clone());
+        let popup = PopupMenu::build(window, cx, |menu, _, _| {
+            let mut menu = menu.action_context(return_focus);
+            for (label, target) in targets {
+                let target = target.filter(|&target| target != position);
+                let table = weak.clone();
+                menu = menu.item(
+                    super::menus::menu_item(label, target.is_some(), None).on_click(
+                        move |_, _, cx| {
+                            let Some(target) = target else {
+                                return;
+                            };
+                            let _ = table.update(cx, |t, cx| {
+                                if t.change_columns(
+                                    true,
+                                    |columns| columns.move_to(position, target),
+                                    cx,
+                                ) {
+                                    cx.notify();
+                                }
+                            });
+                        },
+                    ),
+                );
+            }
+            menu
+        });
+        self.present_menu(popup, at, window, cx);
     }
 
     fn hide_confirmation(
@@ -315,11 +386,12 @@ impl TableView {
         };
         container::dialog("table-dialog", title, window, cx)
             .child(
-                crate::ui::errors::inline_warning(message.clone())
+                div()
                     .id("hide-explanation")
                     .role(Role::Label)
-                    .aria_label(message)
-                    .test_support(),
+                    .aria_label(message.clone())
+                    .test_support()
+                    .child(message),
             )
             .child(crate::ui::checkbox(
                 "skip-hide-warning",

@@ -1,5 +1,5 @@
 //! Keyboard commands are scoped to the document, the focused grid, scatter plot, range
-//! histogram or sort rule.
+//! histogram or rule of an ordered list.
 use gewu_core::{ColumnId, ViewRow};
 use gpui_kit::{Action, App, KeyBinding, base::input};
 
@@ -111,11 +111,14 @@ pub(crate) struct RevealScatterPoint {
     pub source_row: gewu_core::SourceRow,
 }
 
+/// The key context of a row in a list that the keyboard reorders: a sort rule or a column.
+pub(crate) const RULE_CONTEXT: &str = "GewuRule";
+
 pub(crate) fn init(cx: &mut App) {
     let table = Some("GewuGrid");
     let document = Some("GewuDocument");
     let scatter = Some("GewuScatter");
-    let sort_rule = Some("GewuSortRule");
+    let rule = Some(RULE_CONTEXT);
     let histogram = Some("GewuHistogram");
     // The component library's debug inspector claims this chord globally, including inside a grid.
     #[cfg(all(debug_assertions, target_os = "macos"))]
@@ -150,8 +153,8 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("enter", ChooseBin, histogram),
         KeyBinding::new("shift-space", ExtendToBin, histogram),
         KeyBinding::new("shift-enter", ExtendToBin, histogram),
-        KeyBinding::new("alt-up", MoveRuleEarlier, sort_rule),
-        KeyBinding::new("alt-down", MoveRuleLater, sort_rule),
+        KeyBinding::new("alt-up", MoveRuleEarlier, rule),
+        KeyBinding::new("alt-down", MoveRuleLater, rule),
     ]);
     for (key, shifted, motion) in [
         ("up", "shift-up", Motion::Up),
