@@ -757,3 +757,58 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
         }
     });
 }
+
+#[test]
+fn a_search_narrows_select_all_to_the_matching_values() {
+    let app = TestAppContext::single();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cities.csv");
+    std::fs::write(&path, "city,n\nalpha,1\nalpine,2\nbeta,3\n,4\n").unwrap();
+    let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
+    let col = snapshot.dataset().info().columns[0].clone();
+    let facet = snapshot.analyses().filter_choices(col.id).unwrap();
+    let choices = facet.values.as_ref().unwrap();
+    let index = |name: &str| choices.iter().position(|c| c.value == name).unwrap();
+    let (alpha, alpine) = (index("alpha"), index("alpine"));
+    let (mut ui, submitted, _events) = open_filter_editor(&app, snapshot, col, None);
+    let state = |w: &gpui_kit::Window| {
+        let all = w.find("all-values");
+        (
+            all.label().unwrap().to_string(),
+            all.checked(),
+            all.indeterminate(),
+        )
+    };
+    let search = ui.update(|w, _| {
+        assert_eq!(state(w), ("Select All".into(), Some(true), Some(false)));
+        w.find("Search values").bounds().center()
+    });
+    ui.simulate_click(search, Default::default());
+    ui.simulate_input("ALP");
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        assert_eq!(state(w), ("All Matching".into(), Some(true), Some(false)));
+        w.click(("facet", alpha), cx);
+        assert_eq!(state(w), ("All Matching".into(), Some(false), Some(true)));
+        w.click("all-values", cx);
+        assert_eq!(state(w).1, Some(true));
+        w.click("all-values", cx);
+        assert_eq!(state(w), ("All Matching".into(), Some(false), Some(false)));
+        assert_eq!(w.find(("facet", alpine)).checked(), Some(false));
+        assert_eq!(w.find("include-missing").checked(), Some(true));
+        w.click("apply-filter", cx);
+    });
+    settle(&mut ui);
+    assert_eq!(
+        submitted.borrow().as_ref().map(|(_, f)| f.clone()),
+        Some(Some(Filter::exact(
+            vec!["alpha".into(), "alpine".into()],
+            true,
+            true
+        )))
+    );
+    ui.simulate_click(search, Default::default());
+    ui.simulate_input("zz");
+    settle(&mut ui);
+    ui.update(|w, _| assert_eq!(w.find("all-values").disabled(), Some(true)));
+}

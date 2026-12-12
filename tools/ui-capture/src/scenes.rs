@@ -130,6 +130,30 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
         None,
         None,
     )?;
+    // A search narrows Select All to the values it lists: checking both of them checks it.
+    let all = narrow.require_label("Select All", None)?.bounds();
+    let search = gpui_kit::point(all.left() + px(60.), all.center().y - px(34.));
+    let matching = ["Greenwich, 16 rows", "Woolwich, 16 rows"];
+    narrow.click_point(search, MouseButton::Left)?;
+    narrow.input("wich")?;
+    for value in matching {
+        narrow.click_label(value, None)?;
+    }
+    narrow.capture(
+        "10d-value-filter-search",
+        "Woolwich, 16 rows",
+        None,
+        false,
+        None,
+        None,
+    )?;
+    for value in matching {
+        narrow.click_label(value, None)?;
+    }
+    narrow.click_point(search, MouseButton::Left)?;
+    narrow.key("cmd-a")?;
+    narrow.key("backspace")?;
+    narrow.require_label("Select All", None)?;
     narrow.click_label("Apply", None)?;
     narrow.click_label("1 filter", None)?;
     narrow.capture(

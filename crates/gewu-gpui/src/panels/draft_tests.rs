@@ -42,6 +42,34 @@ fn deselect_all_includes_missing_and_retains_distinct_utf8_literals() {
 }
 
 #[test]
+fn selecting_some_values_leaves_the_others_and_missing_values_as_they_were() {
+    let mut draft = Draft::default();
+    let facet = facet(&["alpha", "alpine", "beta"]);
+    draft.set_facet(Some(facet.clone()));
+    draft.select_values(&[0, 1], false);
+    assert_eq!(
+        draft.filter(),
+        Some(Filter::exact(
+            vec!["alpha".into(), "alpine".into()],
+            true,
+            true
+        ))
+    );
+    draft.select_all(false);
+    draft.select_values(&[1], true);
+    assert_eq!(
+        draft.filter(),
+        Some(Filter::exact(vec!["alpine".into()], false, false))
+    );
+    draft.toggle(&facet, 2);
+    draft.select_values(&[1, 2], false);
+    assert_eq!(
+        draft.filter(),
+        Some(Filter::exact(Vec::new(), false, false))
+    );
+}
+
+#[test]
 fn range_retains_native_precision_and_drafts_survive_switching_modes() {
     let applied = Filter::range(Some("9007199254740993".into()), None, false);
     let mut draft = Draft::from_filter(Some(&applied));

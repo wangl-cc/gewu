@@ -30,6 +30,9 @@ pub(crate) fn format_choice_label(format: gewu_core::FileType) -> String {
 /// Find found nothing in the current scope.
 pub(crate) const NO_MATCHES: &str = "No matches";
 
+/// A checkbox over the items a search matches, which leaves the items it hides as they are.
+pub(crate) const ALL_MATCHING: &str = "All Matching";
+
 pub(crate) fn format_count(n: u64) -> String {
     let mut text = n.to_string();
     let mut index = text.len();

@@ -120,27 +120,44 @@ impl FilterEditor {
         let show_missing = facet.null_count > 0
             || self.applied_has_missing_rule()
             || self.draft.missing == MissingPolicy::Only;
-        let all_selected = (0..self.rows.len()).all(|i| self.draft.value_checked(i))
-            && (!show_missing || self.draft.missing != MissingPolicy::Exclude);
-        let none_selected = (0..self.rows.len()).all(|i| !self.draft.value_checked(i))
-            && (!show_missing || self.draft.missing == MissingPolicy::Exclude);
-        let state = if all_selected {
-            CheckboxState::Checked
-        } else if none_selected {
-            CheckboxState::Unchecked
+        // A search narrows Select All to the values it lists. Missing values never match one.
+        let searching = !self.search.read(cx).value().is_empty();
+        let (label, state, covers_nothing) = if searching {
+            (
+                crate::ui::messages::ALL_MATCHING,
+                crate::ui::aggregate_state(
+                    self.matches.iter().map(|&i| self.draft.value_checked(i)),
+                ),
+                self.matches.is_empty(),
+            )
         } else {
-            CheckboxState::Indeterminate
+            let missing = self.draft.missing != MissingPolicy::Exclude;
+            (
+                "Select All",
+                crate::ui::aggregate_state(
+                    (0..self.rows.len())
+                        .map(|i| self.draft.value_checked(i))
+                        .chain(show_missing.then_some(missing)),
+                ),
+                self.rows.is_empty() && !show_missing,
+            )
         };
+        let selected = state != CheckboxState::Checked;
         let select_all = crate::ui::checkbox_state(
             "all-values",
-            "Select All",
+            label,
             state,
             cx,
             cx.listener(move |editor, _, _, cx| {
-                editor.draft.select_all(!all_selected);
+                if searching {
+                    editor.draft.select_values(&editor.matches, selected);
+                } else {
+                    editor.draft.select_all(selected);
+                }
                 cx.notify();
             }),
-        );
+        )
+        .disabled(covers_nothing);
         let search_field =
             crate::ui::search_input("Search values", &self.search, window, cx).h_menu_row();
         div().flex().flex_col().gap_2().child(search_field).child(

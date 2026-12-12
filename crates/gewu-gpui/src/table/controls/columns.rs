@@ -103,21 +103,15 @@ impl TableView {
             }
         }
         let matching: Vec<_> = matches.iter().map(|(_, column)| column.id).collect();
-        let all_shown = matches.iter().all(|(position, _)| position.is_some());
-        let all_hidden = matches.iter().all(|(position, _)| position.is_none());
-        let state = if all_shown && !matches.is_empty() {
-            CheckboxState::Checked
-        } else if all_hidden {
-            CheckboxState::Unchecked
-        } else {
-            CheckboxState::Indeterminate
-        };
+        let state =
+            crate::ui::aggregate_state(matches.iter().map(|(position, _)| position.is_some()));
+        let all_shown = state == CheckboxState::Checked;
         let all = crate::ui::checkbox_state(
             "all-columns",
             if query.is_empty() {
                 "All Columns"
             } else {
-                "All Matching"
+                crate::ui::messages::ALL_MATCHING
             },
             state,
             cx,

@@ -168,6 +168,29 @@ impl Draft {
         self.missing = MissingPolicy::include(selected);
     }
 
+    /// Checks or unchecks the listed values at `indices` and leaves the other values and the
+    /// missing-value choice as they are.
+    pub fn select_values(&mut self, indices: &[usize], selected: bool) {
+        let Some(facet) = self.facet.clone() else {
+            return;
+        };
+        let Some(choices) = facet.values.as_ref() else {
+            return;
+        };
+        self.mode = Mode::Values;
+        self.begin_value_edit();
+        let listed = selected != self.excluded;
+        for &index in indices {
+            let value = &choices[index].value;
+            if listed {
+                self.values.insert(value.clone());
+            } else {
+                self.values.remove(value);
+            }
+            self.listed[index] = listed;
+        }
+    }
+
     /// The Only policy shows all present values unchecked. An edit starts from that selection.
     fn begin_value_edit(&mut self) {
         if self.missing == MissingPolicy::Only {

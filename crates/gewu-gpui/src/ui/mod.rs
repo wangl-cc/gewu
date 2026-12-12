@@ -597,6 +597,21 @@ pub(crate) fn checkbox(
     checkbox_state(id, label, state, cx, activate)
 }
 
+/// The state of a checkbox over `members`: checked when every member is, unchecked when none is or
+/// there are none, mixed otherwise.
+pub(crate) fn aggregate_state(members: impl IntoIterator<Item = bool>) -> CheckboxState {
+    let (mut any, mut all) = (false, true);
+    for checked in members {
+        any |= checked;
+        all &= checked;
+    }
+    match (any, all) {
+        (false, _) => CheckboxState::Unchecked,
+        (true, true) => CheckboxState::Checked,
+        (true, false) => CheckboxState::Indeterminate,
+    }
+}
+
 /// A checkbox over several others, mixed while they disagree.
 pub(crate) fn checkbox_state(
     id: impl Into<ElementId>,
