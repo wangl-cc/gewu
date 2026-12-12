@@ -86,19 +86,16 @@ impl From<&Dataset> for FileDetails {
 pub(super) fn open(dataset: &Dataset, cx: &mut App) {
     let details = FileDetails::from(dataset);
     let height = 108. + 25. * (details.rows.len() + 1).min(17) as f32;
-    let options = platform::sized_window(470., height, cx);
-    if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
-        platform::follow_appearance(window, cx);
-        window.set_window_title(&format!(
-            "{} Info",
-            details
-                .path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-        ));
-        cx.new(|_| details)
-    }) {
+    let title = format!(
+        "{} Info",
+        details
+            .path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+    );
+    let details = cx.new(|_| details);
+    if let Err(error) = platform::open_utility_window(&title, 470., height, details, cx) {
         super::report_window_error(&error.to_string(), cx);
     }
 }

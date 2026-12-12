@@ -136,13 +136,8 @@ impl Updater {
             let _ = handle.update(cx, |_, w, _| w.activate_window());
             return;
         }
-        let options = platform::sized_window(460., 200., cx);
-        match gpui_kit::open_window(options, cx, |w, cx| {
-            platform::follow_appearance(w, cx);
-            w.set_window_title("Gewu Updates");
-            viewer.clone()
-        }) {
-            Ok((handle, _)) => viewer.update(cx, |this, _| this.window = Some(handle)),
+        match platform::open_utility_window("Gewu Updates", 460., 200., viewer.clone(), cx) {
+            Ok(handle) => viewer.update(cx, |this, _| this.window = Some(handle)),
             Err(err) => cx.show_system_notification(SystemNotification {
                 tag: "gewu-update".into(),
                 title: "Gewu Updates".into(),

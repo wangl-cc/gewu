@@ -23,13 +23,9 @@ pub(crate) fn open(cx: &mut App) {
     {
         return;
     }
-    let options = crate::platform::sized_window(430., 496., cx);
-    match gpui_kit::open_window(options, cx, |w, cx| {
-        crate::platform::follow_appearance(w, cx);
-        w.set_window_title("Gewu Settings");
-        cx.new(|_| Settings)
-    }) {
-        Ok((w, _)) => cx.set_global(SettingsWindow(w)),
+    let settings = cx.new(|_| Settings);
+    match crate::platform::open_utility_window("Gewu Settings", 430., 496., settings, cx) {
+        Ok(w) => cx.set_global(SettingsWindow(w)),
         Err(error) => cx.show_system_notification(SystemNotification {
             tag: "settings".into(),
             title: "Could not open settings".into(),
@@ -255,3 +251,7 @@ impl Render for Settings {
         ))
     }
 }
+
+#[cfg(test)]
+#[path = "window_tests.rs"]
+mod tests;

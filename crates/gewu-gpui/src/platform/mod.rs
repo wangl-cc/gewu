@@ -23,7 +23,7 @@ pub(crate) fn window_options(cx: &mut App) -> WindowOptions {
     options
 }
 
-pub(crate) fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
+fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
     let size = size(px(width), px(height));
     #[cfg(feature = "gpui-fast")]
     let bounds = WindowBounds::centered(None, size, cx);
@@ -33,6 +33,44 @@ pub(crate) fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptio
         window_bounds: Some(bounds),
         focus: true,
         ..WindowOptions::default()
+    }
+}
+
+/// Open a utility window of `content`, such as Settings, centered at `width` × `height`. It
+/// follows the system appearance and starts with focus of its own: a window without focus has
+/// no key context, so Tab would not reach its controls.
+pub(crate) fn open_utility_window(
+    title: &str,
+    width: f32,
+    height: f32,
+    content: impl Into<AnyView>,
+    cx: &mut App,
+) -> Result<AnyWindowHandle> {
+    let content = content.into();
+    let options = sized_window(width, height, cx);
+    let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
+        follow_appearance(window, cx);
+        window.set_window_title(title);
+        cx.new(|cx| {
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            UtilityWindow { content, focus }
+        })
+    })?;
+    Ok(window)
+}
+
+struct UtilityWindow {
+    content: AnyView,
+    focus: FocusHandle,
+}
+
+impl Render for UtilityWindow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .child(self.content.clone())
     }
 }
 
