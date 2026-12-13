@@ -295,7 +295,7 @@ fn copying_a_cell_supersedes_an_unfinished_row_copy() {
         w.table.update(cx, |t, cx| {
             assert!(t.copy_task.is_some());
             let cell = t.grid.selection().unwrap().head;
-            let text = t.data.cell(cell).unwrap().unwrap();
+            let text = t.data.cell(cell).unwrap().into_text().unwrap();
             t.copy_cell_text(text.to_string(), cx);
         });
     });

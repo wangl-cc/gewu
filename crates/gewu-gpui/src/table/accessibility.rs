@@ -3,7 +3,9 @@
 
 use gpui_kit::*;
 
-use super::{Cell, Frame, HEADER_HEIGHT, Selection, TableView, layout::LaidColumn};
+use super::{
+    Cell, Frame, HEADER_HEIGHT, Selection, TableView, data::CellValue, layout::LaidColumn,
+};
 
 pub(super) fn grid(table: &TableView, window: &Window) -> Stateful<Div> {
     let grid = div()
@@ -107,13 +109,13 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
         } in layout.clipped_columns()
         {
             let cell = Cell { row, column };
-            let Some(value) = table.data.cell(cell) else {
-                continue;
-            };
-            let text = match value {
-                None => SharedString::new_static("Missing value"),
-                Some(text) if text.is_empty() => SharedString::new_static("Empty string"),
-                Some(text) => text,
+            let text = match table.data.cell(cell) {
+                None => continue,
+                Some(CellValue::Null) => SharedString::new_static("Missing value"),
+                Some(CellValue::Text(text)) if text.is_empty() => {
+                    SharedString::new_static("Empty string")
+                }
+                Some(CellValue::Text(text)) => text,
             };
             let id = table.data.columns[column].id;
             let selected = table

@@ -285,7 +285,7 @@ impl TableView {
             if let Some(cell) = t.data.display_cell(a.row, a.column)
                 && let Some(value) = t.data.cell(cell)
             {
-                t.copy_cell_text(value.unwrap_or_default().to_string(), cx);
+                t.copy_cell_text(value.into_text().unwrap_or_default().to_string(), cx);
             }
         }))
         .on_action(cx.listener(|t, a: &ViewCell, w, cx| {
@@ -315,7 +315,10 @@ impl TableView {
             );
         self.set_selection(Some(Selection::single(cell)), cx);
         self.focus_panel(window, cx);
-        self.controls.panel = Some(Panel::Cell { anchor, value });
+        self.controls.panel = Some(Panel::Cell {
+            anchor,
+            value: value.into_text(),
+        });
         cx.notify();
     }
 

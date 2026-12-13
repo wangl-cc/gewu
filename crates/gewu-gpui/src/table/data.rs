@@ -47,6 +47,23 @@ pub(crate) fn single_line_prefix(text: &str, max_bytes: usize) -> &str {
 
 const CACHE_BYTES: usize = 64 * 1024 * 1024;
 
+/// A cached cell can contain null or text (including an empty string).
+/// The outer Option on cache lookups signals an unavailable block or position.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum CellValue {
+    Null,
+    Text(SharedString),
+}
+
+impl CellValue {
+    pub(super) fn into_text(self) -> Option<SharedString> {
+        match self {
+            Self::Null => None,
+            Self::Text(text) => Some(text),
+        }
+    }
+}
+
 enum BlockText {
     Ready {
         segment: FormattedColumnSegment,
@@ -91,23 +108,22 @@ impl Block {
         }
     }
 
-    fn preview(&self, row: u32) -> Option<Option<SharedString>> {
+    fn preview(&self, row: u32) -> Option<CellValue> {
         match &self.text {
             BlockText::Ready {
                 segment, visible, ..
             } => {
                 let rendered = visible.get(row as usize)?;
-                Some(
-                    segment
-                        .cell(row)
-                        .map(|text| rendered.get_or_init(|| preview(text)).clone()),
-                )
+                Some(match segment.cell(row) {
+                    None => CellValue::Null,
+                    Some(text) => CellValue::Text(rendered.get_or_init(|| preview(text)).clone()),
+                })
             }
             BlockText::Failed(_) => None,
         }
     }
 
-    fn full_text(&mut self, row: u32) -> Option<Option<SharedString>> {
+    fn full_text(&mut self, row: u32) -> Option<CellValue> {
         let BlockText::Ready {
             segment,
             visible,
@@ -118,24 +134,26 @@ impl Block {
         };
         let index = row as usize;
         let rendered = visible.get(index)?;
-        Some(segment.cell(row).map(|text| {
-            let shown = rendered.get_or_init(|| preview(text));
-            if shown.as_ref() == text {
-                return shown.clone();
-            }
-            if originals.is_empty() {
-                originals.resize(visible.len(), None);
-                self.budget += originals.capacity() * size_of::<Option<SharedString>>();
-            }
-            originals[index]
-                .get_or_insert_with(|| {
-                    // The full copy was reserved at block creation. Also retain the truncated
-                    // preview.
-                    self.budget += shown.len();
-                    SharedString::new(text)
-                })
-                .clone()
-        }))
+        let Some(text) = segment.cell(row) else {
+            return Some(CellValue::Null);
+        };
+        let shown = rendered.get_or_init(|| preview(text));
+        if shown.as_ref() == text {
+            return Some(CellValue::Text(shown.clone()));
+        }
+        if originals.is_empty() {
+            originals.resize(visible.len(), None);
+            self.budget += originals.capacity() * size_of::<Option<SharedString>>();
+        }
+        let original = originals[index]
+            .get_or_insert_with(|| {
+                // The full copy was reserved at block creation. Also retain the truncated
+                // preview.
+                self.budget += shown.len();
+                SharedString::new(text)
+            })
+            .clone();
+        Some(CellValue::Text(original))
     }
 }
 
@@ -272,8 +290,8 @@ impl TableData {
         }
     }
 
-    /// Cached text of a cell: `Some(None)` is null; unfetched or failed blocks have no value.
-    pub(super) fn cell(&mut self, cell: Cell) -> Option<Option<SharedString>> {
+    /// Full cached value for details, copy and accessibility.
+    pub(super) fn cell(&mut self, cell: Cell) -> Option<CellValue> {
         let (key, offset) = self.block_of(cell)?;
         let block = self.cache.get_mut(&key)?;
         let before = block.budget;
@@ -282,18 +300,17 @@ impl TableData {
         text
     }
 
-    pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<Option<&str>> {
+    /// Borrow the original for Find. Null and unavailable cells have no text to highlight.
+    pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<&str> {
         let (key, relative) = self.block_of(cell)?;
         let block = self.cache.get(&key)?;
         match &block.text {
-            BlockText::Ready { segment, .. } if relative < segment.row_count() => {
-                Some(segment.cell(relative))
-            }
-            _ => None,
+            BlockText::Ready { segment, .. } => segment.cell(relative),
+            BlockText::Failed(_) => None,
         }
     }
 
-    pub(super) fn cell_preview(&self, cell: Cell) -> Option<Option<SharedString>> {
+    pub(super) fn cell_preview(&self, cell: Cell) -> Option<CellValue> {
         let (key, offset) = self.block_of(cell)?;
         self.cache.get(&key)?.preview(offset)
     }

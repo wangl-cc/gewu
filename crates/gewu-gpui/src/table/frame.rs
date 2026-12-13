@@ -42,8 +42,8 @@ impl TableView {
                     column,
                 };
                 let (text, null) = match self.data.cell_preview(cell) {
-                    Some(Some(text)) => (text, false),
-                    Some(None) => (SharedString::new_static("null"), true),
+                    Some(data::CellValue::Text(text)) => (text, false),
+                    Some(data::CellValue::Null) => (SharedString::new_static("null"), true),
                     None => {
                         continue;
                     }
@@ -64,7 +64,7 @@ impl TableView {
                     row.display,
                     info.capabilities.text_match,
                     || {
-                        let source = data.cached_cell_text(cell)??;
+                        let source = data.cached_cell_text(cell)?;
                         let preview = crate::table::data::single_line_prefix(
                             source,
                             crate::table::data::GRID_PREVIEW_BYTES,
