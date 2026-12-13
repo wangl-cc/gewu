@@ -14,7 +14,7 @@ When columns are hidden, selection and inspection fall back to the first visible
 
 Hover over a scatter point to read its values. Click the point to select its Y-column cell in the current filtered and sorted result. If the record is outside the viewport, the table brings it near the center when space permits. The plotted point stays marked until the selection changes. Focus returns to the grid, so arrow keys continue from that cell.
 
-File > Open Recent lists successfully opened documents in most-recent-first order. If Gewu cannot save a change to the list, it reports the error and keeps the last saved list. On macOS, Clear Menu removes the application’s system recent documents, including entries available to the Dock. After clearing the list, it stays empty across restarts until another document opens.
+File > Open Recent lists successfully opened documents in most-recent-first order. If Gewu cannot save a change to the list, it reports the error and keeps the last saved list. On macOS, Clear Menu removes the application’s system recent documents, including entries available to the Dock. After clearing the list, it stays empty across restarts until another document opens. Other running instances refresh their menus when they next save a change to the list or restart.
 
 ## Status bar
 

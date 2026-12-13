@@ -1,5 +1,36 @@
 use super::*;
 
+#[cfg(unix)]
+#[test]
+fn state_read_errors_prevent_replacing_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    // A symlink loop fails to read even as root, while a rename could still replace it.
+    std::os::unix::fs::symlink(&path, &path).unwrap();
+    assert!(update_state_at(&path, |state| state.last_update_check = 1234.5).is_err());
+    assert!(path.is_symlink());
+}
+
+#[test]
+fn a_busy_state_file_can_be_retried_without_losing_another_writers_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let lock = StateLock::acquire(&path).unwrap();
+    // A concurrently spawning process can still hold a duplicate of the descriptor.
+    #[cfg(unix)]
+    let _inherited = lock.0.try_clone().unwrap();
+    assert!(update_state_at(&path, |state| state.last_update_check = 1234.5).is_err());
+    let saved = dir.path().join("saved.csv");
+    let state = AppState {
+        recent_files: vec![saved.clone()],
+        ..AppState::default()
+    };
+    write_json(&path, &state).unwrap();
+    drop(lock);
+    update_state_at(&path, |state| state.last_update_check = 1234.5).unwrap();
+    assert_eq!(AppState::load_from(&path).recent_files, [saved]);
+}
+
 #[test]
 fn atomic_json_writes_cleanly_and_state_updates_preserve_sibling_fields() {
     let dir = tempfile::tempdir().unwrap();
@@ -24,12 +55,13 @@ fn atomic_json_writes_cleanly_and_state_updates_preserve_sibling_fields() {
     assert_eq!(loaded.last_update_check, 1234.5);
     assert_eq!(loaded.recent_files, vec![PathBuf::from("/tmp/a.parquet")]);
 
-    let entries: Vec<_> = fs::read_dir(path.parent().unwrap())
+    let mut entries: Vec<_> = fs::read_dir(path.parent().unwrap())
         .unwrap()
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(entries, vec!["state.json"]);
+    entries.sort();
+    assert_eq!(entries, ["state.json", "state.json.lock"]);
 
     fs::write(
         &path,

@@ -305,7 +305,8 @@ impl CheckHistory {
             .path
             .as_deref()
             .ok_or("No application state directory")?;
-        storage::update_state_at(path, |state| state.last_update_check = now)
+        storage::update_state_at(path, |state| state.last_update_check = now)?;
+        Ok(())
     }
 }
 

@@ -36,6 +36,27 @@ fn persisted_at(state_path: &Path) -> RecentDocuments {
 }
 
 #[test]
+fn separate_sessions_merge_new_files_without_restoring_cleared_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let app = TestAppContext::single();
+    let mut first = persisted_at(&path);
+    let old = dir.path().join("old.csv");
+    let new = dir.path().join("new.csv");
+    let last = dir.path().join("last.csv");
+    app.update(|cx| {
+        first.record(&old, cx).unwrap();
+        let mut second = persisted_at(&path);
+        first.clear().unwrap();
+        second.record(&new, cx).unwrap();
+        assert_eq!(second.paths(), std::slice::from_ref(&new));
+        first.record(&last, cx).unwrap();
+        assert_eq!(first.paths(), [last, new]);
+        assert_eq!(persisted_at(&path).paths(), first.paths());
+    });
+}
+
+#[test]
 fn persisted_recent_documents_deduplicate_cap_reload_and_preserve_other_state() {
     let dir = tempfile::tempdir().unwrap();
     let state_path = dir.path().join("state.json");
