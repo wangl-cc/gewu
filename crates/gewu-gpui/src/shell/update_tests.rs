@@ -2,7 +2,9 @@ use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
 
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, test::TestWindowExt};
 
-use super::{CHECK_INTERVAL, RETRY_INTERVAL, Status, UpdateService, Updater, next_check_after};
+use super::{
+    CHECK_INTERVAL, CheckHistory, RETRY_INTERVAL, Status, UpdateService, Updater, next_check_after,
+};
 use crate::platform::update::Release;
 
 #[test]
@@ -22,6 +24,7 @@ fn the_update_window_installs_an_offered_release_from_the_keyboard() {
         gpui_kit::init(cx);
         let updater = cx.new(|_| Updater {
             release,
+            history: CheckHistory::new(None),
             status: Status::Available(version),
             interactive: true,
             window: None,
@@ -50,6 +53,22 @@ fn the_update_window_installs_an_offered_release_from_the_keyboard() {
         assert!(w.focused(cx).is_some());
     });
     app.quit();
+}
+
+#[test]
+fn unwritable_state_keeps_the_check_interval_and_retry_delay() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("blocked");
+    fs::write(&file, "").unwrap();
+    let mut history = CheckHistory::new(Some(file.join("state.json")));
+    let now = 172_800.;
+    assert!(history.record(now).is_err());
+    for interval in [CHECK_INTERVAL, RETRY_INTERVAL] {
+        assert_eq!(
+            history.delay(now + 60., interval),
+            Duration::from_secs_f64(interval - 60.)
+        );
+    }
 }
 
 #[test]

@@ -93,20 +93,6 @@ pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
     Ok(())
 }
 
-pub(crate) fn load_state() -> AppState {
-    state_path()
-        .as_deref()
-        .map(AppState::load_from)
-        .unwrap_or_default()
-}
-
-pub(crate) fn update_state(f: impl FnOnce(&mut AppState)) -> Result<(), String> {
-    let Some(path) = state_path() else {
-        return Ok(());
-    };
-    update_state_at(&path, f)
-}
-
 pub(crate) fn update_state_at(path: &Path, f: impl FnOnce(&mut AppState)) -> Result<(), String> {
     let _guard = STATE_LOCK
         .lock()

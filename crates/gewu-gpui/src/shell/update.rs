@@ -1,6 +1,9 @@
 //! The update feature: its menu and actions, periodic checks, and the window that reports a
 //! check or installation. The packaged helper does the work (see [`platform::update`]).
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use gpui_kit::*;
 use semver::Version;
@@ -39,6 +42,7 @@ enum Status {
 
 struct Updater {
     release: Release,
+    history: CheckHistory,
     status: Status,
     interactive: bool,
     window: Option<AnyWindowHandle>,
@@ -52,6 +56,7 @@ pub(super) fn init(cx: &mut App) {
     };
     let updater = cx.new(|_| Updater {
         release,
+        history: CheckHistory::new(storage::state_path()),
         status: Status::Idle,
         interactive: false,
         window: None,
@@ -116,7 +121,7 @@ impl Updater {
         } else {
             CHECK_INTERVAL
         };
-        let delay = next_check_after(clock(), last_check(), interval);
+        let delay = self.history.delay(clock(), interval);
         let timer = cx.background_executor().timer(delay);
         self.timer = Some(cx.spawn(async move |this, cx| {
             timer.await;
@@ -161,7 +166,14 @@ impl Updater {
         self.interactive = manual;
         self.status = Status::Checking;
         self.timer = None;
-        remember_check(clock());
+        if let Err(error) = self.history.record(clock()) {
+            cx.show_system_notification(SystemNotification {
+                tag: "gewu-update-history".into(),
+                title: "Could not save update check time".into(),
+                body: error.into(),
+                actions: Vec::new(),
+            });
+        }
         let release = self.release.clone();
         self.task = Some(cx.spawn(async move |this, cx| {
             let result = cx.background_spawn(async move { release.run(None) }).await;
@@ -266,12 +278,35 @@ fn clock() -> f64 {
         .as_secs_f64()
 }
 
-fn last_check() -> f64 {
-    storage::load_state().last_update_check
+/// The state file supplies the first deadline. Later deadlines follow this session's
+/// checks even if their timestamps could not be saved for the next launch.
+struct CheckHistory {
+    path: Option<PathBuf>,
+    last: f64,
 }
 
-fn remember_check(now: f64) {
-    let _ = storage::update_state(|state| state.last_update_check = now);
+impl CheckHistory {
+    fn new(path: Option<PathBuf>) -> Self {
+        let last = path
+            .as_deref()
+            .map(storage::AppState::load_from)
+            .unwrap_or_default()
+            .last_update_check;
+        Self { path, last }
+    }
+
+    fn delay(&self, now: f64, interval: f64) -> Duration {
+        next_check_after(now, self.last, interval)
+    }
+
+    fn record(&mut self, now: f64) -> Result<(), String> {
+        self.last = now;
+        let path = self
+            .path
+            .as_deref()
+            .ok_or("No application state directory")?;
+        storage::update_state_at(path, |state| state.last_update_check = now)
+    }
 }
 
 #[cfg(all(test, unix))]
