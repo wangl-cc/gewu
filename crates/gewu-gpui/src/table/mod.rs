@@ -385,8 +385,9 @@ impl TableView {
         let header = self.prefs.copy_includes_headers;
         let request = crate::platform::clipboard::CopyRequest::begin(cx);
         self.copy_task = Some(cx.spawn(async move |this, cx| {
+            let encoder = request.encoder.clone();
             let result = cx
-                .background_spawn(async move { copy_tsv(&view, &rows, &columns, header) })
+                .background_spawn(async move { copy_tsv(&encoder, &view, &rows, &columns, header) })
                 .await;
             this.update(cx, |table, cx| {
                 if !request.is_current(cx) {

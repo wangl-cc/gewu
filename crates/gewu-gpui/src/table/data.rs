@@ -312,12 +312,13 @@ impl TableData {
 
 /// TSV of display rows × columns through Core's export path, the format spreadsheets paste.
 pub(super) fn copy_tsv(
+    encoder: &crate::platform::clipboard::CopyEncoder,
     view: &OrderedView,
     rows: &[Range<u64>],
     columns: &[ColumnId],
     include_header: bool,
 ) -> gewu_core::Result<String> {
-    let export = view.export_rows(rows, columns, FileType::Tsv)?;
+    let export = encoder.prepare(|| view.export_rows(rows, columns, FileType::Tsv))?;
     let options = ExportOptions {
         nested_as_text: true,
         include_header,
