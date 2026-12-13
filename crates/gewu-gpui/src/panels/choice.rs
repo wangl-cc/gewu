@@ -36,7 +36,16 @@ pub(crate) fn column_labels<'a>(
         .collect();
     columns.map(move |c| {
         let label = if duplicates.contains(c.name.as_str()) {
-            format!("{} · column {}", c.name, u64::from(c.id.into_raw()) + 1).into()
+            // The source position separates generated labels from each other. The
+            // file may itself contain any of those labels, in any visible order.
+            let base = format!("{} · column {}", c.name, u64::from(c.id.into_raw()) + 1);
+            let mut label = base.clone();
+            let mut attempt = 2;
+            while seen.contains(label.as_str()) {
+                label = format!("{base} ({attempt})");
+                attempt += 1;
+            }
+            label.into()
         } else {
             c.name.clone().into()
         };
@@ -192,3 +201,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
         frame.w_full().child(trigger).into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "choice_tests.rs"]
+mod tests;
