@@ -114,3 +114,15 @@ On the M4 Mac mini, release Metal replay used a 1×, 1280×800-point grid with 2
 | Forced-draw p95 with Find, 30 frames per workload | 0.46 ms | 0.99 ms | 1.02 ms |
 
 All 29,160 inspected data cells in the Find run painted as expected. A separate 180-frame run without Find checked 58,320 cells with zero unexpected blanks. Display-paced foreground FPS requires an unlocked desktop.
+
+## Table state and cell cache refactor · 2026-12-13
+
+The working tree based on `02f630a` ran the release `scroll --verify` example with gpui-fast on an Apple M4 running macOS 27.2.1. The binary's SHA-256 was `2f99e400674f5ce456e0c348b4e6365adf0eb4f05d55e2ff3470429081356d49`. The 1280×800-point grid used 28-point rows at 2× scale on a 60 Hz display. The Parquet sample contained 2 million rows and 28 columns, generated with seed 42.
+
+| Metal replay, 120 frames each | Cells checked | Unexpected blanks | Forced draw p50 / p95 / p99 |
+| --- | ---: | ---: | ---: |
+| Slow | 38,880 | 0 | 0.34 / 0.47 / 0.85 ms |
+| Fast (+37 rows) | 38,880 | 0 | 0.80 / 0.91 / 0.92 ms |
+| Random jump | 38,880 | 0 | 0.86 / 0.97 / 1.02 ms |
+
+The foreground runs could not maintain an active, visible window at stable geometry throughout the workload. Display-paced FPS remains unmeasured. This run has no matched pre-refactor timing baseline.

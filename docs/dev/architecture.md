@@ -8,13 +8,49 @@ Gewu decodes an opened table into immutable Arrow arrays. Filters select source 
 | `gewu-app` | `AppliedView` ties a query to its dataset, filtered analyses and ordered rows. `QuerySession` compares filters in column-ID order and preserves sort-key priority. It coalesces edits while a job runs. An unchanged query retains its view, and a sort-only change retains its analyses. `FindSession` searches one captured display order: it coalesces navigation while a step runs, counts matches, caches highlights for the visible rows and decides which match spans a displayed cell shows. |
 | `gewu-gpui` | File windows, asynchronous tasks, visible column order, focus, selection, filter drafts, chart controls, canvas painting, unified JSON settings/state persistence and platform interaction. |
 
+## Reviewing a change
+
+Follow one operation from the model to its UI and tests. The links point to the current implementation so that a review of the native migration can skip intermediate file moves and the retired Swift bridge.
+
+| Review area | Start here | Check against |
+| --- | --- | --- |
+| Data semantics | [Core views](../../crates/gewu-core/src/view/mod.rs) and [native histogram bounds](../../crates/gewu-core/src/stats/histogram/mod.rs) | [Core contracts](../../crates/gewu-core/README.md) and [filter tests](../../crates/gewu-core/src/view/filter_tests.rs) |
+| Snapshot reuse and background work | [AppliedView](../../crates/gewu-app/src/lib.rs), [QuerySession](../../crates/gewu-app/src/query.rs) and [FindSession](../../crates/gewu-app/src/find.rs) | [Query coalescing](../../crates/gewu-app/src/query_tests.rs) and [Find navigation](../../crates/gewu-app/src/find_tests.rs) |
+| Grid and interaction | [Input](../../crates/gewu-gpui/src/table/input.rs), [GridModel](../../crates/gewu-gpui/src/table/grid.rs), [layout](../../crates/gewu-gpui/src/table/layout.rs) and [frame](../../crates/gewu-gpui/src/table/frame.rs) | [Gestures](../../crates/gewu-gpui/src/table/gesture_tests.rs) and [selection](../../crates/gewu-gpui/src/table/selection_tests.rs) |
+| Editing the displayed table | [Filter draft](../../crates/gewu-gpui/src/panels/draft.rs), [sort edits](../../crates/gewu-gpui/src/table/sort.rs), [TableData](../../crates/gewu-gpui/src/table/data.rs) and [Inspector](../../crates/gewu-gpui/src/panels/inspector/mod.rs) | [Panel workflows](../../crates/gewu-gpui/src/panels/tests.rs) and [table controls](../../crates/gewu-gpui/src/table/controls/tests.rs) |
+| Documents and macOS integration | [Document](../../crates/gewu-gpui/src/shell/document.rs), [import decisions](../../crates/gewu-gpui/src/shell/import.rs), [platform](../../crates/gewu-gpui/src/platform/mod.rs) and [update helper](../../crates/gewu-update/src/macos.rs) | [Document workflows](../../crates/gewu-gpui/src/shell/document_tests.rs) and [signing and updates](app-updates.md) |
+| Packaging and acceptance | [macOS package](../../scripts/package-macos.sh), [CI](../../.github/workflows/ci-rust.yml) and [capture tool](../../tools/ui-capture/README.md) | [Build commands](../../DEVELOPMENT.md) and [native acceptance](native-acceptance.md) |
+
+## Windows and platform
+
+The [shell](../../crates/gewu-gpui/src/shell/mod.rs) opens and registers document windows for the app, UI capture and benchmarks. Callers can supply bounds and wrap the document for measurement. The [platform defaults](../../crates/gewu-gpui/src/platform/mod.rs) keep the macOS title and document controls in one row.
+
 The `gewu-gpui` crate lives under `crates/gewu-gpui` and isolates its small macOS AppKit/Foundation FFI surface (`platform::macos`) under `#![deny(unsafe_code, clippy::undocumented_unsafe_blocks)]`, handling the native open panel and its selection delegate, the export save panel with its format menu, pasteboard writes, system display contrast observation, and AppKit recent-document notifications. `platform` also stores `settings.json` and `state.json` and runs the bundled update helper; the update menu, checks and window belong to the shell. The open panel shows header options for eligible selections and passes the paths and header choice back to the window layer. `gewu-app` forbids unsafe Rust, while `crates/gewu-update` verifies and installs signed macOS releases via native macOS frameworks.
 
 Each update to recent documents or the last update check takes a nonblocking lock on `state.json.lock`, reads the latest state and atomically replaces `state.json`. Lock contention or an I/O error leaves the previous state intact.
 
-Filtering always starts with the full dataset. The editor for one column describes rows that pass the other columns' filters. Specs define literal precision and missing-value policy. When hiding a column requires clearing a filter or sort, the window waits for the query to settle. A failed edit or a restored condition keeps the column visible.
+## From an edit to displayed rows
 
-An export captures the displayed view and column order at initiation. Superseding a table copy or dropping its request cancels the Core TSV writer. A completed copy must still check the pasteboard for intervening writes before publishing.
+Filtering always starts with the full dataset. The editor for one column describes rows that pass the other columns' filters. The [search and filter specification](../spec/search-and-filter.md) defines literal precision and missing-value policy.
+
+| State | Owner | Readers |
+| --- | --- | --- |
+| Applied | `TableData::applied_query()` comes from the displayed `AppliedView`. | Grid headers, counts, the filter summary and the editor's applied condition. |
+| Requested | `TableData::requested_query()` follows the latest submission to `QuerySession`. | The sort editor, the starting condition of a newly opened filter editor and subsequent edits. |
+| Draft | [FilterEditor](../../crates/gewu-gpui/src/panels/filter/mod.rs) owns live text and bounds. `Draft` owns mode, value selections and policy. | Apply calls `current_filter` with the live inputs. Closing the editor discards them. Searching the value list only changes which choices are shown. |
+
+The [table query handler](../../crates/gewu-gpui/src/table/query.rs) suspends Find when a job starts. A superseded result can launch another job without publishing an intermediate view. Once the request settles, Find resumes on the displayed order. The [pending sort test](../../crates/gewu-gpui/src/table/controls/sorting_tests.rs) checks both versions while a job runs.
+
+### Hiding a column with a filter or sort
+
+1. The [Columns dialog](../../crates/gewu-gpui/src/table/controls/columns.rs) uses `TableData::conditions_on` to explain what hiding would clear. Both applied and requested conditions count.
+2. `TableData::edit_columns` records the pending IDs and removes their conditions from the request. Showing a column again withdraws its pending hide.
+3. `TableData::finish_query` discards pending hides on failure. Installing a result or returning to the displayed query commits only the hides whose conditions remain cleared. [Model tests](../../crates/gewu-gpui/src/table/data_tests.rs) cover the difference.
+4. [TableColumns](../../crates/gewu-gpui/src/table/columns.rs) remaps selection endpoints by column ID when the row order survives. Installing new rows clears the selection. `TableView::publish_grid_change` updates Find when columns change, dismisses stale overlays and emits one context change for the document's Inspector.
+
+## Copy, charts and drawing
+
+An export captures the displayed view and column order at initiation. [Table copy](../../crates/gewu-gpui/src/table/copy.rs) also captures the selected row ranges. The [clipboard](../../crates/gewu-gpui/src/platform/clipboard.rs) tracks the latest request across windows. Superseding a copy or dropping its request prevents a queued writer from registering or cancels an active writer. A completed copy must still check the pasteboard for intervening writes before publishing.
 
 The Inspector retains the marked scatter point by column ID and source row across chart rebuilds. The table resolves a scatter point’s source row against the current ordered view and converts its stable column ID through the visible column order. Display styling and unit conversion for a chart belong to its consumer.
 
