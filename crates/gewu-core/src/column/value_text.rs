@@ -9,6 +9,15 @@ use arrow::{
 
 type Result<T> = std::result::Result<T, crate::InternalError>;
 
+/// Use the same checklist key for both signs of zero, as Gewu's dictionary does.
+fn float_text<T: ArrowNativeTypeOp + ToString>(value: T) -> String {
+    if value == T::ZERO {
+        "0".into()
+    } else {
+        value.to_string()
+    }
+}
+
 pub(crate) fn encode(array: &ArrayRef, row: usize) -> Result<String> {
     use DataType::*;
     if array.is_null(row) {
@@ -24,9 +33,9 @@ pub(crate) fn encode(array: &ArrayRef, row: usize) -> Result<String> {
         Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64 => {
             downcast_integer_array!(array => Ok(array.value(row).to_string()), _ => unreachable!())
         }
-        Float16 => Ok(array.as_primitive::<Float16Type>().value(row).to_string()),
-        Float32 => Ok(array.as_primitive::<Float32Type>().value(row).to_string()),
-        Float64 => Ok(array.as_primitive::<Float64Type>().value(row).to_string()),
+        Float16 => Ok(float_text(array.as_primitive::<Float16Type>().value(row))),
+        Float32 => Ok(float_text(array.as_primitive::<Float32Type>().value(row))),
+        Float64 => Ok(float_text(array.as_primitive::<Float64Type>().value(row))),
         Decimal32(_, scale) => Ok(format!(
             "{}e{}",
             array.as_primitive::<Decimal32Type>().value(row),

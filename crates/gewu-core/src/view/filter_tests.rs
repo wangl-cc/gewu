@@ -8,6 +8,32 @@ use arrow::{
 use super::*;
 
 #[test]
+fn cell_filter_and_checklist_share_one_literal_for_both_signs_of_zero() {
+    use arrow::array::{Float16Array, Float32Array, Float64Array, RecordBatch};
+    use half::f16;
+
+    let arrays: [ArrayRef; 3] = [
+        Arc::new(Float16Array::from(vec![f16::NEG_ZERO, f16::ZERO])),
+        Arc::new(Float32Array::from(vec![-0.0, 0.0])),
+        Arc::new(Float64Array::from(vec![-0.0, 0.0])),
+    ];
+    for values in arrays {
+        let batch = RecordBatch::try_from_iter([("x", values)]).unwrap();
+        let dataset = crate::Dataset::from_test_batch(batch);
+        let id = dataset.column_id("x").unwrap();
+        let view = dataset.unfiltered();
+        let choices = view.filter_choices(id).unwrap().values.unwrap();
+        assert_eq!(choices.len(), 1);
+        let expected = Filter::exact(vec![choices[0].value.clone()], false, false);
+        let ordered = view.unsorted();
+        for row in 0..2 {
+            let selected = ordered.exact_filter_for_cell(id, row).unwrap().unwrap();
+            assert_eq!(selected.filter, expected);
+        }
+    }
+}
+
+#[test]
 fn cell_filter_uses_display_order_and_lossless_temporal_values() {
     use arrow::array::{RecordBatch, TimestampNanosecondArray};
 
