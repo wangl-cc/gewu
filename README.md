@@ -19,7 +19,7 @@ Open downloaded data, explore its values and distributions, and find the rows th
 - Read Parquet, CSV, TSV and XLSX files, including nested Parquet data.
 - Copy selected rows or export filtered results. Browsing leaves the source file unchanged.
 
-## Get started
+## Get started on macOS
 
 Requires **macOS 15 or later**.
 
@@ -34,6 +34,10 @@ Use **Gewu → Settings…** (`⌘,`) for display and copy preferences. Adjust h
 For files without column headers, use **File → Import Options…**. Save the current results with **File → Export…** (`⇧⌘E`); the initial default is Parquet with Zstd compression. See [file formats](docs/spec/file-formats.md) for import and export details.
 
 To build the Rust GPUI application from source, follow the [development guide](DEVELOPMENT.md#build-and-run).
+
+## Linux Flatpak preview
+
+Follow the [Flatpak build and install guide](DEVELOPMENT.md#linux-flatpak) or use the bundle from a successful Flatpak workflow run. Open a file from your file manager or press **Ctrl+O** in Gewu. Use **Ctrl+F** to search, **Ctrl+C** to copy and **Ctrl+Shift+E** to export. Choose the export format by entering a supported filename extension.
 
 ## File formats and limits
 

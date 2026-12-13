@@ -26,6 +26,26 @@ cargo deny --locked check
 
 Use `cargo test --locked -p gewu-gpui` for its GPUI test-support window workflows and `cargo test --locked -p gewu-app` for the application model. On changes to a codec, run Core tests with no default features and again with only the affected feature enabled, for example `cargo test --locked -p gewu-core --no-default-features --features csv`. The [Core README](crates/gewu-core/README.md) describes engine APIs and benchmarks. Apply the repository's unstable rustfmt rules with `cargo +nightly fmt --all`. Run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>` after editing Markdown.
 
+## Linux Flatpak
+
+On x86-64 or ARM64 Linux, enter the project shell with `nix develop .#flatpak`. It provides the packaging tools. Without Nix, install Cargo, Rust, Flatpak, flatpak-builder, desktop-file-utils, AppStream and D-Bus. The host must allow unprivileged user namespaces. A desktop environment is optional for building.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+dbus-run-session -- scripts/package-flatpak.sh
+```
+
+The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) vendors the locked Cargo dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell. Compilation runs offline inside the SDK. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
+
+To try the bundle in a graphical session with a working FileChooser portal, run the following from the repository root.
+
+```sh
+flatpak install --user --bundle build/flatpak/cc.loongw.Gewu.flatpak
+flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/tests/workflow.csv" @@
+```
+
+The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, installs it and opens a CSV inside the sandbox under Xvfb with software rendering. It checks the recent file entry that Gewu writes after loading the table. Check file forwarding, the Open and Save dialogs, and reopening exported files separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
+
 ## Package and verify
 
 Assemble an ad-hoc signed local app on a Mac with Xcode and Icon Composer support. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
