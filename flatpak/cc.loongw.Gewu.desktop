@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Gewu
+Name[zh_CN]=格物
+Comment=Explore tables and filter data
+Comment[zh_CN]=浏览表格和筛选数据
+Exec=gewu %F
+Icon=cc.loongw.Gewu
+StartupWMClass=cc.loongw.Gewu
+Terminal=false
+Categories=Office;Viewer;
+MimeType=text/csv;text/tab-separated-values;application/vnd.apache.parquet;application/x-parquet;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
+Keywords=CSV;TSV;Parquet;XLSX;Table;Data;

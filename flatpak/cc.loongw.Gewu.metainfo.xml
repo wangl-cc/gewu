@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>cc.loongw.Gewu</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="cc.loongw">
+    <name>Gewu contributors</name>
+  </developer>
+  <name>Gewu</name>
+  <name xml:lang="zh_CN">格物</name>
+  <summary>Explore tables and filter data</summary>
+  <summary xml:lang="zh_CN">浏览表格和筛选数据</summary>
+  <description>
+    <p>Browse Parquet, CSV, TSV and XLSX files. Sort and filter rows, search for values and switch between worksheets.</p>
+    <p>Inspect column statistics, histograms and scatter plots alongside your data. Copy a selection or export the filtered table while keeping the original file unchanged.</p>
+  </description>
+  <launchable type="desktop-id">cc.loongw.Gewu.desktop</launchable>
+  <provides>
+    <binary>gewu</binary>
+  </provides>
+  <url type="homepage">https://github.com/wangl-cc/gewu</url>
+  <url type="bugtracker">https://github.com/wangl-cc/gewu/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>
