@@ -216,6 +216,20 @@ fn batched_highlight_uses_relative_rows_across_cache_blocks() {
 }
 
 #[test]
+fn highlights_stop_at_a_shorter_view_before_the_next_viewport_arrives() {
+    let (mut find, column) = session(&["hit"; 150]);
+    let (shorter, _) = session(&["hit"]);
+    find.set_text("hit");
+    find.set_viewport(128..150, vec![column]);
+    find.set_view(None);
+    assert!(find.set_view(shorter.view().cloned()).highlight.is_none());
+
+    let job = find.set_viewport(0..150, vec![column]).highlight.unwrap();
+    assert!(find.highlight_finished(job.run()).highlight.is_none());
+    assert_eq!(find.cached_match(column, 0), Some(true));
+}
+
+#[test]
 fn highlights_read_uncached_visible_blocks_in_one_batch() {
     let values = vec!["hit"; 200];
     let (mut find, column) = session(&values);

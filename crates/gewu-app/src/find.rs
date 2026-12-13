@@ -599,7 +599,10 @@ impl FindSession {
 
     /// The next run of uncached visible blocks, read in one batch up to Core's limit.
     fn next_highlight(&mut self) -> Option<HighlightJob> {
-        let rows = self.viewport_rows.clone();
+        // A replacement view may be shorter than the last painted viewport. An empty
+        // read beyond its end would cache no blocks and request itself again.
+        let mut rows = self.viewport_rows.clone();
+        rows.end = rows.end.min(self.view.as_ref()?.row_count());
         if !self.open || !matches!(self.highlight_load, HighlightLoad::Idle) || rows.is_empty() {
             return None;
         }
