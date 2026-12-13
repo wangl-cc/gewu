@@ -12,7 +12,7 @@ pub(super) enum Mode {
     Missing,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MissingPolicy {
     Exclude,
     Include,
@@ -20,6 +20,15 @@ pub(super) enum MissingPolicy {
 }
 
 impl MissingPolicy {
+    fn from_filter(filter: Option<&Filter>) -> Self {
+        match filter {
+            None => Self::Include,
+            Some(Filter::OnlyNulls) => Self::Only,
+            Some(Filter::NotNull) => Self::Exclude,
+            Some(Filter::Condition { include_nulls, .. }) => Self::include(*include_nulls),
+        }
+    }
+
     fn include(include: bool) -> Self {
         if include {
             Self::Include
@@ -27,6 +36,22 @@ impl MissingPolicy {
             Self::Exclude
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum MissingControl {
+    Hidden,
+    Checkbox,
+    Policy,
+}
+
+/// Initial values borrow the requested filter. At submission the editor reads the live
+/// fields, which retain their contents across mode changes.
+#[derive(Clone, Copy, Default)]
+pub(super) struct FilterFields<'a> {
+    pub text: &'a str,
+    pub low: &'a str,
+    pub high: &'a str,
 }
 
 /// Exact selections may contain values currently absent from the facet.
@@ -40,9 +65,6 @@ pub(super) struct Draft {
     listed: Vec<bool>,
     pub comparison: TextMatch,
     pub case_sensitive: bool,
-    pub search: String,
-    pub low: String,
-    pub high: String,
 }
 
 impl Default for Draft {
@@ -56,50 +78,66 @@ impl Default for Draft {
             values: BTreeSet::new(),
             comparison: TextMatch::Contains,
             case_sensitive: false,
-            search: String::new(),
-            low: String::new(),
-            high: String::new(),
         }
     }
 }
 
 impl Draft {
-    pub fn from_filter(filter: Option<&Filter>) -> Self {
-        let mut draft = Self::default();
-        match filter {
-            None => {}
-            Some(Filter::OnlyNulls) => draft.missing = MissingPolicy::Only,
-            Some(Filter::NotNull) => draft.missing = MissingPolicy::Exclude,
-            Some(Filter::Condition {
-                condition,
-                include_nulls,
-            }) => {
-                draft.missing = MissingPolicy::include(*include_nulls);
-                match condition {
-                    FilterCondition::Exact { values, exclude } => {
-                        draft.mode = Mode::Values;
-                        draft.values.extend(values.iter().cloned());
-                        draft.excluded = *exclude;
-                    }
-                    FilterCondition::Text {
-                        text,
-                        mode,
-                        case_sensitive,
-                    } => {
-                        draft.mode = Mode::Text;
-                        draft.search.clone_from(text);
-                        draft.comparison = *mode;
-                        draft.case_sensitive = *case_sensitive;
-                    }
-                    FilterCondition::Range { min, max } => {
-                        draft.mode = Mode::Range;
-                        draft.low = min.clone().unwrap_or_default();
-                        draft.high = max.clone().unwrap_or_default();
-                    }
-                }
+    pub fn from_filter(requested: Option<&Filter>) -> (Self, FilterFields<'_>) {
+        let mut draft = Self {
+            missing: MissingPolicy::from_filter(requested),
+            ..Self::default()
+        };
+        let mut fields = FilterFields::default();
+        let Some(Filter::Condition { condition, .. }) = requested else {
+            return (draft, fields);
+        };
+        match condition {
+            FilterCondition::Exact { values, exclude } => {
+                draft.mode = Mode::Values;
+                draft.values.extend(values.iter().cloned());
+                draft.excluded = *exclude;
+            }
+            FilterCondition::Text {
+                text,
+                mode,
+                case_sensitive,
+            } => {
+                draft.mode = Mode::Text;
+                fields.text = text;
+                draft.comparison = *mode;
+                draft.case_sensitive = *case_sensitive;
+            }
+            FilterCondition::Range { min, max } => {
+                draft.mode = Mode::Range;
+                fields.low = min.as_deref().unwrap_or_default();
+                fields.high = max.as_deref().unwrap_or_default();
             }
         }
-        draft
+        (draft, fields)
+    }
+
+    pub fn missing_control(&self, applied: Option<&Filter>) -> MissingControl {
+        let Some(facet) = self.facet() else {
+            return MissingControl::Hidden;
+        };
+        let has_nulls_or_rule =
+            facet.null_count > 0 || MissingPolicy::from_filter(applied) != MissingPolicy::Include;
+        if self.mode == Mode::Values && facet.values.is_some() {
+            // Deselect All also excludes missing values. That alone should not add a new row.
+            if has_nulls_or_rule || self.missing == MissingPolicy::Only {
+                MissingControl::Checkbox
+            } else {
+                MissingControl::Hidden
+            }
+        } else if has_nulls_or_rule
+            || self.mode == Mode::Missing
+            || self.missing != MissingPolicy::Include
+        {
+            MissingControl::Policy
+        } else {
+            MissingControl::Hidden
+        }
     }
 
     pub fn has_exact_condition(&self) -> bool {
@@ -218,7 +256,7 @@ impl Draft {
         };
     }
 
-    pub fn filter(&self) -> Option<Filter> {
+    pub fn filter(&self, fields: FilterFields<'_>) -> Option<Filter> {
         if self.missing == MissingPolicy::Only {
             return Some(Filter::OnlyNulls);
         }
@@ -227,16 +265,16 @@ impl Draft {
                 values: self.values.iter().cloned().collect(),
                 exclude: self.excluded,
             }),
-            Mode::Text if !self.search.is_empty() => Some(FilterCondition::Text {
-                text: self.search.clone(),
+            Mode::Text if !fields.text.is_empty() => Some(FilterCondition::Text {
+                text: fields.text.to_owned(),
                 mode: self.comparison,
                 case_sensitive: self.case_sensitive,
             }),
-            Mode::Range if !self.low.trim().is_empty() || !self.high.trim().is_empty() => {
+            Mode::Range if !fields.low.trim().is_empty() || !fields.high.trim().is_empty() => {
                 let bound = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
                 Some(FilterCondition::Range {
-                    min: bound(&self.low),
-                    max: bound(&self.high),
+                    min: bound(fields.low),
+                    max: bound(fields.high),
                 })
             }
             _ => None,

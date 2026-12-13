@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::{
     charts,
-    draft::{Draft, MissingPolicy, Mode},
+    draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode},
     row,
 };
 
@@ -111,13 +111,13 @@ pub(crate) struct FilterEditor {
     scale: AxisScale,
     log_counts: bool,
     display_options: bool,
-    search: Entity<InputState>,
+    value_search: Entity<InputState>,
     text: Entity<InputState>,
     low: Entity<InputState>,
     high: Entity<InputState>,
     brushed_bounds: [Option<String>; 2],
     _bound_changes: [Subscription; 2],
-    _input: Subscription,
+    _value_search_changes: Subscription,
 }
 
 impl EventEmitter<FilterEvent> for FilterEditor {}
@@ -126,11 +126,11 @@ impl FilterEditor {
     pub(crate) fn new(
         snapshot: AppliedView,
         column: ColumnInfo,
-        applied: Option<Filter>,
+        requested_filter: Option<&Filter>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let draft = Draft::from_filter(applied.as_ref());
+        let (draft, fields) = Draft::from_filter(requested_filter);
         let mut field = |placeholder: &'static str, value: &str| {
             cx.new(|cx| {
                 InputState::new(window, cx)
@@ -138,10 +138,10 @@ impl FilterEditor {
                     .default_value(value.to_owned())
             })
         };
-        let search = field("Search values", "");
-        let text = field("Text to match", &draft.search);
-        let low = field("No minimum", &draft.low);
-        let high = field("No maximum", &draft.high);
+        let value_search = field("Search values", "");
+        let text = field("Text to match", fields.text);
+        let low = field("No minimum", fields.low);
+        let high = field("No maximum", fields.high);
         let bound_changes = [(0, &low), (1, &high)].map(|(index, input)| {
             cx.subscribe(
                 input,
@@ -161,12 +161,15 @@ impl FilterEditor {
                 },
             )
         });
-        let subscription = cx.subscribe(&search, |editor: &mut Self, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                editor.search_choices(cx);
-                cx.notify();
-            }
-        });
+        let value_search_changes = cx.subscribe(
+            &value_search,
+            |editor: &mut Self, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    editor.search_choices(cx);
+                    cx.notify();
+                }
+            },
+        );
         let mut this = Self {
             snapshot,
             column,
@@ -182,16 +185,33 @@ impl FilterEditor {
             hovered_handle: None,
             log_counts: false,
             display_options: false,
-            search,
+            value_search,
             text,
             low,
             high,
             brushed_bounds: [None, None],
             _bound_changes: bound_changes,
-            _input: subscription,
+            _value_search_changes: value_search_changes,
         };
         this.load(cx);
         this
+    }
+
+    fn applied_filter(&self) -> Option<&Filter> {
+        self.snapshot
+            .query()
+            .filters
+            .iter()
+            .find(|entry| entry.column == self.column.id)
+            .map(|entry| &entry.filter)
+    }
+
+    fn current_filter(&self, cx: &App) -> Option<Filter> {
+        self.draft.filter(FilterFields {
+            text: &self.text.read(cx).value(),
+            low: &self.low.read(cx).value(),
+            high: &self.high.read(cx).value(),
+        })
     }
 
     pub(crate) fn set_snapshot(&mut self, snapshot: AppliedView, cx: &mut Context<Self>) {
@@ -387,7 +407,7 @@ impl FilterEditor {
             self.draft.facet().is_some_and(|f| f.values.is_some()),
         );
         self.drag = None;
-        for input in [&self.search, &self.text, &self.low, &self.high] {
+        for input in [&self.value_search, &self.text, &self.low, &self.high] {
             input.update(cx, |field, cx| field.set_value("", window, cx));
         }
         self.search_choices(cx);

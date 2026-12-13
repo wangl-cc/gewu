@@ -8,25 +8,6 @@ use crate::ui::{
 };
 
 impl FilterEditor {
-    pub(super) fn applied_has_missing_rule(&self) -> bool {
-        self.snapshot
-            .query()
-            .filters
-            .iter()
-            .find(|f| f.column == self.column.id)
-            .is_some_and(|entry| {
-                matches!(
-                    entry.filter,
-                    Filter::OnlyNulls
-                        | Filter::NotNull
-                        | Filter::Condition {
-                            include_nulls: false,
-                            ..
-                        }
-                )
-            })
-    }
-
     pub(super) fn input(
         label: &'static str,
         input: &Entity<InputState>,
@@ -104,6 +85,7 @@ impl Render for FilterEditor {
             window,
             cx,
         );
+        let applied = self.applied_filter();
         if self.draft.mode == Mode::Values
             && self
                 .draft
@@ -111,17 +93,8 @@ impl Render for FilterEditor {
                 .is_some_and(|facet| facet.values.is_none())
         {
             panel = panel.child(Self::note(self.draft.exact_description(), cx));
-        } else if let Some(applied) = self
-            .snapshot
-            .query()
-            .filters
-            .iter()
-            .find(|f| f.column == self.column.id)
-        {
-            panel = panel.child(Self::note(
-                super::super::filter_description(&applied.filter),
-                cx,
-            ));
+        } else if let Some(filter) = applied {
+            panel = panel.child(Self::note(super::super::filter_description(filter), cx));
         }
         if let Some(error) = self.load_error() {
             panel = panel.child(
@@ -157,8 +130,11 @@ impl Render for FilterEditor {
                 }
                 panel = panel.child(tabs);
             }
+            let missing = self.draft.missing_control(applied);
             panel = match self.draft.mode {
-                Mode::Values if has_choices => panel.child(self.choices(facet, window, cx)),
+                Mode::Values if has_choices => {
+                    panel.child(self.choices(facet, missing, window, cx))
+                }
                 Mode::Values => panel,
                 Mode::Range => panel.child(self.range(window, cx)),
                 Mode::Text => panel
@@ -192,12 +168,7 @@ impl Render for FilterEditor {
                     ),
                 Mode::Missing => panel,
             };
-            let show_missing_policy = (self.draft.mode != Mode::Values || !has_choices)
-                && (self.draft.mode == Mode::Missing
-                    || facet.null_count > 0
-                    || self.draft.missing != MissingPolicy::Include
-                    || self.applied_has_missing_rule());
-            if show_missing_policy {
+            if missing == MissingControl::Policy {
                 let mut choices =
                     segmented_radios("missing-policy", "Missing values", window, cx).h_menu_row();
                 for (id, label, policy) in [
@@ -262,10 +233,10 @@ impl Render for FilterEditor {
                             cx,
                         )
                         .on_click(cx.listener(|editor, _, _, cx| {
-                            editor.draft.search = editor.text.read(cx).value().to_string();
-                            editor.draft.low = editor.low.read(cx).value().to_string();
-                            editor.draft.high = editor.high.read(cx).value().to_string();
-                            cx.emit(FilterEvent::Apply(editor.column.id, editor.draft.filter()));
+                            cx.emit(FilterEvent::Apply(
+                                editor.column.id,
+                                editor.current_filter(cx),
+                            ));
                         })),
                     ),
             )

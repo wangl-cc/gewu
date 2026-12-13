@@ -212,13 +212,13 @@ impl TableView {
             return;
         };
         let snapshot = self.data.snapshot();
-        let applied = self
+        let requested_filter = self
             .requested_query()
             .filters
             .iter()
             .find(|f| f.column == id)
-            .map(|f| f.filter.clone());
-        let editor = cx.new(|cx| FilterEditor::new(snapshot, column, applied, window, cx));
+            .map(|f| &f.filter);
+        let editor = cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter, window, cx));
         let events = cx.subscribe_in(
             &editor,
             window,

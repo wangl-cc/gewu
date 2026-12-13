@@ -46,7 +46,7 @@ impl FilterEditor {
         let Some(facet) = self.draft.facet().cloned() else {
             return;
         };
-        let query = self.search.read(cx).value();
+        let query = self.value_search.read(cx).value();
         if query.is_empty() {
             self.matches.extend(0..self.rows.len());
             return;
@@ -84,6 +84,7 @@ impl FilterEditor {
     pub(super) fn choices(
         &self,
         facet: &Arc<FilterChoices>,
+        missing: MissingControl,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -117,11 +118,9 @@ impl FilterEditor {
                 ),
             );
         }
-        let show_missing = facet.null_count > 0
-            || self.applied_has_missing_rule()
-            || self.draft.missing == MissingPolicy::Only;
+        let show_missing = missing == MissingControl::Checkbox;
         // A search narrows Select All to the values it lists. Missing values never match one.
-        let searching = !self.search.read(cx).value().is_empty();
+        let searching = !self.value_search.read(cx).value().is_empty();
         let (label, state, covers_nothing) = if searching {
             (
                 crate::ui::messages::ALL_MATCHING,
@@ -159,7 +158,7 @@ impl FilterEditor {
         )
         .disabled(covers_nothing);
         let search_field =
-            crate::ui::search_input("Search values", &self.search, window, cx).h_menu_row();
+            crate::ui::search_input("Search values", &self.value_search, window, cx).h_menu_row();
         div().flex().flex_col().gap_2().child(search_field).child(
             div()
                 .id("value-selection")
