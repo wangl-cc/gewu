@@ -144,6 +144,7 @@ impl TableView {
             style: self.prefs,
             active_thumb: self.grid.active_thumb(),
             header_hover: self.grid.header_hover(),
+            insertion_x: self.grid.insertion_x(&layout),
             show_scrollbars: self.show_scrollbars(cx),
             layout,
             header,

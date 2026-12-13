@@ -439,6 +439,16 @@ fn reversing_a_pending_sort_restores_find_on_the_original_view() {
                 .to_platform_input(),
                 cx,
             );
+            window.dispatch_event(
+                gpui_kit::MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: header,
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                }
+                .to_platform_input(),
+                cx,
+            );
         }
     });
     w.settle();

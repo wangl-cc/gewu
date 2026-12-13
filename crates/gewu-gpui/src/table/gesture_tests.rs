@@ -351,3 +351,23 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
         Some(gewu_core::SourceRow(ROWS - 1))
     );
 }
+
+#[test]
+fn dragging_a_header_moves_the_column_without_sorting_or_losing_selection() {
+    let (_files, mut w) = open();
+    w.click(w.header(1), Modifiers::default());
+    w.click(w.cell(3, 0), Modifiers::default());
+    let ids = w.read(|t| t.data.columns.ids());
+    let view = w.read(|t| t.data.view().clone());
+    let (from, to) = (w.header(0), w.header(2));
+    drag(&mut w, from, to);
+    assert_eq!(w.read(|t| t.data.columns.ids()[..3].to_vec()), [
+        ids[1], ids[2], ids[0]
+    ]);
+    assert_eq!(w.selection().unwrap().head, cell(3, 2));
+    assert!(w.read(|t| std::sync::Arc::ptr_eq(&view, t.data.view())));
+    let (from, to) = (w.header(2), w.header(0));
+    drag(&mut w, from, to);
+    assert_eq!(w.read(|t| t.data.columns.ids()), ids);
+    assert_eq!(w.selection().unwrap().head, cell(3, 0));
+}

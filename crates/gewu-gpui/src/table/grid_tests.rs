@@ -1,6 +1,6 @@
 use gpui_kit::{Axis, Bounds, Pixels, Point, point, px};
 
-use super::{DragUpdate, Geometry, GridEffect, GridModel, HeaderHover};
+use super::{DragUpdate, Geometry, GridEffect, GridModel, HeaderAction, HeaderHover};
 use crate::{
     actions::Motion,
     table::{
@@ -86,11 +86,24 @@ impl Grid {
             columns: &self.columns,
             auto_hide_scrollbars: self.auto_hide,
         };
-        let effect = self
-            .model
-            .pointer_down(at, shift, clicks, &geometry, self.show_scrollbars);
+        let effect = self.model.pointer_down(
+            at,
+            gpui_kit::Modifiers {
+                shift,
+                ..Default::default()
+            },
+            clicks,
+            &geometry,
+            self.show_scrollbars,
+        );
         self.draw();
         effect
+    }
+
+    fn click_title(&mut self, x: f32, shift: bool) -> Option<HeaderAction> {
+        let at = self.header(x);
+        assert_eq!(self.press(at, shift, 1), None);
+        self.model.pointer_up(at, &self.layout)
     }
 
     fn drag(&mut self, to: Point<Pixels>) -> Option<DragUpdate> {
@@ -144,17 +157,17 @@ fn presses_select_cells_shift_extends_from_the_anchor_and_blank_areas_change_not
     let mut grid = Grid::new(680., 420., false);
     assert_eq!(grid.press(grid.cell(2, 0), false, 1), None);
     assert_eq!(grid.model.selection(), single(2, 0));
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     grid.press(grid.cell(5, 2), true, 1);
     assert_eq!(grid.ranges(), Some((2..6, 0..3)));
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
 
     let mut narrow = Grid::new(680., 420., false);
     narrow.columns = columns(2, WIDTH);
     narrow.model.set_rows(3);
     narrow.draw();
     narrow.press(narrow.cell(0, 0), false, 1);
-    narrow.model.pointer_up();
+    narrow.model.pointer_up(Point::default(), &narrow.layout);
     let below = point(px(GUTTER + 8.), px(HEADER_HEIGHT + 4. * ROW_HEIGHT));
     let right = point(px(narrow.layout.body_right() - 2.), px(60.));
     for blank in [below, right] {
@@ -180,7 +193,7 @@ fn dragging_moves_the_head_and_keeps_the_anchor() {
     let mut grid = Grid::new(680., 420., false);
     grid.press(grid.cell(1, 0), false, 1);
     assert_eq!(grid.drag(grid.cell(4, 1)), Some(DragUpdate::Moved));
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     assert_eq!(grid.ranges(), Some((1..5, 0..2)));
     assert_eq!(grid.drag(grid.cell(6, 2)), None);
     assert_eq!(grid.ranges(), Some((1..5, 0..2)));
@@ -199,7 +212,7 @@ fn a_drag_resting_past_the_bottom_edge_scrolls_each_frame_until_the_last_row() {
     }
     assert_eq!(grid.model.scroll().fraction(), 1.);
     assert_eq!(grid.model.selection().unwrap().head.row.0, ROWS - 1);
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     assert_eq!(grid.edge_frame(), None);
 }
 
@@ -207,7 +220,7 @@ fn a_drag_resting_past_the_bottom_edge_scrolls_each_frame_until_the_last_row() {
 fn keys_move_or_extend_the_head_and_reveal_it() {
     let mut grid = Grid::new(680., 420., false);
     grid.press(grid.cell(1, 0), false, 1);
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     grid.key(Motion::Down, true);
     grid.key(Motion::Down, true);
     grid.key(Motion::Right, true);
@@ -235,15 +248,15 @@ fn header_presses_sort_filter_or_start_a_resize_by_the_part_under_the_pointer() 
     let mut grid = Grid::new(680., 420., false);
     let right = GUTTER + WIDTH;
     assert_eq!(
-        grid.press(grid.header(GUTTER + 10.), false, 1),
-        Some(GridEffect::CycleSort {
+        grid.click_title(GUTTER + 10., false),
+        Some(HeaderAction::CycleSort {
             column: col(0),
             multiple: false
         })
     );
     assert_eq!(
-        grid.press(grid.header(GUTTER + 10.), true, 1),
-        Some(GridEffect::CycleSort {
+        grid.click_title(GUTTER + 10., true),
+        Some(HeaderAction::CycleSort {
             column: col(0),
             multiple: true
         })
@@ -256,8 +269,8 @@ fn header_presses_sort_filter_or_start_a_resize_by_the_part_under_the_pointer() 
         Some(GridEffect::EditFilter(col(0)))
     );
     assert!(matches!(
-        grid.press(grid.header(funnel - 0.5), false, 1),
-        Some(GridEffect::CycleSort { column, .. }) if column == col(0)
+        grid.click_title(funnel - 0.5, false),
+        Some(HeaderAction::CycleSort { column, .. }) if column == col(0)
     ));
     assert_eq!(
         grid.press(grid.header(right - 3.), false, 2),
@@ -319,10 +332,10 @@ fn thumbs_follow_the_pointer_and_track_presses_center_the_thumb_there() {
     let middle = (bar.track.top() + bar.track.bottom()) / 2.;
     grid.drag(point(bar.thumb.center().x, middle));
     assert!((grid.model.scroll().fraction() - 0.5).abs() < 0.01);
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
 
     grid.press(grid.cell(0, 0), false, 1);
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     let selected = grid.model.selection();
     let vertical = grid.layout.scrollbar(Axis::Vertical).unwrap().track;
     let horizontal = grid.layout.scrollbar(Axis::Horizontal).unwrap().track;
@@ -342,7 +355,7 @@ fn hidden_overlay_tracks_pass_presses_through_unless_a_shown_thumb_was_hovered()
     assert_eq!(grid.model.active_thumb(), None);
     assert!(grid.press(inside, false, 1).is_none());
     assert_eq!(grid.model.selection().unwrap().head.row.0, 2);
-    grid.model.pointer_up();
+    grid.model.pointer_up(Point::default(), &grid.layout);
     // While the tracks flash after scrolling, hovering one keeps it hittable once hidden.
     assert!(grid.model.pointer_hover(inside, &grid.layout, true));
     assert_eq!(grid.model.active_thumb(), Some(Axis::Vertical));
@@ -403,4 +416,25 @@ fn always_visible_tracks_reserve_their_space_and_meet_at_the_corner() {
     assert_eq!((h.bottom(), h.right()), (px(420.), v.left()));
     let corner = v.bottom_right() - point(px(1.), px(1.));
     assert!(l.cell_at(corner.x.as_f32(), corner.y.as_f32()).is_none());
+}
+
+#[test]
+fn a_header_drag_scrolls_at_the_edge_and_never_turns_back_into_a_sort() {
+    let mut grid = Grid::new(680., 420., false);
+    let start = grid.header(GUTTER + 12.);
+    let edge = grid.header(grid.layout.body_right() - 2.);
+    assert_eq!(grid.press(start, false, 1), None);
+    assert_eq!(grid.drag(edge), Some(DragUpdate::EdgeScrolling));
+    let before = grid.layout.scroll_x;
+    assert!(grid.model.insertion_x(&grid.layout).is_some());
+    assert_eq!(grid.edge_frame(), Some(DragUpdate::EdgeScrolling));
+    assert!(grid.layout.scroll_x > before);
+    grid.drag(start);
+    assert_eq!(grid.model.pointer_up(start, &grid.layout), None);
+    assert_eq!(grid.model.insertion_x(&grid.layout), None);
+    assert_eq!(grid.edge_frame(), None);
+    grid.press(start, false, 1);
+    let gutter = grid.header(GUTTER / 2.);
+    grid.drag(gutter);
+    assert_eq!(grid.model.pointer_up(gutter, &grid.layout), None);
 }

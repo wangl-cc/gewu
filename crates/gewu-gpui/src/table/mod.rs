@@ -65,7 +65,7 @@ pub(crate) struct TableView {
     _style_changes: Subscription,
     _window_activation: Subscription,
     grid: GridModel,
-    /// A frame callback is queued to continue a selection drag past the body edge.
+    /// A frame callback is queued to continue scrolling during a drag.
     edge_frame_pending: bool,
     scrollbar_timer: Option<Task<()>>,
     pub(crate) focus: FocusHandle,
@@ -130,6 +130,7 @@ struct Frame {
     show_scrollbars: bool,
     hovered_row_y: Option<f32>,
     header_hover: Option<HeaderHover>,
+    insertion_x: Option<f32>,
 }
 
 impl TableView {

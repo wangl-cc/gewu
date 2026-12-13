@@ -289,6 +289,9 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                     },
                 );
             }
+            if let Some(x) = frame.insertion_x {
+                window.paint_quad(fill(rect(x - 1., 0., 2., HEADER_HEIGHT), colors.accent_ink));
+            }
         },
     );
 

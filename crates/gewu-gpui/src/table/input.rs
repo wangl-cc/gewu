@@ -2,7 +2,7 @@
 //! drawn, hands the input to the [`GridModel`](super::grid::GridModel) and carries out the
 //! work it returns.
 use super::{
-    grid::{DragUpdate, Geometry, GridEffect},
+    grid::{DragUpdate, Geometry, GridEffect, HeaderAction},
     *,
 };
 
@@ -43,16 +43,13 @@ impl TableView {
         let effect = self.with_grid(cx, |grid, geometry| {
             grid.pointer_down(
                 point,
-                ev.modifiers.shift,
+                ev.modifiers,
                 ev.click_count,
                 geometry,
                 show_scrollbars,
             )
         });
         match effect {
-            Some(GridEffect::CycleSort { column, multiple }) => {
-                self.cycle_sort(column, multiple, cx)
-            }
             Some(GridEffect::EditFilter(column)) => {
                 self.filter_column(self.data.columns[column].id, window, cx)
             }
@@ -100,7 +97,7 @@ impl TableView {
                     .set_width(column, ColumnWidth::Manual(width));
             }
             Some(DragUpdate::EdgeScrolling) if !self.edge_frame_pending => {
-                // Keep extending the selection on every frame while the pointer rests there.
+                // Keep scrolling on every frame while the pointer rests there.
                 self.edge_frame_pending = true;
                 let entity = cx.weak_entity();
                 window.on_next_frame(move |window, cx| {
@@ -123,8 +120,16 @@ impl TableView {
         }
     }
 
-    pub(super) fn mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.grid.pointer_up();
+    pub(super) fn mouse_up(&mut self, ev: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.commit_grid_layout(cx);
+        let point = ev.position - self.layout.bounds.origin;
+        match self.grid.pointer_up(point, &self.layout) {
+            Some(HeaderAction::CycleSort { column, multiple }) => {
+                self.cycle_sort(column, multiple, cx)
+            }
+            Some(HeaderAction::Reorder { from, to }) => self.reorder_column(from, to, cx),
+            None => {}
+        }
         cx.notify();
     }
 

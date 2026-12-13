@@ -26,7 +26,7 @@ When filters match no rows, the table keeps its headers visible and offers actio
 
 ## Column headers and sorting
 
-Headers show the column name and type. Active filters use a highlighted funnel, with condition details in the header tooltip and the filter editor. Unfiltered funnels appear on hover or on the selected column, with space reserved so the header stays stable. Sorting shows its direction and, only for multiple sort keys, priority.
+Headers show the column name and type. Drag a header title onto another header to move the column to that position. An insertion line marks the destination. Reordering keeps the current sort, filters and active cell. Active filters use a highlighted funnel, with condition details in the header tooltip and the filter editor. Unfiltered funnels appear on hover or on the selected column, with space reserved so the header stays stable. Sorting shows its direction and, only for multiple sort keys, priority.
 
 The header menu offers sorting, filtering and clearing for its column. View > Sort… opens the sort summary in the status bar. When no sort is active, the status bar shows a Not sorted entry for as long as the summary stays open. The summary supports ordered rules and reorders them by dragging, with the context menu, with Option-Up and Option-Down while a rule has focus, and with accessibility actions; replacing a rule's column keeps its priority and direction. Clear All Sorting is in the sort summary and, as Clear Sorting, in the header menu; Clear All Filters is in the Filter menu.
 

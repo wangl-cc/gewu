@@ -20,7 +20,9 @@ use super::{
 };
 use crate::actions::Motion;
 
-/// A selection drag starts scrolling this far inside the body edge.
+/// A press becomes a drag after this much movement in either direction.
+const HEADER_DRAG_THRESHOLD: f32 = 4.;
+/// A drag starts scrolling this far inside the body edge.
 const EDGE_MARGIN: f32 = 8.;
 /// The most a selection drag scrolls per frame, in points.
 const EDGE_SCROLL_LIMIT: f32 = 64.;
@@ -31,6 +33,15 @@ enum Drag {
     /// Extending the selection. `edge` holds the pointer while it keeps the grid scrolling.
     Select {
         edge: Option<Point<Pixels>>,
+    },
+    HeaderPress {
+        column: VisibleCol,
+        origin: Point<Pixels>,
+        multiple: bool,
+    },
+    Reorder {
+        column: VisibleCol,
+        at: Point<Pixels>,
     },
     Resize {
         column: VisibleCol,
@@ -70,10 +81,39 @@ pub(super) enum GridHit {
 /// Work a pointer press asks of the table.
 #[derive(Debug, PartialEq)]
 pub(super) enum GridEffect {
-    CycleSort { column: VisibleCol, multiple: bool },
     EditFilter(VisibleCol),
     Autofit(VisibleCol),
     ShowCell(Cell),
+}
+
+/// A title press sorts only on release. A drag never falls back to a click.
+#[derive(Debug, PartialEq)]
+pub(super) enum HeaderAction {
+    CycleSort { column: VisibleCol, multiple: bool },
+    Reorder { from: VisibleCol, to: VisibleCol },
+}
+
+fn edge_delta(coord: f32, min: f32, max: f32) -> f32 {
+    let margin = EDGE_MARGIN.min(((max - min) / 2.).max(0.));
+    if coord < min + margin {
+        (coord - min - margin).max(-EDGE_SCROLL_LIMIT)
+    } else if coord > max - margin {
+        (coord - max + margin).min(EDGE_SCROLL_LIMIT)
+    } else {
+        0.
+    }
+}
+
+fn dragged(origin: Point<Pixels>, at: Point<Pixels>) -> bool {
+    let delta = at - origin;
+    delta.x.as_f32().abs().max(delta.y.as_f32().abs()) >= HEADER_DRAG_THRESHOLD
+}
+
+fn header_target(layout: &Layout, point: Point<Pixels>) -> Option<VisibleCol> {
+    if !(0.0..HEADER_HEIGHT).contains(&point.y.as_f32()) {
+        return None;
+    }
+    layout.column_at(point.x.as_f32())
 }
 
 /// What a pointer motion with the button held did.
@@ -265,7 +305,7 @@ impl GridModel {
     pub(super) fn pointer_down(
         &mut self,
         point: Point<Pixels>,
-        shift: bool,
+        modifiers: gpui_kit::Modifiers,
         clicks: usize,
         geometry: &Geometry,
         show_scrollbars: bool,
@@ -297,12 +337,16 @@ impl GridModel {
                 None
             }
             GridHit::Header(HeaderPart::Funnel(column)) => Some(GridEffect::EditFilter(column)),
-            GridHit::Header(HeaderPart::Title(column)) => Some(GridEffect::CycleSort {
-                column,
-                multiple: shift,
-            }),
+            GridHit::Header(HeaderPart::Title(column)) => {
+                self.drag = Drag::HeaderPress {
+                    column,
+                    origin: point,
+                    multiple: modifiers.shift,
+                };
+                None
+            }
             GridHit::Cell(cell) => {
-                self.selection = Some(match (self.selection, shift) {
+                self.selection = Some(match (self.selection, modifiers.shift) {
                     (Some(selection), true) => Selection {
                         anchor: selection.anchor,
                         head: cell,
@@ -382,6 +426,11 @@ impl GridModel {
     ) -> Option<DragUpdate> {
         match self.drag {
             Drag::None => None,
+            Drag::HeaderPress { origin, .. } if !dragged(origin, point) => None,
+            Drag::HeaderPress { column, .. } | Drag::Reorder { column, .. } => {
+                self.drag = Drag::Reorder { column, at: point };
+                Some(self.scroll_header(point, geometry))
+            }
             Drag::Scrollbar { axis, grab } => {
                 if let Some(bar) = geometry.layout.scrollbar(axis) {
                     self.move_scrollbar(axis, &bar, point.along(axis) - grab, geometry.layout);
@@ -400,28 +449,47 @@ impl GridModel {
         }
     }
 
-    /// Continue a selection drag resting past the body edge, one frame later. `None` once the
-    /// drag ended or stopped scrolling.
+    /// Continue a drag resting at the viewport edge, one frame later.
     pub(super) fn edge_scroll(&mut self, geometry: &Geometry) -> Option<DragUpdate> {
-        let Drag::Select { edge: Some(point) } = self.drag else {
+        match self.drag {
+            Drag::Select { edge: Some(point) } => Some(self.extend_selection(point, geometry)),
+            Drag::Reorder { at, .. } => Some(self.scroll_header(at, geometry)),
+            _ => None,
+        }
+    }
+
+    fn scroll_header(&mut self, point: Point<Pixels>, geometry: &Geometry) -> DragUpdate {
+        let layout = geometry.layout;
+        if header_target(layout, point).is_none() {
+            return DragUpdate::Moved;
+        }
+        let delta = edge_delta(point.x.as_f32(), layout.gutter, layout.body_right());
+        let before = self.scroll_x(geometry.columns, layout);
+        let next = (before + delta).clamp(0., layout.horizontal_overflow());
+        if next == before {
+            return DragUpdate::Moved;
+        }
+        self.horizontal = HorizontalScroll::Offset(next);
+        DragUpdate::EdgeScrolling
+    }
+
+    /// The insertion edge of the target header in this frame.
+    pub(super) fn insertion_x(&self, layout: &Layout) -> Option<f32> {
+        let Drag::Reorder { column, at } = self.drag else {
             return None;
         };
-        Some(self.extend_selection(point, geometry))
+        let to = header_target(layout, at)?;
+        let target = layout.laid(to)?;
+        match column.cmp(&to) {
+            std::cmp::Ordering::Less => Some(target.right().min(layout.body_right())),
+            std::cmp::Ordering::Greater => Some(target.x.max(layout.gutter)),
+            std::cmp::Ordering::Equal => None,
+        }
     }
 
     fn extend_selection(&mut self, point: Point<Pixels>, geometry: &Geometry) -> DragUpdate {
         let layout = geometry.layout;
         let (x, y) = (point.x.as_f32(), point.y.as_f32());
-        let edge_delta = |coord: f32, min: f32, max: f32| {
-            let margin = EDGE_MARGIN.min(((max - min) / 2.).max(0.));
-            if coord < min + margin {
-                (coord - min - margin).max(-EDGE_SCROLL_LIMIT)
-            } else if coord > max - margin {
-                (coord - max + margin).min(EDGE_SCROLL_LIMIT)
-            } else {
-                0.
-            }
-        };
         let dx = edge_delta(x, layout.gutter, layout.body_right());
         let dy = edge_delta(y, HEADER_HEIGHT, layout.body_bottom());
         let before = (
@@ -454,8 +522,26 @@ impl GridModel {
         }
     }
 
-    pub(super) fn pointer_up(&mut self) {
-        self.drag = Drag::None;
+    pub(super) fn pointer_up(
+        &mut self,
+        point: Point<Pixels>,
+        layout: &Layout,
+    ) -> Option<HeaderAction> {
+        let drag = std::mem::replace(&mut self.drag, Drag::None);
+        let to = header_target(layout, point)?;
+        match drag {
+            Drag::HeaderPress {
+                column,
+                origin,
+                multiple,
+            } if !dragged(origin, point) => {
+                (column == to).then_some(HeaderAction::CycleSort { column, multiple })
+            }
+            Drag::HeaderPress { column, .. } | Drag::Reorder { column, .. } => {
+                (column != to).then_some(HeaderAction::Reorder { from: column, to })
+            }
+            _ => None,
+        }
     }
 
     /// Scroll by a wheel or trackpad delta in points. Shift turns a vertical wheel horizontal.
