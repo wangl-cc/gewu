@@ -122,7 +122,7 @@ fn selection_uses_the_column_widths_measured_for_this_frame() {
             let bounds = frame.head.unwrap();
             assert_eq!(bounds.left(), px(left));
             assert_eq!(bounds.size.width, px(width));
-            assert_eq!(frame.selection, frame.head);
+            assert_eq!(frame.selection_bounds().collect::<Vec<_>>(), [bounds]);
         });
     });
 }
@@ -275,7 +275,7 @@ fn selected_columns_keep_their_header_and_filter_affordance_when_rows_scroll_off
         w.table.update(cx, |table, cx| {
             let geometry = table.prepare_grid_layout(table.layout.bounds, window, cx);
             let frame = table.build_frame(geometry.layout, cx);
-            assert!(frame.selection.is_none());
+            assert!(frame.selection_bounds().next().is_none());
             assert!(frame.rows.iter().all(|row| !row.selected));
             for header in &frame.header[..2] {
                 assert!(header.selected);
@@ -370,4 +370,34 @@ fn dragging_a_header_moves_the_column_without_sorting_or_losing_selection() {
     drag(&mut w, from, to);
     assert_eq!(w.read(|t| t.data.columns.ids()), ids);
     assert_eq!(w.selection().unwrap().head, cell(3, 0));
+}
+
+#[test]
+fn command_click_toggles_rows_and_copy_keeps_display_order() {
+    let (_files, mut w) = open();
+    w.click(w.header(0), Modifiers::default());
+    w.click(w.header(0), Modifiers::default());
+    let command = Modifiers {
+        platform: true,
+        ..Default::default()
+    };
+    w.click(w.cell(2, 0), Modifiers::default());
+    w.click(w.cell(0, 0), command);
+    let copied = |w: &mut TableWindow| {
+        w.keys("cmd-c");
+        w.clipboard()
+            .unwrap()
+            .lines()
+            .map(|line| line.split('\t').next().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(copied(&mut w), ["256", "254"]);
+    w.click(w.cell(1, 0), command);
+    assert_eq!(copied(&mut w), ["256", "255", "254"]);
+    w.click(w.cell(1, 0), command);
+    assert_eq!(copied(&mut w), ["256", "254"]);
+    w.click(w.cell(0, 0), command);
+    assert_eq!(copied(&mut w), ["254"]);
+    w.click(w.cell(2, 0), command);
+    assert!(w.selection().is_none());
 }

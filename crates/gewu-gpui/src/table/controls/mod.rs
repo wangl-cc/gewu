@@ -140,7 +140,7 @@ impl TableView {
 
     /// The column and source row of a single selected cell, independent of column order.
     pub(crate) fn selected_source_cell(&self) -> Option<(ColumnId, SourceRow)> {
-        let selection = self.grid.selection().filter(|s| s.anchor == s.head)?;
+        let selection = self.grid.selection().filter(|s| s.is_single())?;
         let column = self.data.columns.get(selection.head.column)?.id;
         let row = self.data.view().source_row_at(selection.head.row)?;
         Some((column, row))

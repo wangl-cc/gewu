@@ -92,7 +92,7 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
 fn copy_uses_core_tsv_export() {
     let data = sample();
     let ids = data.columns.ids()[..2].to_vec();
-    let text = copy_tsv(data.view(), 1..3, &ids, true).unwrap();
+    let text = copy_tsv(data.view(), std::slice::from_ref(&(1..3)), &ids, true).unwrap();
     assert_eq!(text.lines().collect::<Vec<_>>(), [
         "group\tscore",
         "drop\t99",

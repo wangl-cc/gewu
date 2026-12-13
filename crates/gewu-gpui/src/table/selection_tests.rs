@@ -5,7 +5,7 @@ use crate::table::columns::fixture::{cell, col};
 fn extend_and_collapse() {
     let s = Selection::single(cell(5, 2));
     let s = s.moved(3, -1, true, 100, 10);
-    assert_eq!(s.rows(), 5..9);
+    assert_eq!(s.rectangle_rows(), 5..9);
     assert_eq!(s.columns(), col(1)..col(3));
     let s = s.moved(-100, 100, false, 100, 10);
     assert_eq!(s, Selection::single(cell(0, 9)));

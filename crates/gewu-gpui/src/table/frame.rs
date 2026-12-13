@@ -20,7 +20,6 @@ impl TableView {
             "the viewport must fit the displayed view"
         );
         let selection = self.grid.selection();
-        let selected_rows = selection.map(|s| s.rows());
         let rows: Vec<_> = visible_rows
             .zip(sources)
             .map(|(row, source)| FrameRow {
@@ -28,9 +27,7 @@ impl TableView {
                 source,
                 y: row_y(row),
                 label: (source.0 + self.prefs.row_number_base).to_string().into(),
-                selected: selected_rows
-                    .as_ref()
-                    .is_some_and(|selected| selected.contains(&row)),
+                selected: selection.is_some_and(|s| s.contains_row(gewu_core::ViewRow(row))),
             })
             .collect();
         let mut text_matches = Vec::new();
@@ -131,13 +128,13 @@ impl TableView {
         };
         let head = selection.and_then(|s| {
             let head = Selection::single(s.head);
-            cell_bounds(head.rows(), head.columns())
+            cell_bounds(head.rectangle_rows(), head.columns())
         });
         let hovered_row_y = self
             .grid
             .hovered_cell(&layout)
             .map(|cell| row_y(cell.row.0));
-        let selection = selection.and_then(|s| cell_bounds(s.rows(), s.columns()));
+        let selected_columns = selection.and_then(|s| layout.column_edges(s.columns()));
         Frame {
             formatting_error,
             hovered_row_y,
@@ -152,8 +149,25 @@ impl TableView {
             columns,
             current_match,
             text_matches,
-            selection,
+            selected_columns,
             head,
         }
+    }
+}
+
+impl Frame {
+    /// Fill one rectangle per visible run of selected rows, including partial edge rows.
+    pub(super) fn selection_bounds(&self) -> impl Iterator<Item = Bounds<Pixels>> + '_ {
+        self.rows
+            .chunk_by(|a, b| a.selected == b.selected)
+            .filter_map(|run| {
+                let (left, right) = self.selected_columns?;
+                let first = run.first().filter(|row| row.selected)?;
+                let bottom = run.last()?.y + self.style.row_height;
+                Some(Bounds::from_corners(
+                    point(px(left), px(first.y)),
+                    point(px(right), px(bottom)),
+                ))
+            })
     }
 }

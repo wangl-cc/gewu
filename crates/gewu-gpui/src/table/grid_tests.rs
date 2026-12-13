@@ -143,7 +143,10 @@ impl Grid {
     fn ranges(&self) -> Option<(std::ops::Range<u64>, std::ops::Range<usize>)> {
         self.model.selection().map(|s| {
             let columns = s.columns();
-            (s.rows(), columns.start.index()..columns.end.index())
+            (
+                s.rectangle_rows(),
+                columns.start.index()..columns.end.index(),
+            )
         })
     }
 }
@@ -156,7 +159,7 @@ fn single(row: u64, column: usize) -> Option<Selection> {
 fn presses_select_cells_shift_extends_from_the_anchor_and_blank_areas_change_nothing() {
     let mut grid = Grid::new(680., 420., false);
     assert_eq!(grid.press(grid.cell(2, 0), false, 1), None);
-    assert_eq!(grid.model.selection(), single(2, 0));
+    assert_eq!(grid.model.selection().cloned(), single(2, 0));
     grid.model.pointer_up(Point::default(), &grid.layout);
     grid.press(grid.cell(5, 2), true, 1);
     assert_eq!(grid.ranges(), Some((2..6, 0..3)));
@@ -172,7 +175,7 @@ fn presses_select_cells_shift_extends_from_the_anchor_and_blank_areas_change_not
     let right = point(px(narrow.layout.body_right() - 2.), px(60.));
     for blank in [below, right] {
         assert_eq!(narrow.press(blank, false, 1), None);
-        assert_eq!(narrow.model.selection(), single(0, 0));
+        assert_eq!(narrow.model.selection().cloned(), single(0, 0));
     }
 }
 
@@ -184,7 +187,7 @@ fn a_double_press_on_a_cell_selects_it_and_asks_to_show_it() {
         grid.press(grid.cell(3, 1), false, 2),
         Some(GridEffect::ShowCell(cell))
     );
-    assert_eq!(grid.model.selection(), single(3, 1));
+    assert_eq!(grid.model.selection().cloned(), single(3, 1));
     assert!(!grid.model.is_dragging());
 }
 
@@ -226,7 +229,7 @@ fn keys_move_or_extend_the_head_and_reveal_it() {
     grid.key(Motion::Right, true);
     assert_eq!(grid.ranges(), Some((1..4, 0..2)));
     grid.key(Motion::Down, false);
-    assert_eq!(grid.model.selection(), single(4, 1));
+    assert_eq!(grid.model.selection().cloned(), single(4, 1));
     assert!(grid.key(Motion::PageDown, false));
     let row = grid.model.selection().unwrap().head.row.0;
     assert_eq!(row, 4 + grid.model.scroll().page_rows());
@@ -235,7 +238,7 @@ fn keys_move_or_extend_the_head_and_reveal_it() {
     assert_eq!(grid.model.selection().unwrap().head.row.0, ROWS - 1);
     assert_eq!(grid.model.scroll().fraction(), 1.);
     grid.key(Motion::FirstRow, true);
-    assert_eq!(grid.model.selection().unwrap().rows(), 0..ROWS);
+    assert_eq!(grid.model.selection().unwrap().rectangle_rows(), 0..ROWS);
     assert_eq!(grid.model.scroll().fraction(), 0.);
     grid.key(Motion::LastColumn, false);
     let right = grid.layout.column_left(col(COLUMNS - 1)).unwrap() + WIDTH;
@@ -336,14 +339,14 @@ fn thumbs_follow_the_pointer_and_track_presses_center_the_thumb_there() {
 
     grid.press(grid.cell(0, 0), false, 1);
     grid.model.pointer_up(Point::default(), &grid.layout);
-    let selected = grid.model.selection();
+    let selected = grid.model.selection().cloned();
     let vertical = grid.layout.scrollbar(Axis::Vertical).unwrap().track;
     let horizontal = grid.layout.scrollbar(Axis::Horizontal).unwrap().track;
     grid.press(vertical.bottom_right() - point(px(1.), px(1.)), false, 1);
     assert_eq!(grid.model.scroll().fraction(), 1.);
     grid.press(horizontal.bottom_right() - point(px(1.), px(1.)), false, 1);
     assert_eq!(grid.layout.scroll_x, grid.layout.horizontal_overflow());
-    assert_eq!(grid.model.selection(), selected);
+    assert_eq!(grid.model.selection(), selected.as_ref());
 }
 
 #[test]

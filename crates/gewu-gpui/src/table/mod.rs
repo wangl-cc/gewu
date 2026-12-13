@@ -124,7 +124,7 @@ struct Frame {
     columns: Vec<PaintColumn>,
     current_match: Option<Bounds<Pixels>>,
     text_matches: Vec<Range<usize>>,
-    selection: Option<Bounds<Pixels>>,
+    selected_columns: Option<(f32, f32)>,
     head: Option<Bounds<Pixels>>,
     active_thumb: Option<Axis>,
     show_scrollbars: bool,
@@ -381,12 +381,12 @@ impl TableView {
         };
         let view = self.data.view().clone();
         let columns = self.data.columns.ids();
-        let rows = selection.rows();
+        let rows = selection.row_ranges();
         let header = self.prefs.copy_includes_headers;
         let request = crate::platform::clipboard::CopyRequest::begin(cx);
         self.copy_task = Some(cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { copy_tsv(&view, rows, &columns, header) })
+                .background_spawn(async move { copy_tsv(&view, &rows, &columns, header) })
                 .await;
             this.update(cx, |table, cx| {
                 if !request.is_current(cx) {

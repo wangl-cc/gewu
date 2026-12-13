@@ -17,14 +17,14 @@ impl TableView {
         cx: &mut Context<Self>,
         operation: impl FnOnce(&mut GridModel, &Geometry) -> R,
     ) -> R {
-        let before = self.grid.selection();
+        let before = self.grid.selection().cloned();
         let geometry = Geometry {
             layout: &self.layout,
             columns: &self.data.columns,
             auto_hide_scrollbars: cx.should_auto_hide_scrollbars(),
         };
         let result = operation(&mut self.grid, &geometry);
-        if self.grid.selection() != before {
+        if self.grid.selection() != before.as_ref() {
             cx.emit(TableEvent::SelectionChanged);
         }
         result

@@ -11,7 +11,7 @@ use gpui_kit::{
     *,
 };
 
-use super::{Cell, ColumnDrag, Order, Panel, Preferences, Selection, TableView, button};
+use super::{ColumnDrag, Order, Panel, Preferences, TableView, button};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
     table::{
@@ -587,7 +587,7 @@ impl TableView {
     ) -> bool {
         let selected = self.grid.selection().map(|s| {
             (
-                s,
+                s.clone(),
                 self.data.columns[s.anchor.column].id,
                 self.data.columns[s.head.column].id,
             )
@@ -602,18 +602,14 @@ impl TableView {
         {
             self.controls.panel = None;
         }
-        let selection = selected
-            .filter(|_| !columns.is_empty())
-            .map(|(s, anchor, head)| {
-                let relocate = |cell: Cell, id| Cell {
-                    column: columns.position(id).unwrap_or(VisibleCol::FIRST),
-                    ..cell
-                };
-                Selection {
-                    anchor: relocate(s.anchor, anchor),
-                    head: relocate(s.head, head),
-                }
-            });
+        let selection =
+            selected
+                .filter(|_| !columns.is_empty())
+                .map(|(mut selection, anchor, head)| {
+                    selection.anchor.column = columns.position(anchor).unwrap_or(VisibleCol::FIRST);
+                    selection.head.column = columns.position(head).unwrap_or(VisibleCol::FIRST);
+                    selection
+                });
         self.set_selection(selection, cx);
         self.sync_find_columns(reordered, cx);
         true

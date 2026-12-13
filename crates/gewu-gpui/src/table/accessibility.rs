@@ -167,11 +167,14 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
     overlay.into_any_element()
 }
 
-fn selection_description(selection: Selection) -> SharedString {
-    if selection.anchor == selection.head {
+fn selection_description(selection: &Selection) -> SharedString {
+    if selection.is_single() {
         return SharedString::new_static("Selected");
     }
-    let rows = selection.rows();
+    if selection.anchor == selection.head {
+        return format!("{} rows selected", selection.row_count()).into();
+    }
+    let rows = selection.rectangle_rows();
     let columns = selection.columns();
     format!(
         "Selected display rows {} through {}, columns {} through {}",

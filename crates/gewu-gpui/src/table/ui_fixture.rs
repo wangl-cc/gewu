@@ -100,14 +100,17 @@ impl TableWindow {
     }
 
     pub fn selection(&self) -> Option<Selection> {
-        self.read(|t| t.grid.selection())
+        self.read(|t| t.grid.selection().cloned())
     }
 
     /// The selected rows and visible column positions, as tests name them.
     pub fn ranges(&self) -> Option<(std::ops::Range<u64>, std::ops::Range<usize>)> {
         self.selection().map(|s| {
             let columns = s.columns();
-            (s.rows(), columns.start.index()..columns.end.index())
+            (
+                s.rectangle_rows(),
+                columns.start.index()..columns.end.index(),
+            )
         })
     }
 

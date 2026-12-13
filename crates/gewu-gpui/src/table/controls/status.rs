@@ -50,10 +50,7 @@ impl TableView {
                 div()
                     .min_w_0()
                     .truncate()
-                    .child(format!(
-                        "{} selected",
-                        format_count(selection.rows().end - selection.rows().start)
-                    ))
+                    .child(format!("{} selected", format_count(selection.row_count())))
                     .into_any_element(),
             );
         }

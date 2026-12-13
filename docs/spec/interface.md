@@ -56,6 +56,8 @@ Row height defaults to 28 points, with 24- and 32-point choices in Settings. Ini
 
 Missing values appear as italic `null`; an empty string leaves the cell blank. Double-clicking a loaded cell opens its complete formatted text. The preview shows only the value and a Copy action. Long values scroll within the preview. Escape or a click outside dismisses it. The context menu can copy the clicked cell or the selected rows.
 
+Command-click toggles individual rows, including rows outside the current selection. Shift-click or Shift-arrow starts a continuous selection from the active anchor. Copy follows display order, skipping unselected rows.
+
 Copy puts the selected rows and visible columns on the pasteboard as plain text and TSV, exactly as a TSV export of those rows would write them, with nested values as display text. If the selection exceeds the copy size limit, Gewu suggests using File > Export… instead. A newer copy in any Gewu window supersedes an unfinished table copy.
 
 File > Export… (Shift-Command-E) saves the displayed rows and visible columns. Progress appears in the status bar, and the export continues after the table changes. See [file formats](file-formats.md) for what each format preserves.

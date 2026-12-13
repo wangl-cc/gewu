@@ -58,7 +58,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                 colors.stripe,
             ));
         }
-        if let Some(bounds) = frame.selection {
+        for bounds in frame.selection_bounds() {
             window.paint_quad(fill(bounds + origin, selection));
         }
         for PaintColumn {

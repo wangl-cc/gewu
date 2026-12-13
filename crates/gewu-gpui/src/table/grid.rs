@@ -163,8 +163,8 @@ impl GridModel {
         }
     }
 
-    pub(super) fn selection(&self) -> Option<Selection> {
-        self.selection
+    pub(super) fn selection(&self) -> Option<&Selection> {
+        self.selection.as_ref()
     }
 
     pub(super) fn scroll(&self) -> &VerticalScroll {
@@ -346,11 +346,15 @@ impl GridModel {
                 None
             }
             GridHit::Cell(cell) => {
-                self.selection = Some(match (self.selection, modifiers.shift) {
-                    (Some(selection), true) => Selection {
-                        anchor: selection.anchor,
-                        head: cell,
-                    },
+                if modifiers.platform {
+                    self.selection = match &self.selection {
+                        Some(selection) => selection.toggle_row(cell),
+                        None => Some(Selection::single(cell)),
+                    };
+                    return None;
+                }
+                self.selection = Some(match &self.selection {
+                    Some(selection) if modifiers.shift => selection.extended(cell),
                     _ => Selection::single(cell),
                 });
                 if clicks == 2 {
@@ -508,8 +512,8 @@ impl GridModel {
             geometry.auto_hide_scrollbars,
         );
         self.horizontal = HorizontalScroll::Offset(scrolled.scroll_x);
-        if let (Some(selection), Some(head)) = (self.selection, scrolled.drag_cell_at(x, y)) {
-            self.selection = Some(Selection { head, ..selection });
+        if let (Some(selection), Some(head)) = (&self.selection, scrolled.drag_cell_at(x, y)) {
+            self.selection = Some(selection.extended(head));
         }
         let moved = before != (self.scroll.anchor(), scrolled.scroll_x);
         self.drag = Drag::Select {
@@ -575,10 +579,11 @@ impl GridModel {
         if rows == 0 || columns.is_empty() {
             return false;
         }
-        let current = self.selection.unwrap_or(Selection::single(Cell {
+        let first = Selection::single(Cell {
             row: gewu_core::ViewRow(0),
             column: VisibleCol::FIRST,
-        }));
+        });
+        let current = self.selection.as_ref().unwrap_or(&first);
         let page = self.scroll.page_rows() as i64;
         let far = i64::MAX / 2;
         let (dr, dc) = match motion {
@@ -594,9 +599,9 @@ impl GridModel {
             Motion::PageDown => (page, 0),
         };
         let next = current.moved(dr, dc, extend, rows, columns.len());
-        self.selection = Some(next);
         let before = (self.scroll.anchor(), self.scroll_x(columns, layout));
         self.reveal(next.head, columns, layout);
+        self.selection = Some(next);
         before != (self.scroll.anchor(), self.scroll_x(columns, layout))
     }
 }
