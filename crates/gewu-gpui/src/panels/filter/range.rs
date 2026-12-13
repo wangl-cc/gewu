@@ -31,6 +31,46 @@ fn lifted<T: Styled>(handle: T, colors: GewuPalette) -> T {
 }
 
 impl FilterEditor {
+    /// The preview and its full tooltip. The field keeps the exact query text. A matching
+    /// histogram edge supplies its calendar or clock label even for a reopened filter.
+    fn bound_preview(
+        &self,
+        index: usize,
+        input: &InputState,
+        cx: &App,
+    ) -> Option<(SharedString, SharedString)> {
+        if self.column.value_category == gewu_core::ValueCategory::Temporal {
+            let exact = input.value();
+            let bound = self
+                .preview()?
+                .ranges
+                .iter()
+                .filter_map(|bin| {
+                    if index == 0 {
+                        bin.min.as_ref()
+                    } else {
+                        bin.max.as_ref()
+                    }
+                })
+                .find(|bound| bound.value == exact.as_ref() && bound.label != bound.value)?;
+            let label: SharedString = bound.label.clone().into();
+            return Some((label.clone(), label));
+        }
+        let brushed = self.brushed_bounds[index].as_deref()?;
+        if !self.column.floating_point {
+            return None;
+        }
+        let exact = input.value();
+        if exact.as_ref() != brushed {
+            return None;
+        }
+        let short = charts::significant_digits(
+            exact.parse().ok()?,
+            crate::preferences::Preferences::get(cx).statistics_digits,
+        );
+        (short.len() + 2 < exact.len()).then(|| (format!("≈ {short}").into(), exact))
+    }
+
     fn range_field(&self, index: usize, window: &Window, cx: &App) -> Div {
         let (label, input) = if index == 0 {
             ("Minimum", &self.low)
@@ -41,39 +81,30 @@ impl FilterEditor {
         let mut control = div()
             .relative()
             .child(Self::input(label, input, window, cx));
-        if self.column.floating_point
-            && !focus.is_focused(window)
-            && let Some(exact) = &self.brushed_bounds[index]
-            && input.read(cx).value().as_ref() == exact
-            && let Ok(value) = exact.parse::<f64>()
+        if !focus.is_focused(window)
+            && let Some((preview, hint)) = self.bound_preview(index, input.read(cx), cx)
         {
-            let short = charts::significant_digits(
-                value,
-                crate::preferences::Preferences::get(cx).statistics_digits,
+            let colors = crate::theme::GewuPalette::get(cx);
+            control = control.child(
+                div()
+                    .id(("brush-preview", index))
+                    .aria_label(preview.clone())
+                    .test_support()
+                    .absolute()
+                    .left(px(1.))
+                    .right(px(1.))
+                    .top(px(1.))
+                    .bottom(px(1.))
+                    .flex()
+                    .items_center()
+                    .px_2()
+                    .rounded_control()
+                    .bg(colors.canvas)
+                    .cursor_text()
+                    .child(div().truncate().child(preview))
+                    .tooltip(crate::ui::tooltip(hint))
+                    .on_mouse_down(MouseButton::Left, move |_, w, cx| w.focus(&focus, cx)),
             );
-            if short.len() + 2 < exact.len() {
-                let colors = crate::theme::GewuPalette::get(cx);
-                let hint = exact.clone();
-                control = control.child(
-                    div()
-                        .id(("brush-preview", index))
-                        .test_support()
-                        .absolute()
-                        .left(px(1.))
-                        .right(px(1.))
-                        .top(px(1.))
-                        .bottom(px(1.))
-                        .flex()
-                        .items_center()
-                        .px_2()
-                        .rounded_control()
-                        .bg(colors.canvas)
-                        .cursor_text()
-                        .child(div().truncate().child(format!("≈ {short}")))
-                        .tooltip(crate::ui::tooltip(hint))
-                        .on_mouse_down(MouseButton::Left, move |_, w, cx| w.focus(&focus, cx)),
-                );
-            }
         }
         Self::labeled(label, control, cx).flex_1()
     }

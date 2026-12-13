@@ -618,6 +618,47 @@ fn dragging_range_handles_adjusts_bounds_independently() {
 }
 
 #[test]
+fn brushed_dates_show_calendar_labels_and_submit_exact_bounds_after_reopening() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("dates.csv");
+    std::fs::write(
+        &path,
+        "day\n2024-03-15\n2024-03-16\n2024-03-17\n2024-03-18\n",
+    )
+    .unwrap();
+    let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
+    let column = snapshot.dataset().info().columns[0].clone();
+    let expected = Filter::range(Some("@19798".into()), Some("@19799".into()), true);
+    for applied in [None, Some(expected.clone())] {
+        let app = TestAppContext::single();
+        let brush = applied.is_none();
+        let (mut ui, submitted, _subscription) =
+            open_filter_editor(&app, snapshot.clone(), column.clone(), applied);
+        if brush {
+            ui.update(|w, cx| w.click("Range", cx));
+            settle(&mut ui);
+            ui.update(|w, cx| w.drag_to(("range-bin", 1usize), ("range-bin", 2usize), cx));
+            settle(&mut ui);
+        }
+        ui.update(|w, cx| {
+            assert_eq!(
+                w.find(("brush-preview", 0usize)).label(),
+                Some("2024-03-16")
+            );
+            assert_eq!(
+                w.find(("brush-preview", 1usize)).label(),
+                Some("2024-03-17")
+            );
+            w.click("apply-filter", cx);
+        });
+        assert_eq!(
+            *submitted.borrow(),
+            Some((column.id, Some(expected.clone())))
+        );
+    }
+}
+
+#[test]
 fn brushed_float_preview_preserves_exact_bounds_and_yields_to_manual_edits() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("float.csv");
