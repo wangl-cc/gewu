@@ -52,7 +52,7 @@ Chart display options are separate from the range being edited. When a column co
 
 High contrast in Settings defaults to Follow System and can be switched On or Off. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
 
-Row height defaults to 28 points, with 24- and 32-point choices in Settings. Previously saved custom heights are retained until another size is chosen. Initial column widths sample up to 128 rows and range from 76 to 320 points. The initial width also accounts for column names and header indicators. Double-click a header divider to fit values around the current scroll position. Manually resized columns keep their width when reordered or hidden.
+Row height defaults to 28 points, with 24- and 32-point choices in Settings. Initial column widths sample up to 128 rows and range from 76 to 320 points. The initial width also accounts for column names and header indicators. Double-click a header divider to fit values around the current scroll position. Manually resized columns keep their width when reordered or hidden.
 
 Missing values appear as italic `null`; an empty string leaves the cell blank. Double-clicking a loaded cell opens its complete formatted text. The preview shows only the value and a Copy action. Long values scroll within the preview. Escape or a click outside dismisses it. The context menu can copy the clicked cell or the selected rows.
 

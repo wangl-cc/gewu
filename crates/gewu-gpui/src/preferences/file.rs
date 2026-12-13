@@ -91,8 +91,8 @@ pub(super) fn load_from(path: &Path) -> Preferences {
             .map_or(d.font_size, |v| v.clamp(10., 20.)),
         row_height: file
             .row_height
-            .filter(|v| v.is_finite())
-            .map_or(d.row_height, |v| v.clamp(24., 36.)),
+            .filter(|v| ROW_HEIGHTS.contains(v))
+            .unwrap_or(d.row_height),
         show_row_numbers: file.show_row_numbers.unwrap_or(d.show_row_numbers),
         row_number_base: file.row_number_base.map_or(d.row_number_base, |v| v.min(1)),
         copy_includes_headers: file

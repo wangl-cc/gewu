@@ -111,27 +111,20 @@ impl Render for Settings {
             );
         }
         let mut density = segmented_radios("row-heights", "Row height", window, cx);
-        for height in [24_u32, 28, 32] {
+        for height in ROW_HEIGHTS {
             let label = height.to_string();
-            let selected = p.row_height == height as f32;
+            let selected = p.row_height == height;
             let radio = base::Radio::new(("row-height", height as usize))
                 .checked(selected)
                 .accessibility_label(label.clone())
-                .on_change(move |_, _, _, cx| {
-                    Preferences::update(cx, |p| p.row_height = height as f32)
-                });
+                .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.row_height = height));
             density = density.child(segment(radio, label, selected, cx).flex_none().px_2());
         }
-        let label = if [24., 28., 32.].contains(&p.row_height) {
-            "Row height".to_owned()
-        } else {
-            format!("Row height ({})", p.row_height)
-        };
         view = view.child(
             div()
                 .flex()
                 .items_center()
-                .child(div().flex_1().child(label))
+                .child(div().flex_1().child("Row height"))
                 .child(density),
         );
         let theme_row = |id,

@@ -15,7 +15,7 @@ fn settings_json_round_trips_all_preferences_including_enums_and_fractions() {
         dark_theme: &catppuccin::MOCHA,
         high_contrast: HighContrast::On,
         font_size: 15.75,
-        row_height: 31.25,
+        row_height: 32.,
         show_row_numbers: false,
         row_number_base: 0,
         copy_includes_headers: false,
@@ -73,11 +73,21 @@ fn partial_corrupt_or_out_of_range_settings_json_falls_back_per_field() {
     assert_eq!(loaded.light_theme, &default::LIGHT);
     assert_eq!(loaded.dark_theme, &default::DARK);
     assert_eq!(loaded.font_size, 20.);
-    assert_eq!(loaded.row_height, 24.);
+    assert_eq!(loaded.row_height, Preferences::default().row_height);
     assert_eq!(loaded.row_number_base, 1);
     assert_eq!(loaded.statistics_digits, 3);
     assert_eq!(loaded.last_export_format, FileType::Parquet);
     assert_eq!(loaded.parquet_compression, ParquetCompression::Brotli);
     assert!(loaded.automatic_update_checks);
     assert_eq!(loaded.show_inspector, Preferences::default().show_inspector);
+}
+
+#[test]
+fn row_height_must_be_one_of_the_settings_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, br#"{"row_height":31.25,"show_row_numbers":false}"#).unwrap();
+    let prefs = load_from(&path);
+    assert_eq!(prefs.row_height, Preferences::default().row_height);
+    assert!(!prefs.show_row_numbers);
 }

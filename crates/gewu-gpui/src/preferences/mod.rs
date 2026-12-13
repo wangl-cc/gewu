@@ -8,6 +8,8 @@ mod file;
 mod window;
 pub(crate) use window::open;
 
+const ROW_HEIGHTS: [f32; 3] = [24., 28., 32.];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum HighContrast {
     #[default]
