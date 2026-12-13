@@ -1,0 +1,74 @@
+name: Flatpak
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'flatpak/**'
+      - 'scripts/package-flatpak.sh'
+      - '.github/workflows/flatpak.yml'
+      - 'assets/icon-light.png'
+      - 'crates/**'
+      - 'tools/**/Cargo.toml'
+      - 'Cargo.*'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'flatpak/**'
+      - 'scripts/package-flatpak.sh'
+      - '.github/workflows/flatpak.yml'
+      - 'assets/icon-light.png'
+      - 'crates/**'
+      - 'tools/**/Cargo.toml'
+      - 'Cargo.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Flatpak build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils dbus-daemon xvfb xauth
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Build the bundle
+        run: dbus-run-session -- scripts/package-flatpak.sh
+      - name: Install the bundle and open a CSV on a virtual X11 display
+        shell: dbus-run-session -- bash -e {0}
+        run: |
+          flatpak install --user --noninteractive --bundle build/flatpak/cc.loongw.Gewu.flatpak
+          # Xvfb has no DRI3 presentation surface, even on a runner with a GPU.
+          timeout 90s xvfb-run -a flatpak run --user --nodevice=dri --env=LIBGL_ALWAYS_SOFTWARE=1 \
+            --command=sh cc.loongw.Gewu -es <<'SMOKE'
+            test "$FLATPAK_ID" = cc.loongw.Gewu
+            test -s /app/share/applications/$FLATPAK_ID.desktop
+            test -s /app/share/metainfo/$FLATPAK_ID.metainfo.xml
+            test -s /app/share/icons/hicolor/512x512/apps/$FLATPAK_ID.png
+            sample=$(mktemp --suffix=.csv)
+            printf "id,label\n1,hello\n" > "$sample"
+            gewu "$sample" &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            # A file enters the recent list only after its table loads.
+            state=${XDG_STATE_HOME:-$XDG_DATA_HOME}/gewu/state.json
+            until test -f "$state" && grep -Fq "$sample" "$state"; do
+              kill -0 "$pid"
+              sleep 1
+            done
+          SMOKE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gewu-linux-x86_64
+          path: build/flatpak/cc.loongw.Gewu.flatpak
+          if-no-files-found: error
+          retention-days: 14
