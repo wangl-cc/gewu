@@ -43,8 +43,13 @@ struct Documents {
 }
 impl Global for Documents {}
 
+/// Build the native application with Gewu's bundled icons.
+pub fn application() -> Application {
+    gpui_kit::application().with_assets(assets::AppAssets)
+}
+
 pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
-    let app = gpui_kit::application().with_assets(assets::AppAssets);
+    let app = application();
     let (send, receive) = async_channel::unbounded();
     app.on_open_urls(move |urls| {
         let paths: Vec<_> = urls
@@ -284,28 +289,32 @@ pub(crate) fn open_document_with_size(
     window_size: Option<Size<Pixels>>,
     cx: &mut App,
 ) -> Option<(AnyWindowHandle, Entity<Document>)> {
-    let mut options = platform::window_options(cx);
-    if let Some(size) = window_size {
-        options.window_bounds = Some(WindowBounds::Windowed(Bounds::new(Point::default(), size)));
-    }
-    open_document(canonical(path), true, options, cx).ok()
+    let bounds = window_size.map(|size| Bounds::new(Point::default(), size));
+    open_document(canonical(path), true, bounds, cx, |document, _, _| document).ok()
 }
 
-fn canonical(path: PathBuf) -> PathBuf {
+pub(crate) fn canonical(path: PathBuf) -> PathBuf {
     path.canonicalize()
         .or_else(|_| std::path::absolute(&path))
         .unwrap_or(path)
 }
 
-/// Open a window for `path`, which must be canonical: windows are found by their path.
-fn open_document(
+/// Open and register a canonical path. A benchmark can wrap the document to measure
+/// painting without taking over native window configuration.
+pub(crate) fn open_document<V: Render>(
     path: PathBuf,
     has_header: bool,
-    options: WindowOptions,
+    bounds: Option<Bounds<Pixels>>,
     cx: &mut App,
-) -> gpui_kit::Result<(AnyWindowHandle, Entity<Document>)> {
+    host: impl FnOnce(Entity<Document>, &mut Window, &mut App) -> Entity<V>,
+) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+    let mut options = platform::window_options(cx);
+    if let Some(bounds) = bounds {
+        options.window_bounds = Some(WindowBounds::Windowed(bounds));
+    }
     let opened = gpui_kit::open_window(options, cx, |window, cx| {
-        cx.new(|cx| Document::new(path.clone(), has_header, window, cx))
+        let document = cx.new(|cx| Document::new(path.clone(), has_header, window, cx));
+        host(document, window, cx)
     })?;
     cx.global_mut::<Documents>().windows.push((path, opened.0));
     Ok(opened)
@@ -340,8 +349,7 @@ fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
         }
         // A mixed selection applies the header policy only to eligible files.
         let has_header = has_header || !supports_header(&path);
-        let options = platform::window_options(cx);
-        if let Err(err) = open_document(path, has_header, options, cx) {
+        if let Err(err) = open_document(path, has_header, None, cx, |document, _, _| document) {
             report_window_error(&err.to_string(), cx);
         }
     }

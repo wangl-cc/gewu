@@ -50,7 +50,7 @@ pub(crate) struct Document {
 }
 
 impl Document {
-    pub(crate) fn new(
+    pub(super) fn new(
         path: PathBuf,
         has_header: bool,
         window: &mut Window,

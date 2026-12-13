@@ -442,41 +442,24 @@ fn main() -> Result<()> {
     if dataset.n_rows() < 100 || dataset.schema().fields().len() < 2 {
         return Err("scrolling benchmark requires at least 100 rows and two columns".into());
     }
-    gpui_kit::application().run(move |cx| {
-        gewu_gpui::examples::init(cx);
-        cx.set_activation_policy(ActivationPolicy::Regular);
-        cx.activate(true);
-        let bounds = Bounds::centered(None, opts.grid.unwrap_or(size(px(1280.), px(800.))), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            ..Default::default()
-        };
-        let opened = gpui_kit::open_window(options, cx, |window, cx| {
-            let document = Document::open(opts.path.clone(), window, cx);
-            let driver = cx.new(|_| {
-                Driver::new(
-                    document,
-                    dataset.n_rows() as u64,
-                    Duration::from_secs(u64::from(opts.count)),
-                )
-            });
-            let task = driver.clone();
-            window
-                .spawn(cx, async move |cx| {
-                    if let Err(error) = run(opts, dataset, task, cx).await {
-                        AsyncApp::update(cx, |cx| support::fail(error, cx));
-                    }
-                })
-                .detach();
-            driver
+    support::run(opts.path.clone(), opts.grid, move |document, window, cx| {
+        let driver = cx.new(|_| {
+            Driver::new(
+                document,
+                dataset.n_rows() as u64,
+                Duration::from_secs(u64::from(opts.count)),
+            )
         });
-        if let Err(error) = opened {
-            support::fail(error, cx);
-        } else {
-            cx.activate(true);
-        }
-    });
-    support::result()
+        let task = driver.clone();
+        window
+            .spawn(cx, async move |cx| {
+                if let Err(error) = run(opts, dataset, task, cx).await {
+                    AsyncApp::update(cx, |cx| support::fail(error, cx));
+                }
+            })
+            .detach();
+        driver
+    })
 }
 
 #[cfg(test)]

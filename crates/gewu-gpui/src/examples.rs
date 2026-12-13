@@ -1,10 +1,14 @@
 //! Entry points the crate's examples and benchmarks drive, outside the product API.
 use std::path::PathBuf;
 
-use gpui_kit::{AnyView, App, AppContext, Entity, Window};
+use gpui_kit::{AnyView, AnyWindowHandle, App, Bounds, Entity, Pixels, Render, Window};
 
-pub use crate::panels::scatter_data_bounds;
+pub use crate::{panels::scatter_data_bounds, shell::application};
 use crate::{preferences::Preferences, shell};
+
+#[cfg(test)]
+#[path = "examples_tests.rs"]
+mod tests;
 
 /// Install Gewu's actions and globals for an example: default preferences with the Inspector
 /// hidden, and recent documents kept in memory.
@@ -22,9 +26,20 @@ pub fn init(cx: &mut App) {
 pub struct Document(Entity<shell::document::Document>);
 
 impl Document {
-    /// Start loading `path`. Requires [`init`].
-    pub fn open(path: PathBuf, window: &mut Window, cx: &mut App) -> Self {
-        Self(cx.new(|cx| shell::document::Document::new(path, true, window, cx)))
+    /// Open a Gewu window with an example-specific host around the document. Requires [`init`].
+    pub fn open_window<V: Render>(
+        path: PathBuf,
+        bounds: Option<Bounds<Pixels>>,
+        cx: &mut App,
+        host: impl FnOnce(Self, &mut Window, &mut App) -> Entity<V>,
+    ) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+        shell::open_document(
+            shell::canonical(path),
+            true,
+            bounds,
+            cx,
+            |document, window, cx| host(Self(document), window, cx),
+        )
     }
 
     pub fn view(&self) -> AnyView {

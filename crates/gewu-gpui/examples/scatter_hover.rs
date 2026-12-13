@@ -235,32 +235,13 @@ fn main() -> Result<()> {
     }
     let mut sampled_rows: Vec<_> = sample.points.iter().map(|p| p.source_row.0).collect();
     sampled_rows.sort_unstable();
-    gpui_kit::application().run(move |cx| {
-        gewu_gpui::examples::init(cx);
-        cx.set_activation_policy(ActivationPolicy::Regular);
-        cx.activate(true);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                None,
-                size(px(1280.), px(800.)),
-                cx,
-            ))),
-            ..Default::default()
-        };
-        if let Err(e) = gpui_kit::open_window(options, cx, |w, cx| {
-            let document = Document::open(path.clone(), w, cx);
-            w.spawn(cx, async move |cx| {
-                if let Err(e) = run(display, sampled_rows, cx).await {
-                    AsyncApp::update(cx, |cx| support::fail(e, cx));
-                }
-            })
-            .detach();
-            cx.new(|_| Host(document))
-        }) {
-            support::fail(e, cx);
-        } else {
-            cx.activate(true);
-        }
-    });
-    support::result()
+    support::run(path, None, move |document, w, cx| {
+        w.spawn(cx, async move |cx| {
+            if let Err(e) = run(display, sampled_rows, cx).await {
+                AsyncApp::update(cx, |cx| support::fail(e, cx));
+            }
+        })
+        .detach();
+        cx.new(|_| Host(document))
+    })
 }
