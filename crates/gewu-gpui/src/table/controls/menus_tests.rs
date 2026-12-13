@@ -189,7 +189,7 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
     assert_eq!(
         w.read(|t| t
             .data
-            .query()
+            .applied_query()
             .sorts
             .iter()
             .map(|s| (s.column, s.descending))
@@ -197,7 +197,7 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
         [(score, true)]
     );
     choose(&mut w, 2, "Clear Column Sort");
-    assert!(w.read(|t| t.data.query().sorts.is_empty()));
+    assert!(w.read(|t| t.data.applied_query().sorts.is_empty()));
     choose(&mut w, 7, "Analyze Column");
     w.ui.update(|window, _| assert_eq!(window.find("Inspect column").value(), Some("score")));
     choose(&mut w, 10, "Hide Column");
@@ -234,7 +234,7 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     // beyond both unavailable clear commands and the separator.
     w.keys("down down down enter");
     assert!(w.read(|table| matches!(table.controls.panel, Some(Panel::Filter { .. }))));
-    assert!(w.read(|table| table.requested_query().sorts.is_empty()));
+    assert!(w.read(|table| table.data.requested_query().sorts.is_empty()));
 }
 
 #[test]

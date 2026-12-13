@@ -1,8 +1,8 @@
 //! Document controls operate on stable column identities and the displayed view snapshot.
-use std::{cell::Cell as ValueCell, collections::HashSet, rc::Rc};
+use std::{cell::Cell as ValueCell, rc::Rc};
 
 pub(crate) use export::ExportSource;
-use gewu_core::{ColumnFilter, ColumnId, Filter, SourceRow};
+use gewu_core::{ColumnId, SourceRow};
 use gpui_kit::{
     base::{self, input::InputState},
     prelude::FluentBuilder,
@@ -26,8 +26,6 @@ mod status;
 pub(super) struct Controls {
     panel: Option<Panel>,
     menu: Option<menus::OpenMenu>,
-    /// Column visibility commits with the query that clears these columns' conditions.
-    pub(super) pending_hides: HashSet<ColumnId>,
     panel_focus: Option<FocusHandle>,
 }
 
@@ -155,14 +153,16 @@ impl TableView {
         }
     }
 
-    /// Row or column coordinates changed. Drop interactions tied to the old grid.
-    pub(super) fn grid_changed(&mut self, cx: &mut Context<Self>) {
-        self.grid.reset_interaction();
+    /// Discard overlays anchored to cells or columns that no longer exist.
+    pub(super) fn dismiss_stale_overlays(&mut self) {
         self.controls.menu = None;
-        if matches!(self.controls.panel, Some(Panel::Cell { .. })) {
+        if matches!(self.controls.panel, Some(Panel::Cell { .. }))
+            || self
+                .filter_panel_column()
+                .is_some_and(|id| self.data.columns.position(id).is_none())
+        {
             self.controls.panel = None;
         }
-        cx.emit(TableEvent::ContextChanged);
     }
 
     pub(super) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
@@ -170,7 +170,7 @@ impl TableView {
             Some(Panel::Filter { editor, .. }) => {
                 editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
             }
-            Some(Panel::Filters) if self.data.query().filters.is_empty() => {
+            Some(Panel::Filters) if self.data.applied_query().filters.is_empty() => {
                 self.controls.panel = None
             }
             _ => {}
@@ -213,6 +213,7 @@ impl TableView {
         };
         let snapshot = self.data.snapshot();
         let requested_filter = self
+            .data
             .requested_query()
             .filters
             .iter()
@@ -262,20 +263,6 @@ impl TableView {
                 },
             );
         layout.bounds.origin + point(px(center), px(super::HEADER_HEIGHT))
-    }
-
-    pub(super) fn set_filter(
-        &mut self,
-        id: ColumnId,
-        filter: Option<Filter>,
-        cx: &mut Context<Self>,
-    ) {
-        self.edit_query(cx, |query| {
-            query.filters.retain(|f| f.column != id);
-            if let Some(filter) = filter {
-                query.filters.push(ColumnFilter { column: id, filter });
-            }
-        });
     }
 
     pub(super) fn panel(

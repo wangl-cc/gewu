@@ -138,7 +138,7 @@ fn invalid_filter_preserves_the_displayed_query_and_recovers_on_edit() {
     w.settle();
     w.read(|t| {
         assert!(Arc::ptr_eq(&original, t.data.view()));
-        assert!(t.requested_query().filters.is_empty());
+        assert!(t.data.requested_query().filters.is_empty());
         assert_eq!(
             t.data
                 .queries()
@@ -226,8 +226,8 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
         window.click(("clear-filter", raw), cx);
         let table = w.table.read(cx);
         assert!(table.data.queries().is_running());
-        assert!(table.requested_query().filters.is_empty());
-        assert_eq!(table.data.query().filters.len(), 1);
+        assert!(table.data.requested_query().filters.is_empty());
+        assert_eq!(table.data.applied_query().filters.len(), 1);
         window.render_frame(cx);
         assert_eq!(window.find("filter-count").label(), Some("1 filter"));
     });

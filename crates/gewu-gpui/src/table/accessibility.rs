@@ -72,7 +72,13 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
                     }
                 });
             });
-        if let Some(sort) = table.data.query().sorts.iter().find(|s| s.column == id) {
+        if let Some(sort) = table
+            .data
+            .applied_query()
+            .sorts
+            .iter()
+            .find(|s| s.column == id)
+        {
             header = header.aria_description(if sort.descending {
                 "Sorted descending"
             } else {

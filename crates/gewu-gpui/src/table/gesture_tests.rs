@@ -342,7 +342,7 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
     let header = w.header(COLUMNS - 1);
     w.click(header, normal);
     assert_eq!(
-        w.read(|t| t.data.query().sorts[0].column),
+        w.read(|t| t.data.applied_query().sorts[0].column),
         w.read(|t| t.data.columns[col(COLUMNS - 1)].id)
     );
     w.click(header, normal);

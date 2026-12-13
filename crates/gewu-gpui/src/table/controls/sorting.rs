@@ -13,6 +13,7 @@ use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
+    table::sort::SortEdit,
     theme::metrics,
     ui::{
         compact, container,
@@ -32,41 +33,20 @@ impl TableView {
         cx.notify();
     }
 
-    pub(super) fn change_sorts(
+    pub(super) fn set_direction(
         &mut self,
-        edit: impl FnOnce(&mut Vec<ColumnSort>),
+        column: ColumnId,
+        descending: bool,
         cx: &mut Context<Self>,
     ) {
-        self.edit_query(cx, |query| edit(&mut query.sorts));
-    }
-
-    pub(super) fn set_direction(&mut self, id: ColumnId, descending: bool, cx: &mut Context<Self>) {
-        self.change_sorts(
-            |sorts| {
-                if let Some(s) = sorts.iter_mut().find(|s| s.column == id) {
-                    s.descending = descending;
-                } else {
-                    sorts.push(ColumnSort {
-                        column: id,
-                        descending,
-                    });
-                }
-            },
+        self.edit_sort(
+            SortEdit::SetDirection(ColumnSort { column, descending }),
             cx,
         );
     }
 
-    fn move_sort(&mut self, id: ColumnId, by: isize, cx: &mut Context<Self>) {
-        self.change_sorts(
-            |sorts| {
-                if let Some(index) = sorts.iter().position(|s| s.column == id)
-                    && let Some(target) = index.checked_add_signed(by).filter(|i| *i < sorts.len())
-                {
-                    sorts.swap(index, target);
-                }
-            },
-            cx,
-        );
+    fn move_sort(&mut self, column: ColumnId, step: isize, cx: &mut Context<Self>) {
+        self.edit_sort(SortEdit::MoveBy { column, step }, cx);
     }
 
     fn sort_choice(
@@ -77,26 +57,14 @@ impl TableView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let replacing = priority
-            .and_then(|i| self.requested_query().sorts.get(i))
+            .and_then(|i| self.data.requested_query().sorts.get(i))
             .map(|rule| rule.column);
 
         let pick = cx.listener(move |t, selected: &ColumnId, _, cx| {
-            let selected = *selected;
-            t.change_sorts(
-                |rules| {
-                    if rules.iter().any(|r| r.column == selected) {
-                        return;
-                    }
-                    if let Some(index) = priority {
-                        if let Some(rule) = rules.get_mut(index) {
-                            rule.column = selected;
-                        }
-                    } else {
-                        rules.push(ColumnSort {
-                            column: selected,
-                            descending: false,
-                        });
-                    }
+            t.edit_sort(
+                SortEdit::Choose {
+                    priority,
+                    column: *selected,
                 },
                 cx,
             );
@@ -146,6 +114,7 @@ impl TableView {
                 MouseButton::Right,
                 cx.listener(move |t, event: &MouseDownEvent, window, cx| {
                     let Some(at) = t
+                        .data
                         .requested_query()
                         .sorts
                         .iter()
@@ -153,7 +122,7 @@ impl TableView {
                     else {
                         return;
                     };
-                    let len = t.requested_query().sorts.len();
+                    let len = t.data.requested_query().sorts.len();
                     let weak = cx.weak_entity();
                     let return_focus = window
                         .focused(cx)
@@ -186,15 +155,10 @@ impl TableView {
                 if drag.document != cx.entity_id() || drag.order != Order::Sorting {
                     return;
                 }
-                t.change_sorts(
-                    |rules| {
-                        if let (Some(from), Some(to)) = (
-                            rules.iter().position(|r| r.column == drag.id),
-                            rules.iter().position(|r| r.column == id),
-                        ) {
-                            let rule = rules.remove(from);
-                            rules.insert(to, rule);
-                        }
+                t.edit_sort(
+                    SortEdit::MoveTo {
+                        column: drag.id,
+                        target: id,
                     },
                     cx,
                 );
@@ -206,7 +170,7 @@ impl TableView {
 
     /// The sort editor. It opens without any rules so the first can be added.
     pub(super) fn sort_summary(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let sorts = &self.requested_query().sorts;
+        let sorts = &self.data.requested_query().sorts;
         let choices = self.sort_choices();
         let mut panel = container::list_popover(
             "sort-summary",
@@ -217,7 +181,7 @@ impl TableView {
         )
         .w(SUMMARY_WIDTH);
         // Keep editing the latest request while the grid and counts show the applied view.
-        if *sorts != self.data.query().sorts {
+        if *sorts != self.data.applied_query().sorts {
             let label = "Sort changes pending";
             panel = panel.child(
                 div()
@@ -270,8 +234,8 @@ impl TableView {
                             cx,
                         )
                         .on_click(cx.listener(move |t, _, w, cx| {
-                            t.change_sorts(|s| s.retain(|r| r.column != id), cx);
-                            let emptied = t.requested_query().sorts.is_empty();
+                            t.edit_sort(SortEdit::Remove(id), cx);
+                            let emptied = t.data.requested_query().sorts.is_empty();
                             t.summary_edited(emptied, w, cx);
                         })),
                     ),
@@ -289,7 +253,7 @@ impl TableView {
                 compact::row_button("clear-sorts", "Clear All Sorting", cx)
                     .child("Clear All Sorting")
                     .on_click(cx.listener(|t, _, w, cx| {
-                        t.change_sorts(Vec::clear, cx);
+                        t.edit_sort(SortEdit::Clear, cx);
                         t.summary_edited(true, w, cx);
                     })),
             )
@@ -355,6 +319,7 @@ impl TableView {
                 .map(|(value, label)| Choice { value, label })
                 .collect(),
             used: self
+                .data
                 .requested_query()
                 .sorts
                 .iter()

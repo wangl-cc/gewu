@@ -100,12 +100,17 @@ impl TableView {
                 } else {
                     crate::table::data::preview(name)
                 };
-                let sorts = &self.data.query().sorts;
+                let sorts = &self.data.applied_query().sorts;
                 let sort = sorts
                     .iter()
                     .position(|s| s.column == id)
                     .map(|i| header::SortMarker::new(sorts[i].descending, i, sorts.len()));
-                let filtered = self.data.query().filters.iter().any(|f| f.column == id);
+                let filtered = self
+                    .data
+                    .applied_query()
+                    .filters
+                    .iter()
+                    .any(|f| f.column == id);
                 let selected = selection.is_some_and(|s| s.columns().contains(&column));
                 let show = filtered
                     || self.grid.header_hover() == Some(HeaderHover::Column(column))

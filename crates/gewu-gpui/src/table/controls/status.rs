@@ -29,7 +29,7 @@ impl TableView {
         let colors = crate::theme::GewuPalette::get(cx);
         let rows = self.data.row_count();
         let columns = crate::counted(self.data.columns.len() as u64, "column");
-        let row_count = if self.data.query().filters.is_empty() {
+        let row_count = if self.data.applied_query().filters.is_empty() {
             crate::counted(rows, "row")
         } else {
             format!(
@@ -99,7 +99,7 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let applied = self.data.query();
+        let applied = self.data.applied_query();
         [
             (Summary::Filters, applied.filters.len()),
             (Summary::Sorts, applied.sorts.len()),
@@ -186,7 +186,7 @@ impl TableView {
             window,
             cx,
         );
-        for entry in &self.data.query().filters {
+        for entry in &self.data.applied_query().filters {
             let id = entry.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
                 continue;
@@ -227,7 +227,7 @@ impl TableView {
             )
             .on_click(cx.listener(move |t, _, w, cx| {
                 t.set_filter(id, None, cx);
-                let emptied = t.requested_query().filters.is_empty();
+                let emptied = t.data.requested_query().filters.is_empty();
                 t.summary_edited(emptied, w, cx);
             }));
             panel = panel.child(
@@ -240,7 +240,7 @@ impl TableView {
                     .child(clear),
             );
         }
-        if self.data.query().filters.len() > 1 {
+        if self.data.applied_query().filters.len() > 1 {
             panel = panel.child(compact::separator(window, cx)).child(
                 compact::row_button("clear-all-filters", "Clear All Filters", cx)
                     .child("Clear All Filters")

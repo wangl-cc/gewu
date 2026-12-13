@@ -21,6 +21,7 @@ mod query;
 mod render;
 mod scroll;
 mod selection;
+mod sort;
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
@@ -28,7 +29,6 @@ use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
 pub(crate) use copy::CopyFailure;
 use data::{TableData, TableQuery};
-use gewu_core::ColumnSort;
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
 use layout::Layout;
@@ -213,7 +213,7 @@ impl TableView {
         });
     }
 
-    fn sync_find_columns(&mut self, reordered: bool, cx: &mut Context<Self>) {
+    fn sync_find_columns(&mut self, change: columns::ColumnChange, cx: &mut Context<Self>) {
         let columns = self
             .data
             .columns
@@ -221,7 +221,7 @@ impl TableView {
             .map(|c| (c.id, c.name.clone().into()))
             .collect();
         self.find
-            .update(cx, |find, cx| find.set_columns(columns, reordered, cx));
+            .update(cx, |find, cx| find.set_columns(columns, change, cx));
         self.refresh_highlights(cx);
     }
 
@@ -271,13 +271,13 @@ impl TableView {
 
     /// Whether the applied or the requested query filters or sorts any column.
     pub(crate) fn has_conditions(&self) -> bool {
-        [self.data.query().as_ref(), self.requested_query()]
+        [self.data.applied_query(), self.data.requested_query()]
             .iter()
             .any(|query| !query.filters.is_empty() || !query.sorts.is_empty())
     }
 
     pub(crate) fn has_requested_filters(&self) -> bool {
-        !self.requested_query().filters.is_empty()
+        !self.data.requested_query().filters.is_empty()
     }
 
     /// The selected column, once the displayed query has settled.

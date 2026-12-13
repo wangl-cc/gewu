@@ -1,8 +1,14 @@
-//! Running the table's query edits through the session and applying a finished result, and
-//! the status bar notice of the last table operation.
+//! Run query jobs and publish row and column changes to the grid, Find and document.
+//! TableData decides when a pending hide takes effect.
 use gewu_app::{QueryCompletion, QueryJob, QueryResult};
+use gewu_core::{ColumnFilter, ColumnId, Filter};
 
-use super::*;
+use super::{
+    columns::{ColumnEdit, ColumnUpdate},
+    data::ColumnOutcome,
+    sort::SortEdit,
+    *,
+};
 
 /// The status bar's report of the last table operation. One slot: a newer report replaces
 /// an older one, and an operation that succeeds clears its own kind of failure.
@@ -13,10 +19,6 @@ pub(super) enum Notice {
 }
 
 impl TableView {
-    pub(super) fn requested_query(&self) -> &TableQuery {
-        self.data.queries().requested()
-    }
-
     /// Advance the requested ordering even while an earlier sort is running.
     pub(super) fn cycle_sort(
         &mut self,
@@ -24,30 +26,12 @@ impl TableView {
         multiple: bool,
         cx: &mut Context<Self>,
     ) {
-        let id = self.data.columns[column].id;
-        self.edit_query(cx, |query| {
-            let sorts = &mut query.sorts;
-            let position = sorts.iter().position(|s| s.column == id);
-            let direction = match position.map(|index| sorts[index].descending) {
-                None => Some(false),
-                Some(false) => Some(true),
-                Some(true) => None,
-            };
-            if !multiple {
-                sorts.clear();
-            }
-            match (position.filter(|_| multiple), direction) {
-                (Some(i), Some(descending)) => sorts[i].descending = descending,
-                (Some(i), None) => {
-                    sorts.remove(i);
-                }
-                (None, Some(descending)) => sorts.push(ColumnSort {
-                    column: id,
-                    descending,
-                }),
-                (None, None) => {}
-            }
-        });
+        let column = self.data.columns[column].id;
+        self.edit_sort(SortEdit::Cycle { column, multiple }, cx);
+    }
+
+    pub(super) fn edit_sort(&mut self, edit: SortEdit, cx: &mut Context<Self>) {
+        self.edit_query(cx, |query| edit.apply(&mut query.sorts));
     }
 
     pub(crate) fn filter_selected(&mut self, cx: &mut Context<Self>) {
@@ -74,6 +58,20 @@ impl TableView {
         }
     }
 
+    pub(super) fn set_filter(
+        &mut self,
+        id: ColumnId,
+        filter: Option<Filter>,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_query(cx, |query| {
+            query.filters.retain(|f| f.column != id);
+            if let Some(filter) = filter {
+                query.filters.push(ColumnFilter { column: id, filter });
+            }
+        });
+    }
+
     pub(crate) fn clear_filters(&mut self, cx: &mut Context<Self>) {
         self.edit_query(cx, |q| q.filters.clear());
     }
@@ -83,7 +81,26 @@ impl TableView {
         cx: &mut Context<Self>,
         edit: impl FnOnce(&mut TableQuery),
     ) {
-        if let Some(mut job) = self.data.edit_query(edit) {
+        let job = self.data.edit_query(edit);
+        self.run_query(job, cx);
+    }
+
+    /// Returns true when the visible order changed immediately.
+    pub(super) fn edit_columns(&mut self, edit: ColumnEdit, cx: &mut Context<Self>) -> bool {
+        match self.data.edit_columns(edit, self.grid.selection()) {
+            ColumnOutcome::Waiting(job) => self.run_query(job, cx),
+            ColumnOutcome::Changed(update) => {
+                self.publish_grid_change(Some(update), cx);
+                cx.notify();
+                return true;
+            }
+            ColumnOutcome::Unchanged => {}
+        }
+        false
+    }
+
+    fn run_query(&mut self, job: Option<QueryJob>, cx: &mut Context<Self>) {
+        if let Some(mut job) = job {
             self.find.update(cx, |find, cx| find.set_view(None, cx));
             self.query_task = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -100,22 +117,17 @@ impl TableView {
     }
 
     fn finish_query(&mut self, result: QueryResult, cx: &mut Context<Self>) -> Option<QueryJob> {
-        match self.data.finish_query(result) {
+        let (completion, columns) = self.data.finish_query(result, self.grid.selection());
+        match completion {
             QueryCompletion::Run(next) => return Some(next),
             QueryCompletion::Ignored => return None,
             QueryCompletion::Installed => {
                 self.grid.set_rows(self.data.row_count());
-                self.set_selection(None, cx);
-                self.apply_pending_hides(cx);
-                self.grid_changed(cx);
+                self.publish_grid_change(columns, cx);
                 self.refresh_query_panel(cx);
             }
-            QueryCompletion::Reverted => {
-                if self.apply_pending_hides(cx) {
-                    self.grid_changed(cx);
-                }
-            }
-            QueryCompletion::Failed => self.controls.pending_hides.clear(),
+            QueryCompletion::Reverted if columns.is_some() => self.publish_grid_change(columns, cx),
+            QueryCompletion::Reverted | QueryCompletion::Failed => {}
         }
         self.query_task = None;
         self.find.update(cx, |find, cx| {
@@ -123,5 +135,20 @@ impl TableView {
         });
         cx.notify();
         None
+    }
+
+    /// Publish one context change even when new rows and a deferred hide arrive together.
+    fn publish_grid_change(&mut self, columns: Option<ColumnUpdate>, cx: &mut Context<Self>) {
+        // Only a column edit within the same row order can carry selection forward.
+        match columns {
+            Some(update) => {
+                self.set_selection(update.selection, cx);
+                self.sync_find_columns(update.change, cx);
+            }
+            None => self.set_selection(None, cx),
+        }
+        self.grid.reset_interaction();
+        self.dismiss_stale_overlays();
+        cx.emit(TableEvent::ContextChanged);
     }
 }

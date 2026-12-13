@@ -1,5 +1,7 @@
 //! The Columns dialog: showing, hiding and reordering columns. Hiding a column that a filter
 //! or sort uses waits for the query that removes those conditions.
+use std::collections::HashSet;
+
 use gewu_core::ColumnId;
 use gpui_kit::{
     assets::IconName,
@@ -14,10 +16,7 @@ use gpui_kit::{
 use super::{ColumnDrag, Order, Panel, Preferences, TableView, button};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
-    table::{
-        columns::{TableColumns, VisibleCol},
-        data::TableQuery,
-    },
+    table::columns::{ColumnEdit, VisibleCol},
     ui::{Checkbox, checkbox_row, compact, container, style::RoleStyles},
 };
 
@@ -42,11 +41,6 @@ fn rule_row(raw: Option<usize>, checkbox: Checkbox) -> base::ObservedElement<Sta
         .child(checkbox.flex_1())
 }
 
-fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
-    query.filters.iter().any(|filter| filter.column == id)
-        || query.sorts.iter().any(|sort| sort.column == id)
-}
-
 fn matches_search(column: &gewu_core::ColumnInfo, query: &str) -> bool {
     query.is_empty() || column.name.to_lowercase().contains(query)
 }
@@ -58,7 +52,7 @@ pub(super) struct ColumnListScroll {
 }
 
 pub(super) struct HideConfirmation {
-    ids: Vec<ColumnId>,
+    ids: HashSet<ColumnId>,
     skip_future: bool,
 }
 
@@ -123,7 +117,7 @@ impl TableView {
                 if all_shown {
                     t.request_hide(&matching, w, cx);
                 } else {
-                    t.set_visible(&matching, true, cx);
+                    t.edit_columns(ColumnEdit::Show(matching.iter().copied().collect()), cx);
                 }
             }),
         )
@@ -170,9 +164,7 @@ impl TableView {
                             .disabled(self.data.columns.is_in_source_order())
                             .mr_auto()
                             .on_click(cx.listener(|t, _, _, cx| {
-                                if t.change_columns(true, TableColumns::restore_source_order, cx) {
-                                    cx.notify();
-                                }
+                                t.edit_columns(ColumnEdit::RestoreOrder, cx);
                             })),
                     )
                     .child(
@@ -207,7 +199,7 @@ impl TableView {
                 if t.data.columns.position(id).is_some() {
                     t.request_hide(&[id], w, cx);
                 } else {
-                    t.set_visible(&[id], true, cx);
+                    t.edit_columns(ColumnEdit::Show([id].into()), cx);
                 }
             }),
         )
@@ -349,16 +341,8 @@ impl TableView {
             .filter(|c| confirmation.ids.contains(&c.id))
             .map(|c| format!("“{}”", c.name))
             .collect::<Vec<_>>();
-        let conditions = [self.requested_query(), self.data.query().as_ref()];
-        let sorted = conditions
-            .iter()
-            .any(|q| q.sorts.iter().any(|s| confirmation.ids.contains(&s.column)));
-        let filtered = conditions.iter().any(|q| {
-            q.filters
-                .iter()
-                .any(|f| confirmation.ids.contains(&f.column))
-        });
-        let removed = match (sorted, filtered) {
+        let conditions = self.data.conditions_on(&confirmation.ids);
+        let removed = match (conditions.sorted, conditions.filtered) {
             (true, true) => "filtering and sorting",
             (true, false) => "sorting",
             _ => "filtering",
@@ -469,7 +453,7 @@ impl TableView {
         if confirmation.skip_future {
             Preferences::update(cx, |p| p.skip_hide_warning = true);
         }
-        self.set_visible(&confirmation.ids, false, cx);
+        self.edit_columns(ColumnEdit::Hide(confirmation.ids), cx);
         self.focus_panel(window, cx);
         cx.notify();
     }
@@ -480,53 +464,19 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hiding_clears_conditions(ids) && !Preferences::get(cx).skip_hide_warning {
+        let ids = ids.iter().copied().collect();
+        if self.data.conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning {
             if let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel {
                 *confirm = Some(HideConfirmation {
-                    ids: ids.to_owned(),
+                    ids,
                     skip_future: false,
                 });
                 self.focus_panel(window, cx);
                 cx.notify();
             }
         } else {
-            self.set_visible(ids, false, cx);
+            self.edit_columns(ColumnEdit::Hide(ids), cx);
         }
-    }
-
-    fn hiding_clears_conditions(&self, ids: &[ColumnId]) -> bool {
-        ids.iter().any(|&id| {
-            uses_column(self.data.query(), id) || uses_column(self.requested_query(), id)
-        })
-    }
-
-    fn set_visible(&mut self, ids: &[ColumnId], visible: bool, cx: &mut Context<Self>) {
-        if visible {
-            self.controls.pending_hides.retain(|id| !ids.contains(id));
-        } else if self.hiding_clears_conditions(ids) {
-            self.controls.pending_hides.extend(ids);
-            self.edit_query(cx, |query| {
-                query.filters.retain(|f| !ids.contains(&f.column));
-                query.sorts.retain(|s| !ids.contains(&s.column));
-            });
-            return;
-        }
-        self.change_columns(
-            false,
-            |columns| columns.set_visible(ids.iter().copied().collect(), visible),
-            cx,
-        );
-        cx.notify();
-    }
-
-    pub(in crate::table) fn apply_pending_hides(&mut self, cx: &mut Context<Self>) -> bool {
-        let mut ids = std::mem::take(&mut self.controls.pending_hides);
-        if ids.is_empty() {
-            return false;
-        }
-        // A subsequent edit can restore a condition before the cleanup query finishes.
-        ids.retain(|&id| !uses_column(self.data.query(), id));
-        self.update_columns(false, |columns| columns.set_visible(ids, false), cx)
     }
 
     fn move_column(&mut self, id: ColumnId, by: isize, cx: &mut Context<Self>) {
@@ -545,7 +495,7 @@ impl TableView {
         to: VisibleCol,
         cx: &mut Context<Self>,
     ) {
-        if !self.change_columns(true, |columns| columns.move_to(from, to), cx) {
+        if !self.edit_columns(ColumnEdit::Move { from, to }, cx) {
             return;
         }
         if let Some(Panel::Columns { list, search, .. }) = &self.controls.panel {
@@ -563,55 +513,5 @@ impl TableView {
             };
             list.scroll.scroll_to_item(row);
         }
-        cx.notify();
-    }
-
-    fn change_columns(
-        &mut self,
-        reordered: bool,
-        update: impl FnOnce(&mut TableColumns) -> bool,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if !self.update_columns(reordered, update, cx) {
-            return false;
-        }
-        self.grid_changed(cx);
-        true
-    }
-
-    fn update_columns(
-        &mut self,
-        reordered: bool,
-        update: impl FnOnce(&mut TableColumns) -> bool,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let selected = self.grid.selection().map(|s| {
-            (
-                s.clone(),
-                self.data.columns[s.anchor.column].id,
-                self.data.columns[s.head.column].id,
-            )
-        });
-        if !update(&mut self.data.columns) {
-            return false;
-        }
-        let columns = &self.data.columns;
-        if self
-            .filter_panel_column()
-            .is_some_and(|id| columns.position(id).is_none())
-        {
-            self.controls.panel = None;
-        }
-        let selection =
-            selected
-                .filter(|_| !columns.is_empty())
-                .map(|(mut selection, anchor, head)| {
-                    selection.anchor.column = columns.position(anchor).unwrap_or(VisibleCol::FIRST);
-                    selection.head.column = columns.position(head).unwrap_or(VisibleCol::FIRST);
-                    selection
-                });
-        self.set_selection(selection, cx);
-        self.sync_find_columns(reordered, cx);
-        true
     }
 }

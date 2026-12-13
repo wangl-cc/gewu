@@ -83,7 +83,7 @@ impl TableView {
         }
         let details = self
             .data
-            .query()
+            .applied_query()
             .filters
             .iter()
             .find(|f| f.column == column.id)
@@ -96,7 +96,7 @@ impl TableView {
             })
             .unwrap_or_else(|| column.technical_type.clone());
         let mut tip = format!("{} · {details}", crate::table::data::preview(&column.name));
-        let sorts = &self.data.query().sorts;
+        let sorts = &self.data.applied_query().sorts;
         if let Some((i, sort)) = sorts
             .iter()
             .enumerate()
@@ -187,7 +187,7 @@ impl TableView {
                 row: gewu_core::ViewRow(row),
                 column,
             };
-            if let Some(Some(text)) = self.data.cell_preview(cell) {
+            if let Some(data::CellValue::Text(text)) = self.data.cell_preview(cell) {
                 width =
                     width.max(measure(&text, self.prefs.font_size, FontWeight::NORMAL) + 2. * PAD);
             }

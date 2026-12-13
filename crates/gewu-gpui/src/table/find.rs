@@ -15,6 +15,7 @@ use gpui_kit::{
     *,
 };
 
+use super::columns::ColumnChange;
 use crate::ui::style::RoleStyles;
 
 pub(crate) const TYPING_DELAY: Duration = Duration::from_millis(150);
@@ -103,12 +104,13 @@ impl FindController {
         self.restart(work, cx);
     }
 
-    pub(crate) fn set_columns(
+    pub(super) fn set_columns(
         &mut self,
         columns: Vec<(ColumnId, SharedString)>,
-        retain_match: bool,
+        change: ColumnChange,
         cx: &mut Context<Self>,
     ) {
+        let retain_match = change == ColumnChange::Reordered;
         let work = self
             .session
             .set_columns(columns.iter().map(|(id, _)| *id).collect(), retain_match);

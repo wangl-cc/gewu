@@ -123,7 +123,7 @@ impl Render for TableView {
             );
         let colors = crate::theme::GewuPalette::get(cx);
         let table = if self.data.row_count() == 0
-            && let Some(filter) = self.data.query().filters.first()
+            && let Some(filter) = self.data.applied_query().filters.first()
         {
             let column = filter.column;
             div()

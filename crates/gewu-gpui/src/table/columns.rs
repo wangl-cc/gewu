@@ -5,6 +5,27 @@ use std::{collections::HashSet, ops::Index};
 use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::SharedString;
 
+use super::selection::Selection;
+
+/// A change to the visible order. Widths stay with their schema entries.
+pub(super) enum ColumnEdit {
+    Move { from: VisibleCol, to: VisibleCol },
+    RestoreOrder,
+    Show(HashSet<ColumnId>),
+    Hide(HashSet<ColumnId>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum ColumnChange {
+    Reordered,
+    Visibility,
+}
+
+pub(super) struct ColumnUpdate {
+    pub change: ColumnChange,
+    pub selection: Option<Selection>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ColumnWidth {
     Unmeasured,
@@ -163,25 +184,55 @@ impl TableColumns {
         }
     }
 
-    pub(super) fn set_visible(&mut self, mut requested: HashSet<ColumnId>, visible: bool) -> bool {
-        let previous = self.order.len();
-        if visible {
-            for &slot in &self.order {
-                requested.remove(&self.schema[slot].info.id);
+    /// Resolve both endpoints by stable ID across a change in visible coordinates.
+    /// A hidden endpoint falls back to the first column; an empty grid loses selection.
+    pub(super) fn edit(
+        &mut self,
+        edit: ColumnEdit,
+        selection: Option<&Selection>,
+    ) -> Option<ColumnUpdate> {
+        let endpoints = selection.map(|s| (s, self[s.anchor.column].id, self[s.head.column].id));
+        let change = match edit {
+            ColumnEdit::Move { from, to } => {
+                self.move_to(from, to).then_some(ColumnChange::Reordered)?
             }
-            self.order.extend(
-                self.schema.iter().enumerate().filter_map(|(slot, column)| {
-                    requested.contains(&column.info.id).then_some(slot)
-                }),
-            );
-        } else {
-            self.order
-                .retain(|&slot| !requested.contains(&self.schema[slot].info.id));
-        }
-        self.order.len() != previous
+            ColumnEdit::RestoreOrder => self
+                .restore_source_order()
+                .then_some(ColumnChange::Reordered)?,
+            ColumnEdit::Show(ids) => self.show(ids).then_some(ColumnChange::Visibility)?,
+            ColumnEdit::Hide(ids) => {
+                let previous = self.len();
+                self.order
+                    .retain(|&slot| !ids.contains(&self.schema[slot].info.id));
+                (self.len() != previous).then_some(ColumnChange::Visibility)?
+            }
+        };
+        let selection = endpoints
+            .filter(|_| !self.is_empty())
+            .map(|(original, anchor, head)| {
+                let mut selection = original.clone();
+                selection.anchor.column = self.position(anchor).unwrap_or(VisibleCol::FIRST);
+                selection.head.column = self.position(head).unwrap_or(VisibleCol::FIRST);
+                selection
+            });
+        Some(ColumnUpdate { change, selection })
     }
 
-    pub(super) fn move_to(&mut self, from: VisibleCol, to: VisibleCol) -> bool {
+    fn show(&mut self, mut requested: HashSet<ColumnId>) -> bool {
+        let previous = self.len();
+        for &slot in &self.order {
+            requested.remove(&self.schema[slot].info.id);
+        }
+        self.order.extend(
+            self.schema
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, column)| requested.contains(&column.info.id).then_some(slot)),
+        );
+        self.len() != previous
+    }
+
+    fn move_to(&mut self, from: VisibleCol, to: VisibleCol) -> bool {
         if from == to || from.0 >= self.len() || to.0 >= self.len() {
             return false;
         }
@@ -195,7 +246,7 @@ impl TableColumns {
     }
 
     /// Restore the relative source order of the visible columns.
-    pub(super) fn restore_source_order(&mut self) -> bool {
+    fn restore_source_order(&mut self) -> bool {
         if self.is_in_source_order() {
             return false;
         }

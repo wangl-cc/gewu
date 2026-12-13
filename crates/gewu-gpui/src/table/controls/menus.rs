@@ -16,7 +16,7 @@ use crate::{
         AnalyzeColumn, AnalyzeSelectedColumn, ClearColumnFilter, ClearColumnSort, ClearSorting,
         CopyCell, EditFilter, FilterColumn, HideColumn, ManageColumns, SortColumn, ViewCell,
     },
-    table::{HEADER_HEIGHT, grid::GridHit},
+    table::{HEADER_HEIGHT, grid::GridHit, sort::SortEdit},
     theme::metrics,
     ui::{container, style::RoleStyles},
 };
@@ -122,7 +122,7 @@ impl TableView {
         let target = cell.map(|cell| (cell.row, column_id));
         let focus = self.focus.clone();
         // Which commands apply to this column, decided once from the requested query.
-        let query = self.requested_query();
+        let query = self.data.requested_query();
         let has_sort = query.sorts.iter().any(|s| s.column == column_id);
         let sorted = !query.sorts.is_empty();
         let filtered = query.filters.iter().any(|f| f.column == column_id);
@@ -270,11 +270,12 @@ impl TableView {
         view.on_action(
             cx.listener(|t, a: &SortColumn, _, cx| t.set_direction(a.column, a.descending, cx)),
         )
-        .on_action(cx.listener(|t, a: &ClearColumnSort, _, cx| {
-            let id = a.column;
-            t.change_sorts(|s| s.retain(|r| r.column != id), cx)
-        }))
-        .on_action(cx.listener(|t, _: &ClearSorting, _, cx| t.change_sorts(Vec::clear, cx)))
+        .on_action(
+            cx.listener(|t, a: &ClearColumnSort, _, cx| {
+                t.edit_sort(SortEdit::Remove(a.column), cx)
+            }),
+        )
+        .on_action(cx.listener(|t, _: &ClearSorting, _, cx| t.edit_sort(SortEdit::Clear, cx)))
         .on_action(cx.listener(|t, a: &FilterColumn, w, cx| t.filter_column(a.column, w, cx)))
         .on_action(cx.listener(|t, a: &ClearColumnFilter, _, cx| t.set_filter(a.column, None, cx)))
         .on_action(cx.listener(|t, a: &HideColumn, w, cx| {
