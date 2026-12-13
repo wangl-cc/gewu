@@ -618,6 +618,57 @@ fn dragging_range_handles_adjusts_bounds_independently() {
 }
 
 #[test]
+fn range_handles_keep_manual_bounds_between_bin_edges() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("manual-bounds.csv");
+    let rows = (0..400).map(|i| format!("{i}\n")).collect::<String>();
+    std::fs::write(&path, format!("value\n{rows}")).unwrap();
+    let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
+    let column = snapshot.dataset().column_infos()[0].clone();
+    let app = TestAppContext::single();
+    let initial = Filter::range(Some("13".into()), Some("76".into()), true);
+    let (mut ui, submitted, _events) =
+        open_filter_editor(&app, snapshot.clone(), column, Some(initial.clone()));
+    let apply = |ui: &mut VisualTestContext| {
+        ui.update(|w, cx| w.click("apply-filter", cx));
+        settle(ui);
+        submitted.borrow_mut().take().unwrap()
+    };
+    let row_count = |(column, filter): (_, Option<Filter>)| {
+        let filter = gewu_core::ColumnFilter {
+            column,
+            filter: filter.unwrap(),
+        };
+        snapshot.dataset().filter(&[filter]).unwrap().row_count()
+    };
+    ui.update(|w, cx| w.click("range-handle-min", cx));
+    settle(&mut ui);
+    assert_eq!(apply(&mut ui).1, Some(initial));
+
+    // The lower endpoint lies inside the second bin. Only the maximum snaps to 59.
+    ui.update(|w, cx| w.drag_to("range-handle-max", ("range-bin", 5usize), cx));
+    settle(&mut ui);
+    assert_eq!(row_count(apply(&mut ui)), 47);
+    ui.update(|w, cx| {
+        let handle = w.find("range-handle-max").bounds();
+        let bin = w.find(("range-bin", 5usize)).bounds();
+        assert!((handle.center().x - bin.right()).abs() <= px(1.));
+        w.click("Maximum", cx);
+        w.press("cmd-a", cx);
+        w.input("76", cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| w.drag_to("range-handle-min", ("range-bin", 2usize), cx));
+    settle(&mut ui);
+    assert_eq!(row_count(apply(&mut ui)), 57);
+
+    // Crossing a snapped minimum clamps the maximum to that bin, preserving the minimum.
+    ui.update(|w, cx| w.drag_to("range-handle-max", ("range-bin", 0usize), cx));
+    settle(&mut ui);
+    assert_eq!(row_count(apply(&mut ui)), 10);
+}
+
+#[test]
 fn brushed_dates_show_calendar_labels_and_submit_exact_bounds_after_reopening() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("dates.csv");

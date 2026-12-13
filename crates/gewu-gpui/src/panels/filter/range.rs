@@ -277,7 +277,8 @@ impl FilterEditor {
                         .h(hairline)
                         .bg(colors.grid),
                 );
-            let selected = self.selected_bins(cx);
+            let edges = self.bin_edges(cx);
+            let selected = edges.span();
             for (i, count) in h.histogram.counts.iter().enumerate() {
                 let height = charts::bar_height(*count, peak, self.log_counts) * 0.90;
                 let (a, b) = charts::bin_fraction(&h.histogram, i);
@@ -354,15 +355,18 @@ impl FilterEditor {
                         .test_support(),
                 );
             }
-            let (left, right, active_selection) = match selected {
-                Some((first, last)) => (
+            let first = edges.first.unwrap_or(0);
+            let last = edges.last.unwrap_or(bins - 1);
+            let (left, right) = if first <= last {
+                (
                     charts::bin_fraction(&h.histogram, first).0,
                     charts::bin_fraction(&h.histogram, last).1,
-                    true,
-                ),
-                None => (0., 1., false),
+                )
+            } else {
+                // Keep both handles reachable while the typed range is reversed.
+                (0., 1.)
             };
-            let (edge, ink) = if active_selection {
+            let (edge, ink) = if selected.is_some() {
                 (cues.brush_outline.max(px(1.5)), colors.accent_ink)
             } else {
                 (hairline, colors.muted_foreground)
@@ -371,10 +375,14 @@ impl FilterEditor {
                 ("range-handle-min", "Adjust minimum bound", left, false),
                 ("range-handle-max", "Adjust maximum bound", right, true),
             ] {
-                let dragged = selected.is_some_and(|(first, last)| {
-                    let anchor = if is_end { first } else { last };
-                    matches!(self.drag, Some(Brush::Extend { anchor: a }) if a == anchor)
-                });
+                let gesture = if is_end {
+                    Brush::Maximum { first }
+                } else {
+                    Brush::Minimum { last }
+                };
+                let anchor = if is_end { first } else { last };
+                let dragged = self.drag == Some(gesture)
+                    || (selected.is_some() && self.drag == Some(Brush::Extend { anchor }));
                 let line = div()
                     .absolute()
                     .top_0()
@@ -422,8 +430,9 @@ impl FilterEditor {
                     }))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |editor, _, window, cx| {
-                            editor.start_handle_drag(is_end, window, cx);
+                        cx.listener(move |editor, _, _, cx| {
+                            editor.drag = Some(gesture);
+                            cx.notify();
                             cx.stop_propagation();
                         }),
                     );

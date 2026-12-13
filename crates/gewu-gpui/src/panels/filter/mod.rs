@@ -31,8 +31,14 @@ pub(crate) enum FilterEvent {
     Close,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq)]
 enum Brush {
+    Minimum {
+        last: usize,
+    },
+    Maximum {
+        first: usize,
+    },
     Extend {
         anchor: usize,
     },
@@ -44,9 +50,12 @@ enum Brush {
 }
 
 impl Brush {
-    fn span(self, at: usize, n: usize) -> (usize, usize) {
+    /// Only the endpoints controlled by this gesture snap to bin edges.
+    fn edits(self, at: usize, n: usize) -> (Option<usize>, Option<usize>) {
         match self {
-            Self::Extend { anchor } => (anchor.min(at), anchor.max(at)),
+            Self::Minimum { last } => (Some(at.min(last)), None),
+            Self::Maximum { first } => (None, Some(at.max(first))),
+            Self::Extend { anchor } => (Some(anchor.min(at)), Some(anchor.max(at))),
             Self::Pan {
                 start,
                 lower,
@@ -55,11 +64,24 @@ impl Brush {
                 let shift = (at as isize - start as isize)
                     .clamp(-(lower as isize), (n - 1 - upper) as isize);
                 (
-                    lower.saturating_add_signed(shift),
-                    upper.saturating_add_signed(shift),
+                    Some(lower.saturating_add_signed(shift)),
+                    Some(upper.saturating_add_signed(shift)),
                 )
             }
         }
+    }
+}
+
+/// A typed bound may fall between bins. Its opposite handle can still follow the brush.
+#[derive(Default)]
+struct BinEdges {
+    first: Option<usize>,
+    last: Option<usize>,
+}
+
+impl BinEdges {
+    fn span(&self) -> Option<(usize, usize)> {
+        self.first.zip(self.last).filter(|(a, b)| a <= b)
     }
 }
 
@@ -246,28 +268,30 @@ impl FilterEditor {
         }
     }
 
-    fn selected_bins(&self, cx: &App) -> Option<(usize, usize)> {
-        let h = self.preview()?;
+    fn bin_edges(&self, cx: &App) -> BinEdges {
+        let Some(h) = self.preview() else {
+            return BinEdges::default();
+        };
         let low = self.low.read(cx).value();
         let high = self.high.read(cx).value();
         if low.is_empty() && high.is_empty() {
-            return None;
+            return BinEdges::default();
         }
-        let a = if low.is_empty() {
-            0
+        let first = if low.is_empty() {
+            Some(0)
         } else {
             h.ranges
                 .iter()
-                .position(|b| b.min.as_ref().is_some_and(|v| v.value == low.as_ref()))?
+                .position(|b| b.min.as_ref().is_some_and(|v| v.value == low.as_ref()))
         };
-        let b = if high.is_empty() {
-            h.ranges.len().checked_sub(1)?
+        let last = if high.is_empty() {
+            h.ranges.len().checked_sub(1)
         } else {
             h.ranges
                 .iter()
-                .rposition(|b| b.max.as_ref().is_some_and(|v| v.value == high.as_ref()))?
+                .rposition(|b| b.max.as_ref().is_some_and(|v| v.value == high.as_ref()))
         };
-        (a <= b).then_some((a, b))
+        BinEdges { first, last }
     }
 
     fn start_brush(
@@ -277,7 +301,7 @@ impl FilterEditor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.drag = Some(match self.selected_bins(cx) {
+        self.drag = Some(match self.bin_edges(cx).span() {
             Some((a, b)) if extend => Brush::Extend {
                 anchor: if at.abs_diff(a) < at.abs_diff(b) {
                     b
@@ -318,51 +342,33 @@ impl FilterEditor {
         self.drag = None;
     }
 
-    pub(super) fn start_handle_drag(
-        &mut self,
-        is_end: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let n = self.preview().map_or(0, |h| h.ranges.len());
-        let Some(last_index) = n.checked_sub(1) else {
-            return;
-        };
-        let (first, last) = self.selected_bins(cx).unwrap_or((0, last_index));
-        let (anchor, at) = if is_end { (first, last) } else { (last, first) };
-        self.drag = Some(Brush::Extend { anchor });
-        self.brush(at, window, cx);
-    }
-
     fn brush(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(drag), Some(histogram)) = (self.drag, self.preview()) else {
             return;
         };
-        let (a, b) = drag.span(index, histogram.ranges.len());
-        let (Some(first), Some(last)) = (histogram.ranges.get(a), histogram.ranges.get(b)) else {
-            return;
-        };
+        let (first, last) = drag.edits(index, histogram.ranges.len());
         // Only the exact Core text goes back to the query, including Decimal256 and nanoseconds.
+        let bound = |edge: &Option<gewu_core::RangeBound>| {
+            edge.as_ref().map(|b| b.value.clone()).unwrap_or_default()
+        };
         let low = first
-            .min
-            .as_ref()
-            .map(|b| b.value.clone())
-            .unwrap_or_default();
+            .and_then(|i| histogram.ranges.get(i))
+            .map(|bin| bound(&bin.min));
         let high = last
-            .max
-            .as_ref()
-            .map(|b| b.value.clone())
-            .unwrap_or_default();
-        if self.low.read(cx).value().as_ref() == low && self.high.read(cx).value().as_ref() == high
+            .and_then(|i| histogram.ranges.get(i))
+            .map(|bin| bound(&bin.max));
+        for (index, (input, edit)) in [(&self.low, low), (&self.high, high)]
+            .into_iter()
+            .enumerate()
         {
-            return;
+            if let Some(exact) = edit
+                && input.read(cx).value().as_ref() != exact
+            {
+                self.brushed_bounds[index] = Some(exact.clone());
+                input.update(cx, |input, cx| input.set_value(exact, window, cx));
+                cx.notify();
+            }
         }
-        self.brushed_bounds = [Some(low.clone()), Some(high.clone())];
-        self.low
-            .update(cx, |input, cx| input.set_value(low, window, cx));
-        self.high
-            .update(cx, |input, cx| input.set_value(high, window, cx));
-        cx.notify();
     }
 
     fn select_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
