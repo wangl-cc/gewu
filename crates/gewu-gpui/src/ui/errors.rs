@@ -54,7 +54,9 @@ pub(crate) fn export_failure_message(failure: &crate::shell::ExportFailure) -> S
 pub(crate) fn picker_message(error: &crate::shell::PickerError) -> String {
     use crate::shell::PickerError;
     match error {
+        #[cfg(target_os = "macos")]
         PickerError::NotMainThread => "The file picker needs the main thread.".into(),
+        #[cfg(target_os = "macos")]
         PickerError::Unavailable => "macOS could not open the file picker.".into(),
         PickerError::Prompt(error) => format!("Could not show the file picker. {error}"),
     }

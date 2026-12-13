@@ -4,6 +4,8 @@ How the window behaves. [Find and filtering](search-and-filter.md) covers what F
 
 ## Workspace
 
+On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Ctrl+O opens files, Ctrl+Shift+E exports, Ctrl+F starts Find and Ctrl+G or Ctrl+Shift+G moves between matches. In the grid, Ctrl+A selects all and Ctrl+C copies the selection. Ctrl+Comma opens settings, Ctrl+W closes the current window and Ctrl+Q quits.
+
 View > Show Chart Inspector opens the chart directly. View > Analyze Selected Column (Command-Option-I) opens the Column page for the current table column. Command-Option-R toggles source row numbers across document windows.
 
 On macOS the document name, Find field and Inspector toggle are vertically centered in a single title-bar row. The status bar shows the row and column counts. The native window controls stay reachable at narrow widths. Workbooks show scrollable worksheet tabs on the left of the status bar and document status on the right. For CSV, TSV and XLSX, File > Import Options… lets you change whether the first row supplies the column names, including after opening a file from Finder.

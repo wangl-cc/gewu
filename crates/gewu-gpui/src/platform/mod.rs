@@ -31,6 +31,8 @@ fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
     let bounds = WindowBounds::centered(size, cx);
     WindowOptions {
         window_bounds: Some(bounds),
+        #[cfg(target_os = "linux")]
+        app_id: Some("cc.loongw.Gewu".into()),
         focus: true,
         ..WindowOptions::default()
     }

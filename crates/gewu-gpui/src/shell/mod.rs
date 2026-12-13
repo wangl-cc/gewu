@@ -153,6 +153,15 @@ pub(crate) fn install_file_actions(
         KeyBinding::new("cmd-alt-h", HideOthers, None),
         KeyBinding::new("cmd-q", Quit, None),
     ]);
+    // GPUI maps cmd to Super on Linux, which the desktop often intercepts.
+    if cx.platform_info().os == OperatingSystem::Linux {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-o", OpenFiles, None),
+            KeyBinding::new("ctrl-,", Preferences, None),
+            KeyBinding::new("ctrl-w", CloseWindow, None),
+            KeyBinding::new("ctrl-q", Quit, None),
+        ]);
+    }
     cx.observe_global::<crate::preferences::Preferences>(|cx| update_menus(cx))
         .detach();
     update_menus(cx);

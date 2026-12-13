@@ -9,6 +9,35 @@ use super::{Document, Session, displayed_rows, fixture};
 use crate::shell::{Documents, ImportOptions, OpenFiles, import::Load};
 
 #[test]
+fn linux_control_shortcuts_reach_the_open_and_export_prompts() {
+    use gpui_kit::{OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext};
+
+    let mut app = TestAppContext::single();
+    app.set_platform_info(PlatformInfo {
+        os: OperatingSystem::Linux,
+        target: PlatformTarget::Native,
+    });
+    let (handle, _) = app.update(|cx| {
+        crate::shell::init_session(Default::default(), cx);
+        crate::shell::open_document_with_size(fixture("multi-sheet.xlsx"), None, cx).unwrap()
+    });
+    app.run_until_parked();
+    let mut ui = VisualTestContext::from_window(handle, &app);
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        w.press("ctrl-o", cx);
+    });
+    ui.run_until_parked();
+    assert!(app.did_prompt_for_paths());
+    app.simulate_path_prompt_response(|_| None);
+    ui.run_until_parked();
+    ui.update(|w, cx| w.press("ctrl-shift-e", cx));
+    ui.run_until_parked();
+    assert!(app.did_prompt_for_new_path());
+    app.quit();
+}
+
+#[test]
 fn picker_finder_and_file_drop_share_window_identity() {
     let session = Session::new();
     let file = fixture("multi-sheet.xlsx");

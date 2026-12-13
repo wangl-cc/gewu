@@ -1,7 +1,7 @@
 //! Keyboard commands are scoped to the document, the focused grid, scatter plot, range
 //! histogram or rule of an ordered list.
 use gewu_core::{ColumnId, ViewRow};
-use gpui_kit::{Action, App, KeyBinding, base::input};
+use gpui_kit::{Action, App, KeyBinding, OperatingSystem, base::input};
 
 gpui_kit::actions!(gewu, [
     FilterSelection,
@@ -156,6 +156,16 @@ pub(crate) fn init(cx: &mut App) {
         KeyBinding::new("alt-up", MoveRuleEarlier, rule),
         KeyBinding::new("alt-down", MoveRuleLater, rule),
     ]);
+    if cx.platform_info().os == OperatingSystem::Linux {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-a", input::SelectAll, table),
+            KeyBinding::new("ctrl-c", input::Copy, table),
+            KeyBinding::new("ctrl-f", input::Search, document),
+            KeyBinding::new("ctrl-g", FindNext, document),
+            KeyBinding::new("ctrl-shift-g", FindPrevious, document),
+            KeyBinding::new("ctrl-shift-e", ExportTable, document),
+        ]);
+    }
     for (key, shifted, motion) in [
         ("up", "shift-up", Motion::Up),
         ("down", "shift-down", Motion::Down),

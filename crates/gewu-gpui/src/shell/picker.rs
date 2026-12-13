@@ -7,8 +7,10 @@ use super::{Documents, open_with_header, report_window_error};
 
 /// Why the picker could not offer files.
 pub(crate) enum PickerError {
+    #[cfg(target_os = "macos")]
     NotMainThread,
     /// AppKit did not create an open panel.
+    #[cfg(target_os = "macos")]
     Unavailable,
     Prompt(Box<dyn std::error::Error + Send + Sync>),
 }
