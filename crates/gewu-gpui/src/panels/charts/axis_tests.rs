@@ -2,6 +2,71 @@ use gewu_core::TimeUnit;
 
 use super::*;
 
+fn tick_labels(values: [f64; 2], kind: ScatterAxisKind, scale: AxisScale) -> Vec<String> {
+    Axis::for_points(&values, |i| values[i].to_string(), kind, scale, false, 4)
+        .unwrap()
+        .ticks
+        .iter()
+        .map(|t| t.label.text(0))
+        .collect()
+}
+
+#[test]
+fn close_numeric_ticks_remain_distinct_and_in_order() {
+    let labels = tick_labels(
+        [9_999.8, 10_000.1],
+        ScatterAxisKind::Number,
+        AxisScale::Log10,
+    );
+    assert!(labels[0].parse::<f64>().unwrap() < labels[1].parse::<f64>().unwrap());
+    assert_eq!(
+        tick_labels([10010., 10013.], ScatterAxisKind::Number, AxisScale::Linear),
+        ["10010", "10011", "10012", "10013"]
+    );
+    for scale in [AxisScale::Linear, AxisScale::Log10] {
+        let labels = tick_labels(
+            [1.00000000000001, 1.00000000000004],
+            ScatterAxisKind::Number,
+            scale,
+        );
+        assert!(labels.len() >= 2);
+        assert!(
+            labels
+                .iter()
+                .map(|s| s.parse::<f64>().unwrap())
+                .is_sorted_by(|a, b| a < b)
+        );
+    }
+}
+
+#[test]
+fn timestamp_ticks_use_the_distance_between_ticks() {
+    let kind = ScatterAxisKind::DateTime {
+        unit: TimeUnit::Second,
+    };
+    assert_eq!(tick_labels([0., 60.], kind, AxisScale::Linear), [
+        "00:00:00", "00:00:20", "00:00:40", "00:01:00"
+    ]);
+    for values in [[0., 1e-9], [0., 1.], [86_370., 86_430.], [
+        1_735_689_570.,
+        1_735_689_630.,
+    ]] {
+        let ticks = tick_labels(values, kind, AxisScale::Linear);
+        assert!(ticks.len() >= 2);
+        assert!(ticks.iter().is_sorted_by(|a, b| a < b), "{ticks:?}");
+    }
+    assert_eq!(
+        tick_labels(
+            [0., 86_400.],
+            ScatterAxisKind::Date {
+                unit: TimeUnit::Day
+            },
+            AxisScale::Linear
+        ),
+        ["01-01", "01-02"]
+    );
+}
+
 #[test]
 fn numeric_ticks_use_decimal_intervals_without_losing_extreme_domains() {
     assert_eq!(numeric_ticks(3., 93., 4, false), [20., 40., 60., 80.]);

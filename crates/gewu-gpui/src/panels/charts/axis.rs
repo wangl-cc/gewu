@@ -119,6 +119,62 @@ pub(super) fn numeric_ticks(lo: f64, hi: f64, count: usize, rows: bool) -> Vec<f
     if ticks.len() < 2 { vec![lo, hi] } else { ticks }
 }
 
+/// Keep the least significant place that separates neighbouring ticks. At large
+/// offsets even unit-spaced ticks may need many more than three significant digits.
+fn tick_digits(value: f64, spacing: f64) -> usize {
+    (1. + value.abs().log10().floor() - spacing.log10().floor()).clamp(3., 17.) as usize
+}
+
+const DAY: f64 = 86_400.;
+
+fn temporal_ticks(lo: f64, hi: f64, count: usize, kind: ScatterAxisKind) -> Vec<f64> {
+    if hi == lo || count < 2 {
+        return vec![lo];
+    }
+    // Date columns have whole days. Timestamp labels resolve at most nanoseconds.
+    let dates = matches!(kind, ScatterAxisKind::Date { .. });
+    let step = (hi - lo) / (count - 1) as f64;
+    if step < 1e-9 {
+        return vec![lo, hi];
+    }
+    let mut ticks = vec![lo];
+    for i in 1..count - 1 {
+        let value = lo + step * i as f64;
+        let tick = if dates {
+            (value / DAY).round() * DAY
+        } else {
+            value
+        };
+        if lo < tick && tick < hi {
+            ticks.push(tick);
+        }
+    }
+    ticks.push(hi);
+    ticks
+}
+
+fn utc_pattern(same_day: bool, same_year: bool, spacing: f64) -> String {
+    let date = if same_day {
+        ""
+    } else if same_year {
+        "%m-%d"
+    } else if spacing >= 31. * DAY {
+        "%Y-%m"
+    } else {
+        "%Y-%m-%d"
+    };
+    let time = if !same_day && spacing >= DAY {
+        ""
+    } else if spacing >= 60. && spacing.is_finite() {
+        "%H:%M"
+    } else if spacing >= 1. && spacing.is_finite() {
+        "%H:%M:%S"
+    } else {
+        "%H:%M:%S%.f"
+    };
+    format!("{date} {time}").trim().to_owned()
+}
+
 impl Axis {
     pub fn for_points(
         values: &[f64],
@@ -143,23 +199,14 @@ impl Axis {
             logarithmic_ticks(lo, hi, count)
         } else if !is_temporal {
             numeric_ticks(lo, hi, count, rows)
-        } else if hi == lo {
-            vec![lo]
         } else {
-            (0..count)
-                .map(|i| {
-                    let part = i as f64 / (count - 1) as f64;
-                    if i == 0 {
-                        lo
-                    } else if i == count - 1 {
-                        hi
-                    } else {
-                        lo * (1. - part) + hi * part
-                    }
-                })
-                .collect()
+            temporal_ticks(lo, hi, count, kind)
         };
         ticks.dedup();
+        let spacing = ticks
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .fold(f64::INFINITY, f64::min);
         let endpoints = labels::endpoints(&labels(lower), &labels(upper));
         let utc_range = if is_temporal {
             labels::utc(lo).zip(labels::utc(hi))
@@ -168,7 +215,7 @@ impl Axis {
         };
         // Datetimes are plotted in seconds and labelled in UTC; hover always uses Core's exact
         // original text, including its zone and any fractional precision beyond f64.
-        if let Some((a, b)) = utc_range {
+        let pattern = utc_range.map(|(a, b)| {
             axis.context = Some(if a.date_naive() == b.date_naive() {
                 format!("{} · UTC", a.date_naive())
             } else if a.year() == b.year() {
@@ -176,38 +223,27 @@ impl Axis {
             } else {
                 format!("{}–{} · UTC", a.year(), b.year())
             });
-        }
-        let collapsed_log_endpoints = scale == AxisScale::Log10
-            && ticks.len() == 2
-            && log_tick_label(lo) == log_tick_label(hi);
+            utc_pattern(
+                a.date_naive() == b.date_naive(),
+                a.year() == b.year(),
+                spacing,
+            )
+        });
+        // Three or more log ticks are powers of ten. A narrow log range instead
+        // uses its endpoints, which may require the same precision as linear ticks.
+        let decades = scale == AxisScale::Log10 && ticks.len() > 2;
         for v in ticks {
+            let digits = tick_digits(v, spacing);
             let label = if rows {
                 Label::Row(v as u64)
-            } else if scale == AxisScale::Log10 {
-                if collapsed_log_endpoints && v == lo {
-                    Label::Text(endpoints.lower.clone())
-                } else if collapsed_log_endpoints && v == hi {
-                    Label::Text(endpoints.upper.clone())
-                } else {
-                    Label::Text(log_tick_label(v))
-                }
-            } else if let Some((a, b)) = utc_range
+            } else if decades || (scale == AxisScale::Log10 && digits <= 3) {
+                Label::Text(log_tick_label(v))
+            } else if let Some(pattern) = &pattern
                 && let Some(t) = labels::utc(v)
             {
-                let pattern = if a.date_naive() == b.date_naive() {
-                    if hi - lo >= 60. {
-                        "%H:%M"
-                    } else if hi - lo >= 1. {
-                        "%H:%M:%S"
-                    } else {
-                        "%H:%M:%S%.f"
-                    }
-                } else if a.year() == b.year() {
-                    "%m-%d"
-                } else {
-                    "%Y-%m"
-                };
                 Label::Text(t.format(pattern).to_string())
+            } else if digits > 3 {
+                Label::Text(labels::significant_digits(v, digits))
             } else if v == lo {
                 Label::Text(endpoints.lower.clone())
             } else if v == hi {
