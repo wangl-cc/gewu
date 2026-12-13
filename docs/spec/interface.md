@@ -18,7 +18,7 @@ File > Open Recent lists successfully opened documents in most-recent-first orde
 
 ## Status bar
 
-When filters are active, the status bar shows the result and source row counts, plus clickable counts of filters and sorts. The filter summary lists each column with its condition: clicking one scrolls to the column and opens its filter editor under the header, and filters can be cleared one at a time or all together. The sort summary edits the rules in place. A summary closes with its last condition. The summaries describe the applied result while a new query is pending.
+When filters are active, the status bar shows the result and source row counts, plus clickable counts of filters and sorts. The filter summary lists each column with its condition: clicking one scrolls to the column and opens its filter editor under the header, and filters can be cleared one at a time or all together. The sort summary edits the rules in place. A summary closes with its last condition. While a query is pending, the counts, table headers and filter summary describe the displayed result. The sort editor shows the latest requested rules and marks them “Sort changes pending” while they differ from the applied rules.
 
 Status bar counts, Find counts, and Inspector row and missing-value counts use thousands separators.
 

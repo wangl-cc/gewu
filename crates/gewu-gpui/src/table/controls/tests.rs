@@ -1097,3 +1097,26 @@ fn column_rows_reorder_from_the_keyboard_and_their_menu_and_all_follows_the_sear
     assert_eq!(w.read(|t| t.data.columns.ids().to_vec()), [ids[0], ids[2]]);
     w.ui.update(|window, _| assert_eq!(window.find("all-columns").checked(), Some(false)));
 }
+
+#[test]
+fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
+    let mut w = window();
+    w.click(w.header(1), Modifiers::default());
+    action(&mut w, EditSort);
+    let id = w.read(|t| t.data.columns.ids()[1].into_raw() as usize);
+    w.ui.update(|win, cx| {
+        assert!(win.try_find("pending-sorts").is_none());
+        win.click(("sort-direction", id), cx);
+        win.render_frame(cx);
+        let t = w.table.read(cx);
+        assert!(!t.data.query().sorts[0].descending);
+        assert!(t.requested_query().sorts[0].descending);
+        assert_eq!(
+            win.find("pending-sorts").label(),
+            Some("Sort changes pending")
+        );
+    });
+    w.settle();
+    assert!(w.read(|t| t.data.query().sorts[0].descending));
+    w.ui.update(|win, _| assert!(win.try_find("pending-sorts").is_none()));
+}

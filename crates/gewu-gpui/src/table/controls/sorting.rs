@@ -216,6 +216,23 @@ impl TableView {
             cx,
         )
         .w(SUMMARY_WIDTH);
+        // Keep editing the latest request while the grid and counts show the applied view.
+        if *sorts != self.data.query().sorts {
+            let label = "Sort changes pending";
+            panel = panel.child(
+                div()
+                    .id("pending-sorts")
+                    .role(Role::Status)
+                    .aria_label(label)
+                    .test_support()
+                    .flex_none()
+                    .px_2()
+                    .py_1()
+                    .text_secondary()
+                    .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
+                    .child(label),
+            );
+        }
         for (index, sort) in sorts.iter().enumerate() {
             let id = sort.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
