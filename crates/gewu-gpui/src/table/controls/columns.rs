@@ -47,6 +47,10 @@ fn uses_column(query: &TableQuery, id: ColumnId) -> bool {
         || query.sorts.iter().any(|sort| sort.column == id)
 }
 
+fn matches_search(column: &gewu_core::ColumnInfo, query: &str) -> bool {
+    query.is_empty() || column.name.to_lowercase().contains(query)
+}
+
 #[derive(Default)]
 pub(super) struct ColumnListScroll {
     scroll: ScrollHandle,
@@ -98,7 +102,7 @@ impl TableView {
         let query = search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
         for (position, column) in self.data.columns.visible_then_hidden() {
-            if query.is_empty() || column.name.to_lowercase().contains(&query) {
+            if matches_search(column, &query) {
                 matches.push((position, column));
             }
         }
@@ -278,8 +282,7 @@ impl TableView {
                 if let Some(from) = t.data.columns.position(drag.id)
                     && let Some(to) = t.data.columns.position(id)
                 {
-                    t.change_columns(true, |columns| columns.move_to(from, to), cx);
-                    cx.notify();
+                    t.reorder_column(from, to, cx);
                 }
             }))
             .key_context(RULE_CONTEXT)
@@ -322,15 +325,8 @@ impl TableView {
                             let Some(target) = target else {
                                 return;
                             };
-                            let _ = table.update(cx, |t, cx| {
-                                if t.change_columns(
-                                    true,
-                                    |columns| columns.move_to(position, target),
-                                    cx,
-                                ) {
-                                    cx.notify();
-                                }
-                            });
+                            let _ =
+                                table.update(cx, |t, cx| t.reorder_column(position, target, cx));
                         },
                     ),
                 );
@@ -540,7 +536,33 @@ impl TableView {
         let Some(target) = index.step(by, self.data.columns.len()) else {
             return;
         };
-        self.change_columns(true, |columns| columns.move_to(index, target), cx);
+        self.reorder_column(index, target, cx);
+    }
+
+    pub(in crate::table) fn reorder_column(
+        &mut self,
+        from: VisibleCol,
+        to: VisibleCol,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.change_columns(true, |columns| columns.move_to(from, to), cx) {
+            return;
+        }
+        if let Some(Panel::Columns { list, search, .. }) = &self.controls.panel {
+            // The list skips nonmatches and puts hidden columns after all shown columns.
+            let query = search.read(cx).value().to_lowercase();
+            let row = if query.is_empty() {
+                to.index()
+            } else {
+                self.data
+                    .columns
+                    .iter()
+                    .take(to.index())
+                    .filter(|column| matches_search(column, &query))
+                    .count()
+            };
+            list.scroll.scroll_to_item(row);
+        }
         cx.notify();
     }
 

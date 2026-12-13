@@ -1010,6 +1010,49 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
 }
 
 #[test]
+fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wide.csv");
+    let names = (0..12)
+        .map(|i| format!("other_{i}"))
+        .chain((0..24).map(|i| format!("metric_{i}")))
+        .collect::<Vec<_>>();
+    std::fs::write(
+        &path,
+        format!(
+            "{}\n{}\n",
+            names.join(","),
+            vec!["12"; names.len()].join(",")
+        ),
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    let id = w.read(|t| t.data.columns.ids()[12]);
+    let checkbox = ("toggle-column", id.into_raw() as usize);
+    action(&mut w, ManageColumns);
+    click(&mut w, "find-column");
+    w.ui.update(|window, cx| window.input("METRIC", cx));
+    w.settle();
+    tab_to(&mut w, checkbox);
+    for (key, position) in [("alt-down", 24), ("alt-up", 12)] {
+        for _ in 0..12 {
+            w.keys(key);
+        }
+        assert_eq!(w.read(|t| t.data.columns.ids()[position]), id);
+        w.ui.update(|window, _| {
+            let list = window.find("column-list").bounds();
+            let row = window.find(checkbox);
+            assert_eq!(row.focused(), Some(true));
+            assert!(
+                list.contains(&row.bounds().center()),
+                "{:?} outside {list:?}",
+                row.bounds()
+            );
+        });
+    }
+}
+
+#[test]
 fn column_rows_reorder_from_the_keyboard_and_their_menu_and_all_follows_the_search() {
     let mut w = window();
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
