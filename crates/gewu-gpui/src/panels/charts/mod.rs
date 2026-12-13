@@ -6,8 +6,7 @@ use gewu_core::{AxisScale, Histogram, RangeBounds};
 use gpui_kit::*;
 pub(super) use labels::significant_digits;
 pub(super) use scatter::ScatterChart;
-#[cfg(test)]
-pub(crate) use scatter::scatter_data_bounds;
+pub use scatter::scatter_data_bounds;
 
 use crate::ui::style::RoleStyles;
 

@@ -6,7 +6,7 @@ use std::{
 };
 
 use gewu_core::{AxisScale, Dataset};
-use gewu_gpui::examples::Document;
+use gewu_gpui::examples::{Document, scatter_data_bounds};
 use gpui_kit::{test::TestWindowExt, *};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const POINTS: usize = 2048;
@@ -26,7 +26,7 @@ impl Render for Host {
 
 struct Measurement {
     sampled_rows: Vec<u64>,
-    bounds: Bounds<Pixels>,
+    data: Bounds<Pixels>,
     latency: Vec<Duration>,
     events: Vec<Instant>,
     step: usize,
@@ -38,10 +38,10 @@ impl Measurement {
         let lo = self.sampled_rows[0];
         let hi = self.sampled_rows[POINTS - 1];
         let f = (row - lo) as f32 / (hi - lo) as f32;
-        let b = self.bounds;
+        let b = self.data;
         let position = point(
-            b.left() + px(50.) + (b.size.width - px(58.)) * f,
-            b.top() + px(8.) + (b.size.height - px(30.)) * (1. - f),
+            b.left() + b.size.width * f,
+            b.top() + b.size.height * (1. - f),
         );
         let start = Instant::now();
         w.dispatch_event(
@@ -174,7 +174,7 @@ async fn run(display: bool, sampled_rows: Vec<u64>, cx: &mut AsyncWindowContext)
             if display && !w.is_window_active() {
                 return Err("display-paced hover requires an active window".into());
             }
-            Ok(Some(plot.bounds()))
+            Ok(Some(scatter_data_bounds(plot.bounds())))
         })??;
         if geometry.is_some() {
             break;
@@ -182,7 +182,7 @@ async fn run(display: bool, sampled_rows: Vec<u64>, cx: &mut AsyncWindowContext)
     }
     let mut measurement = Measurement {
         sampled_rows,
-        bounds: geometry.ok_or("scatter plot did not appear")?,
+        data: geometry.ok_or("scatter plot did not appear")?,
         latency: Vec::new(),
         events: Vec::new(),
         step: 0,

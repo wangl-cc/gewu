@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{AnyView, App, AppContext, Entity, Window};
 
+pub use crate::panels::scatter_data_bounds;
 use crate::{preferences::Preferences, shell};
 
 /// Install Gewu's actions and globals for an example: default preferences with the Inspector

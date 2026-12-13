@@ -74,8 +74,8 @@ fn data_bounds(drawing: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-#[cfg(test)]
-pub(crate) fn scatter_data_bounds(canvas: Bounds<Pixels>) -> Bounds<Pixels> {
+/// Bounds occupied by the data inside the scatter canvas, excluding labels and padding.
+pub fn scatter_data_bounds(canvas: Bounds<Pixels>) -> Bounds<Pixels> {
     data_bounds(plot_bounds(canvas))
 }
 

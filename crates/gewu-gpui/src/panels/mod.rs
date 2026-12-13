@@ -5,8 +5,7 @@ mod draft;
 mod filter;
 mod inspector;
 
-#[cfg(test)]
-pub(crate) use charts::scatter_data_bounds;
+pub use charts::scatter_data_bounds;
 pub(crate) use filter::{FilterEditor, FilterEvent};
 use gpui_kit::*;
 pub(crate) use inspector::{Inspector, Page as InspectorPage};
