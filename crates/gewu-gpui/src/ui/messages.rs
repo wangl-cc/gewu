@@ -132,8 +132,18 @@ pub(crate) fn counted(n: u64, noun: &str) -> String {
     )
 }
 
-pub(crate) fn omitted_pairs(count: u64) -> Option<String> {
-    (count > 0).then(|| format!("{} omitted", counted(count, "nonpositive pair")))
+pub(crate) fn omitted_pairs(invalid: u64, nonpositive: u64) -> Option<String> {
+    let count = match (invalid, nonpositive) {
+        (0, 0) => return None,
+        (count, 0) => counted(count, "missing or non-finite pair"),
+        (0, count) => counted(count, "nonpositive pair"),
+        (invalid, nonpositive) => format!(
+            "{}, {}",
+            counted(invalid, "missing or non-finite pair"),
+            counted(nonpositive, "nonpositive pair")
+        ),
+    };
+    Some(format!("{count} omitted"))
 }
 
 pub(crate) fn omitted_values(nonpositive: u64, infinite: u64) -> Option<String> {

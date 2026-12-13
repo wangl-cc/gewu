@@ -5,6 +5,48 @@ use gewu_core::{AxisScale, ColumnInfo};
 use super::{ColumnResults, InspectorSettings, Section, SectionData};
 
 #[test]
+fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
+    use gewu_app::AppliedView;
+    use gpui_kit::{AppContext, TestAppContext, VisualTestContext, test::TestWindowExt};
+
+    use super::super::{Inspector, Page};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("omissions.csv");
+    for (last, plotted) in [(1, true), (0, false)] {
+        std::fs::write(&path, format!("x,y\n0,\n1,0\n2,{last}\n")).unwrap();
+        let snapshot = AppliedView::new(Arc::new(gewu_core::Dataset::open(&path).unwrap()));
+        let columns = snapshot.dataset().column_infos();
+        let app = TestAppContext::single();
+        let (window, _) = app.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_kit::open_window(Default::default(), cx, |_, cx| {
+                cx.new(|cx| {
+                    let mut panel = Inspector::new(snapshot, columns.clone(), cx);
+                    panel.y = Some(columns[1].id);
+                    panel.settings.y_scale = AxisScale::Log10;
+                    panel.set_page(Page::Chart, cx);
+                    panel
+                })
+            })
+            .unwrap()
+        });
+        let mut ui = VisualTestContext::from_window(window, &app);
+        ui.run_until_parked();
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.try_find("scatter-plot").is_some(), plotted);
+            let expected = if plotted {
+                "1 missing or non-finite pair, 1 nonpositive pair omitted"
+            } else {
+                "1 missing or non-finite pair, 2 nonpositive pairs omitted"
+            };
+            assert_eq!(w.find("scatter-omissions").label(), Some(expected));
+        });
+    }
+}
+
+#[test]
 fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
     let snapshot = crate::panels::tests::dataset();
     let schema = snapshot.dataset().info().columns;

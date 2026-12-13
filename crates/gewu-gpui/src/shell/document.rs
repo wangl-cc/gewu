@@ -3,7 +3,7 @@
 //! and status bar. Document-wide commands are handled here and forwarded to the table.
 use std::{path::PathBuf, sync::Arc};
 
-use gewu_core::{ColumnId, Dataset, FileMetadata, FileType, OpenOptions, SourceRow};
+use gewu_core::{ColumnId, Dataset, FileMetadata, FileType, OpenOptions};
 use gpui_kit::{
     base::{self, Tab, Theme},
     prelude::FluentBuilder,
@@ -31,13 +31,6 @@ const FOOTER_HEIGHT: Pixels = px(24.);
 const MESSAGE_WIDTH: Pixels = px(475.);
 const DETAILS_HEIGHT: Pixels = px(135.);
 
-/// A scatter point revealed in the table, marked in the chart until the selection leaves it.
-struct MarkedPoint {
-    chart: EntityId,
-    column: ColumnId,
-    row: SourceRow,
-}
-
 pub(crate) struct Document {
     path: PathBuf,
     focus: FocusHandle,
@@ -46,7 +39,6 @@ pub(crate) struct Document {
     table: Option<Entity<TableView>>,
     _table_events: Option<Subscription>,
     inspector: Option<Entity<Inspector>>,
-    marked_point: Option<MarkedPoint>,
     export: Option<Entity<ExportController>>,
     sheets: Vec<String>,
     worksheet_tabs: Option<Entity<WorksheetTabs>>,
@@ -88,7 +80,6 @@ impl Document {
             table: None,
             _table_events: None,
             inspector: None,
-            marked_point: None,
             export: None,
             sheets: Vec::new(),
             worksheet_tabs: None,
@@ -215,7 +206,6 @@ impl Document {
         let table =
             cx.new(|cx| TableView::new(TableData::from_dataset(Arc::new(dataset)), window, cx));
         self._table_events = Some(cx.subscribe(&table, Self::on_table_event));
-        self.marked_point = None;
         let (snapshot, columns) = {
             let table = table.read(cx);
             (table.snapshot(), table.visible_columns())
@@ -250,17 +240,12 @@ impl Document {
                 }
             }
             TableEvent::SelectionChanged => {
-                let Some(mark) = &self.marked_point else {
-                    return;
-                };
                 // Reordering visible columns moves the cell's coordinates but keeps its identity.
-                if table.read(cx).selected_source_cell() == Some((mark.column, mark.row)) {
-                    return;
-                }
-                let chart = mark.chart;
-                self.marked_point = None;
-                if let Some(panel) = &self.inspector {
-                    panel.update(cx, |panel, cx| panel.mark_scatter(chart, None, cx));
+                if let Some(panel) = &self.inspector
+                    && let Some(mark) = panel.read(cx).marked_point()
+                    && table.read(cx).selected_source_cell() != Some(mark)
+                {
+                    panel.update(cx, |panel, cx| panel.mark_scatter(None, cx));
                 }
             }
         }
@@ -295,13 +280,8 @@ impl Document {
         }) {
             return;
         }
-        self.marked_point = Some(MarkedPoint {
-            chart: hit.chart,
-            column,
-            row: hit.source_row,
-        });
         panel.update(cx, |panel, cx| {
-            panel.mark_scatter(hit.chart, Some(hit.source_row), cx)
+            panel.mark_scatter(Some((column, hit.source_row)), cx)
         });
     }
 

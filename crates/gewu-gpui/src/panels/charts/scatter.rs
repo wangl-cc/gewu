@@ -160,10 +160,15 @@ impl ScatterChart {
         );
     }
 
-    pub(in crate::panels) fn mark(&mut self, row: Option<SourceRow>, cx: &mut Context<Self>) {
+    pub(in crate::panels) fn mark(&mut self, row: Option<SourceRow>) {
         self.selected =
             row.and_then(|row| self.sample.points.iter().position(|p| p.source_row == row));
-        cx.notify();
+    }
+
+    pub(in crate::panels) fn omissions(&self, rows: u64) -> Option<String> {
+        // Sampling limits the points drawn, not the number of eligible pairs.
+        let invalid = rows - self.sample.eligible_rows - self.sample.non_positive_rows;
+        crate::ui::messages::omitted_pairs(invalid, self.sample.non_positive_rows)
     }
 
     pub(in crate::panels) fn has_plot(&self) -> bool {
@@ -260,15 +265,11 @@ impl Render for ScatterChart {
             .text_color(colors.muted_foreground)
             .font_features(crate::theme::tabular_digits());
         let Some(plot) = self.plot.clone() else {
-            return content
-                .child(if self.sample.non_positive_rows == 0 {
-                    "No finite pairs to plot"
-                } else {
-                    "No finite pairs in the selected log domain"
-                })
-                .children(crate::ui::messages::omitted_pairs(
-                    self.sample.non_positive_rows,
-                ));
+            return content.child(if self.sample.non_positive_rows == 0 {
+                "No finite pairs to plot"
+            } else {
+                "No finite pairs in the selected log domain"
+            });
         };
         let handle = cx.weak_entity();
         let hovered = self.hover;
@@ -430,9 +431,6 @@ impl Render for ScatterChart {
                     .clone()
                     .map(|context| div().w_full().truncate().child(context)),
             )
-            .children(crate::ui::messages::omitted_pairs(
-                self.sample.non_positive_rows,
-            ))
     }
 }
 

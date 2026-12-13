@@ -113,6 +113,16 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
             Some("Scatter plot, 60 points, row 25 selected")
         );
     });
+    click(&mut w, "Column");
+    click(&mut w, "Chart");
+    assert_eq!(w.selection().unwrap().head.row.0, 59);
+    w.ui.update(|window, cx| {
+        assert_eq!(
+            window.find("scatter-plot").label(),
+            Some("Scatter plot, 60 points, row 25 selected")
+        );
+        window.focus(&w.table.read(cx).focus.clone(), cx);
+    });
     w.keys("up");
     assert_eq!(w.selection().unwrap().head.row.0, 58);
     w.ui.update(|window, _| {

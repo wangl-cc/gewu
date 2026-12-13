@@ -16,7 +16,7 @@ Filtering always starts with the full dataset. The editor for one column describ
 
 An export captures the displayed view and column order at initiation. Superseding a table copy or dropping its request cancels the Core TSV writer. A completed copy must still check the pasteboard for intervening writes before publishing.
 
-The table resolves a scatter point’s source row against the current ordered view and converts its stable column ID through the visible column order. Display styling and unit conversion for a chart belong to its consumer.
+The Inspector retains the marked scatter point by column ID and source row across chart rebuilds. The table resolves a scatter point’s source row against the current ordered view and converts its stable column ID through the visible column order. Display styling and unit conversion for a chart belong to its consumer.
 
 The grid prepares one layout for painting, accessibility and anchored popovers. A frame captures the source rows for its viewport once. The row-number gutter and accessible cells use those same identities. The table accepts the painted geometry after drawing or before its next input, then updates Find when the visible row blocks or columns change.
 

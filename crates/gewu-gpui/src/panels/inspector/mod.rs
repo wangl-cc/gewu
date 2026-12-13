@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gewu_app::AppliedView;
 use gewu_core::{
     AnalysisField, AxisScale, ColumnId, ColumnInfo, LengthSummary, NumericStatistics,
-    RangeHistogram, ScatterResult,
+    RangeHistogram, ScatterResult, SourceRow,
 };
 use gpui_kit::{
     base::{self, TestSupportExt},
@@ -81,6 +81,9 @@ pub(crate) struct Inspector {
     selected: Option<ColumnId>,
     x: Option<ColumnId>,
     y: Option<ColumnId>,
+    /// The cell revealed by a scatter click, retained across chart rebuilds until selection
+    /// changes.
+    marked_point: Option<(ColumnId, SourceRow)>,
     settings: InspectorSettings,
     chart_options_open: bool,
     scatter_options_open: bool,
@@ -102,6 +105,7 @@ impl Inspector {
             selected: None,
             x: None,
             y: None,
+            marked_point: None,
             settings: InspectorSettings::default(),
             chart_options_open: false,
             scatter_options_open: false,
@@ -139,19 +143,26 @@ impl Inspector {
         }
     }
 
-    pub(crate) fn mark_scatter(
-        &self,
-        chart_id: EntityId,
-        row: Option<gewu_core::SourceRow>,
-        cx: &mut App,
-    ) {
-        if let Showing::Chart(chart) = &self.showing
-            && chart.entity_id() == chart_id
-        {
+    pub(crate) fn marked_point(&self) -> Option<(ColumnId, SourceRow)> {
+        self.marked_point
+    }
+
+    fn marked_row(&self) -> Option<SourceRow> {
+        let (column, row) = self.marked_point?;
+        (self.y == Some(column)).then_some(row)
+    }
+
+    pub(crate) fn mark_scatter(&mut self, cell: Option<(ColumnId, SourceRow)>, cx: &mut App) {
+        self.marked_point = cell;
+        if let Showing::Chart(chart) = &self.showing {
+            let row = self.marked_row();
             // A scatter click dispatches the table action while the chart is still borrowed.
             let chart = chart.downgrade();
             cx.defer(move |cx| {
-                let _ = chart.update(cx, |chart, cx| chart.mark(row, cx));
+                let _ = chart.update(cx, |chart, cx| {
+                    chart.mark(row);
+                    cx.notify();
+                });
             });
         }
     }
@@ -167,6 +178,7 @@ impl Inspector {
         self.snapshot = snapshot;
         self.columns = visible_columns;
         (self.selected, self.x, self.y) = (None, None, None);
+        self.marked_point = None;
         self.chart_options_open = false;
         self.scatter_options_open = false;
         self.repair_selection();
@@ -286,8 +298,12 @@ impl Inspector {
                 inspector.showing = match result {
                     Ok(Loaded::Column(result)) => Showing::Column(result),
                     Ok(Loaded::Chart(result)) => {
-                        let chart =
-                            cx.new(|cx| ScatterChart::new(result, x_scale, y_scale, source_x, cx));
+                        let chart = cx.new(|cx| {
+                            let mut chart =
+                                ScatterChart::new(result, x_scale, y_scale, source_x, cx);
+                            chart.mark(inspector.marked_row());
+                            chart
+                        });
                         inspector._chart_observation =
                             Some(cx.observe(&chart, |_, _, cx| cx.notify()));
                         Showing::Chart(chart)
@@ -409,6 +425,9 @@ impl Inspector {
             Showing::Chart(chart) => {
                 let has_plot = chart.read(cx).has_plot();
                 let summary = has_plot.then(|| chart.read(cx).summary_text());
+                let omissions = chart
+                    .read(cx)
+                    .omissions(self.snapshot.filtered().row_count());
                 let readout = has_plot
                     .then(|| {
                         chart
@@ -423,6 +442,16 @@ impl Inspector {
                         .flex_col()
                         .gap_1()
                         .child(chart.clone())
+                        .children(omissions.map(|text| {
+                            div()
+                                .id("scatter-omissions")
+                                .role(Role::Label)
+                                .aria_label(text.clone())
+                                .text_secondary()
+                                .text_color(colors.muted_foreground)
+                                .child(text)
+                                .test_support()
+                        }))
                         .child(
                             div()
                                 .w_full()
