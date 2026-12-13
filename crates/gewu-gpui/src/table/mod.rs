@@ -7,6 +7,7 @@
 mod accessibility;
 mod columns;
 mod controls;
+mod copy;
 pub(crate) mod data;
 mod find;
 mod find_style;
@@ -25,12 +26,12 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
-use data::{TableData, TableQuery, copy_tsv};
+pub(crate) use copy::CopyFailure;
+use data::{TableData, TableQuery};
 use gewu_core::ColumnSort;
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
 use layout::Layout;
-pub(crate) use query::CopyFailure;
 use query::Notice;
 use scroll::VerticalScroll;
 use selection::{Cell, Selection};
@@ -357,52 +358,6 @@ impl TableView {
     fn reveal_column(&mut self, column: columns::VisibleCol) {
         self.grid
             .reveal_column(column, &self.data.columns, &self.layout);
-    }
-
-    fn copy_cell_text(&mut self, text: String, cx: &mut Context<Self>) {
-        self.copy_task = None;
-        crate::platform::clipboard::write_text(text, cx);
-        self.copy_finished(None, cx);
-    }
-
-    fn copy_finished(&mut self, failure: Option<CopyFailure>, cx: &mut Context<Self>) {
-        if let Some(failure) = failure {
-            self.notice = Some(Notice::CopyFailed(failure));
-            cx.notify();
-        } else if matches!(self.notice, Some(Notice::CopyFailed(_))) {
-            self.notice = None;
-            cx.notify();
-        }
-    }
-
-    fn copy(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(selection) = self.grid.selection() else {
-            return;
-        };
-        let view = self.data.view().clone();
-        let columns = self.data.columns.ids();
-        let rows = selection.row_ranges();
-        let header = self.prefs.copy_includes_headers;
-        let request = crate::platform::clipboard::CopyRequest::begin(cx);
-        self.copy_task = Some(cx.spawn(async move |this, cx| {
-            let encoder = request.encoder.clone();
-            let result = cx
-                .background_spawn(async move { copy_tsv(&encoder, &view, &rows, &columns, header) })
-                .await;
-            this.update(cx, |table, cx| {
-                if !request.is_current(cx) {
-                    return;
-                }
-                let failure = match result {
-                    Ok(text) => crate::platform::clipboard::write_tsv(text, cx)
-                        .err()
-                        .map(CopyFailure::Pasteboard),
-                    Err(error) => Some(CopyFailure::Encode(error)),
-                };
-                table.copy_finished(failure, cx);
-            })
-            .ok();
-        }));
     }
 }
 

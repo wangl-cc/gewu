@@ -12,12 +12,6 @@ pub(super) enum Notice {
     CopyFailed(CopyFailure),
 }
 
-pub(crate) enum CopyFailure {
-    /// Encoding the selection as TSV failed.
-    Encode(gewu_core::Error),
-    Pasteboard(crate::platform::clipboard::PasteboardError),
-}
-
 impl TableView {
     pub(super) fn requested_query(&self) -> &TableQuery {
         self.data.queries().requested()

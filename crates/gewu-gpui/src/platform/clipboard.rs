@@ -14,11 +14,17 @@ pub(crate) use super::macos::pasteboard::PasteboardError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PasteboardError {}
 
-/// The worker prepares the row mapping before it can register the Core job.
-/// Whichever happens first fills this slot: registration with the writer, or
-/// cancellation with None. Never hold the table's data alive for the clipboard.
+/// While waiting for the row mapping, the slot is empty. Either the worker registers
+/// its writer first, or cancellation prevents registration. Only the worker owns the writer.
 #[derive(Default)]
-pub(crate) struct CopyEncoder(OnceLock<Option<Weak<Export>>>);
+pub(crate) struct CopyEncoder {
+    registration: OnceLock<Registration>,
+}
+
+enum Registration {
+    Cancelled,
+    Registered(Weak<Export>),
+}
 
 impl CopyEncoder {
     pub(crate) fn prepare(
@@ -26,19 +32,22 @@ impl CopyEncoder {
         build: impl FnOnce() -> gewu_core::Result<Export>,
     ) -> gewu_core::Result<Arc<Export>> {
         // A superseded worker may still be queued. Skip materializing its row indices.
-        if self.0.get().is_some() {
+        if self.registration.get().is_some() {
             return Err(gewu_core::Error::Cancelled);
         }
         let job = Arc::new(build()?);
         // Cancellation could also have arrived while the worker prepared the rows.
-        self.0
-            .set(Some(Arc::downgrade(&job)))
+        self.registration
+            .set(Registration::Registered(Arc::downgrade(&job)))
             .map_err(|_| gewu_core::Error::Cancelled)?;
         Ok(job)
     }
 
     fn cancel(&self) {
-        if let Some(writer) = self.0.get_or_init(|| None).as_ref().and_then(Weak::upgrade) {
+        if let Registration::Registered(writer) =
+            self.registration.get_or_init(|| Registration::Cancelled)
+            && let Some(writer) = writer.upgrade()
+        {
             writer.cancel();
         }
     }

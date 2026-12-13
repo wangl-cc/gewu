@@ -9,16 +9,12 @@ use std::{cell::OnceCell, collections::HashMap, ops::Range, sync::Arc};
 
 pub use gewu_app::{AppliedView, TableQuery};
 use gewu_app::{QueryCompletion, QueryJob, QueryResult, QuerySession};
-use gewu_core::{
-    ColumnId, Dataset, ExportOptions, FileType, FormattedColumnSegment, OrderedView, ValueCategory,
-};
+use gewu_core::{ColumnId, Dataset, FormattedColumnSegment, OrderedView, ValueCategory};
 use gpui_kit::SharedString;
 
 use super::{columns::VisibleCol, selection::Cell};
 
 pub(super) const BLOCK_ROWS: u64 = 64;
-/// Limit the encoded TSV before handing it to the pasteboard.
-const COPY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
 pub(crate) const GRID_PREVIEW_BYTES: usize = 1024;
 
 /// The grid shapes a single line. Keep the complete engine text available for details and copy.
@@ -308,27 +304,6 @@ impl TableData {
         let row = cell.row.0;
         Some(((id, row / BLOCK_ROWS), (row % BLOCK_ROWS) as u32))
     }
-}
-
-/// TSV of display rows × columns through Core's export path, the format spreadsheets paste.
-pub(super) fn copy_tsv(
-    encoder: &crate::platform::clipboard::CopyEncoder,
-    view: &OrderedView,
-    rows: &[Range<u64>],
-    columns: &[ColumnId],
-    include_header: bool,
-) -> gewu_core::Result<String> {
-    let export = encoder.prepare(|| view.export_rows(rows, columns, FileType::Tsv))?;
-    let options = ExportOptions {
-        nested_as_text: true,
-        include_header,
-        ..ExportOptions::default()
-    };
-    let bytes = export.write_to_memory(&options, COPY_BYTE_LIMIT)?;
-    String::from_utf8(bytes).map_err(|error| {
-        gewu_core::InternalError::Invariant(format!("Core exported invalid UTF-8 TSV: {error}"))
-            .into()
-    })
 }
 
 #[cfg(test)]

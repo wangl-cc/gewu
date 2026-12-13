@@ -89,25 +89,6 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
 }
 
 #[test]
-fn copy_uses_core_tsv_export() {
-    let data = sample();
-    let ids = data.columns.ids()[..2].to_vec();
-    let text = copy_tsv(
-        &Default::default(),
-        data.view(),
-        std::slice::from_ref(&(1..3)),
-        &ids,
-        true,
-    )
-    .unwrap();
-    assert_eq!(text.lines().collect::<Vec<_>>(), [
-        "group\tscore",
-        "drop\t99",
-        "keep\t5"
-    ]);
-}
-
-#[test]
 fn grid_preview_preserves_utf8_boundaries_and_single_line_while_details_keep_the_original() {
     let long = "猫".repeat(500);
     let short = "short enough for the grid and long enough to own its bytes";
