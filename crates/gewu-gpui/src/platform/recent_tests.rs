@@ -2,6 +2,28 @@ use gpui_kit::TestAppContext;
 
 use super::*;
 
+#[test]
+fn failed_recent_changes_keep_the_saved_menu_available_for_retry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let saved = dir.path().join("saved.csv");
+    storage::update_state_at(&path, |state| state.recent_files.push(saved.clone())).unwrap();
+    let mut recent = persisted_at(&path);
+    // A regular file cannot serve as the parent directory for an atomic write.
+    recent.state_path = Some(path.join("state.json"));
+    assert!(recent.clear().is_err());
+    assert_eq!(recent.paths(), std::slice::from_ref(&saved));
+    let app = TestAppContext::single();
+    assert!(
+        app.update(|cx| recent.record(&dir.path().join("another.csv"), cx))
+            .is_err()
+    );
+    assert_eq!(recent.paths(), [saved]);
+    recent.state_path = Some(path.clone());
+    recent.clear().unwrap();
+    assert!(persisted_at(&path).paths().is_empty());
+}
+
 fn persisted_at(state_path: &Path) -> RecentDocuments {
     let mut paths = storage::AppState::load_from(state_path).recent_files;
     paths.truncate(MAX_RECENT);
@@ -23,9 +45,13 @@ fn persisted_recent_documents_deduplicate_cap_reload_and_preserve_other_state() 
     let mut recent = persisted_at(&state_path);
     app.update(|cx| {
         for i in 0..12 {
-            recent.record(&dir.path().join(format!("file-{i}.parquet")), cx);
+            recent
+                .record(&dir.path().join(format!("file-{i}.parquet")), cx)
+                .unwrap();
         }
-        recent.record(&dir.path().join("file-5.parquet"), cx);
+        recent
+            .record(&dir.path().join("file-5.parquet"), cx)
+            .unwrap();
     });
 
     let paths = recent.paths();
@@ -42,7 +68,7 @@ fn persisted_recent_documents_deduplicate_cap_reload_and_preserve_other_state() 
         42.0
     );
 
-    recent.clear();
+    recent.clear().unwrap();
     assert!(recent.paths().is_empty());
     let after_clear = storage::AppState::load_from(&state_path);
     assert!(after_clear.recent_files.is_empty());

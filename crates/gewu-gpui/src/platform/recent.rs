@@ -46,16 +46,21 @@ impl RecentDocuments {
         self.paths.clone()
     }
 
-    pub(crate) fn record(&mut self, path: &Path, cx: &App) {
-        self.paths.retain(|entry| entry != path);
-        self.paths.insert(0, path.to_owned());
-        self.paths.truncate(MAX_RECENT);
-
+    /// Commit the file before changing either menu so a failed clear remains visible and retryable.
+    fn replace(&mut self, paths: Vec<PathBuf>) -> Result<(), String> {
         if let Some(state_path) = self.state_path.as_deref() {
-            let _ = storage::update_state_at(state_path, |state| {
-                state.recent_files = self.paths.clone();
-            });
+            storage::update_state_at(state_path, |state| state.recent_files.clone_from(&paths))?;
         }
+        self.paths = paths;
+        Ok(())
+    }
+
+    pub(crate) fn record(&mut self, path: &Path, cx: &App) -> Result<(), String> {
+        let paths = std::iter::once(path.to_owned())
+            .chain(self.paths.iter().filter(|entry| *entry != path).cloned())
+            .take(MAX_RECENT)
+            .collect();
+        self.replace(paths)?;
         #[cfg(target_os = "macos")]
         if let Some(main) = self.macos {
             super::macos::note_recent_document(main, path);
@@ -64,19 +69,16 @@ impl RecentDocuments {
         cx.add_recent_document(path);
         #[cfg(target_os = "macos")]
         let _ = cx;
+        Ok(())
     }
 
-    pub(crate) fn clear(&mut self) {
-        self.paths.clear();
-        if let Some(state_path) = self.state_path.as_deref() {
-            let _ = storage::update_state_at(state_path, |state| {
-                state.recent_files.clear();
-            });
-        }
+    pub(crate) fn clear(&mut self) -> Result<(), String> {
+        self.replace(Vec::new())?;
         #[cfg(target_os = "macos")]
         if let Some(main) = self.macos {
             super::macos::clear_recent_documents(main);
         }
+        Ok(())
     }
 }
 

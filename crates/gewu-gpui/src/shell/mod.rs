@@ -120,8 +120,8 @@ pub(crate) fn install_file_actions(
     update::init(cx);
     cx.on_action(|_: &OpenFiles, cx| choose_files(cx));
     cx.on_action(|_: &ClearRecent, cx| {
-        cx.global_mut::<Documents>().recent.clear();
-        update_menus(cx);
+        let result = cx.global_mut::<Documents>().recent.clear();
+        recent_changed(result, cx);
     });
     cx.on_action(|_: &Preferences, cx| crate::preferences::open(cx));
     cx.on_action(|OpenRecent(path), cx| open_paths(vec![path.clone()], cx));
@@ -348,6 +348,18 @@ fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
 }
 
 fn record_recent(path: &Path, cx: &mut App) {
-    cx.update_global::<Documents, _>(|docs, cx| docs.recent.record(path, cx));
-    update_menus(cx);
+    let result = cx.update_global::<Documents, _>(|docs, cx| docs.recent.record(path, cx));
+    recent_changed(result, cx);
+}
+
+fn recent_changed(result: Result<(), String>, cx: &App) {
+    match result {
+        Ok(()) => update_menus(cx),
+        Err(error) => cx.show_system_notification(SystemNotification {
+            tag: "gewu-recent".into(),
+            title: "Could not save recent documents".into(),
+            body: error.into(),
+            actions: Vec::new(),
+        }),
+    }
 }
