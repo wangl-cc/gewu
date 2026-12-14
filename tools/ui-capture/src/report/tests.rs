@@ -6,7 +6,7 @@ use super::*;
 fn fixture(dir: &Path, scenes: &[(&str, u8)]) -> Result<Report> {
     let mut report = Report::default();
     for &(scene, value) in scenes {
-        let mut frame = Frame::headless(scene, "default-light", "light", true, 2., (1, 1));
+        let mut frame = Frame::new(scene, "default-light", "light", true, 2., (1, 1));
         frame.group = "overview".into();
         let path = dir.join(&frame.path);
         fs::create_dir_all(path.parent().unwrap())?;

@@ -70,7 +70,9 @@ impl RecentDocuments {
             super::macos::note_recent_document(main, path);
         }
         #[cfg(not(target_os = "macos"))]
-        cx.add_recent_document(path);
+        if self.state_path.is_some() {
+            cx.add_recent_document(path);
+        }
         #[cfg(target_os = "macos")]
         let _ = cx;
         Ok(())

@@ -65,7 +65,7 @@ pub fn installed_theme_id(cx: &App) -> Option<&'static str> {
         .map(|theme| theme.id)
 }
 
-/// A document window in a headless capture session.
+/// A document window in an isolated capture session.
 pub struct DocumentSession {
     pub window: AnyWindowHandle,
     document: Entity<shell::document::Document>,

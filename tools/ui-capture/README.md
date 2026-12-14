@@ -10,6 +10,18 @@ Open `target/ui-capture/index.html` in a browser. It shows findings first, then 
 
 The capture command runs deterministic checks and prepares images. Ask an agent with image support to use the [visual-qa skill](../../.agents/skills/visual-qa/SKILL.md) for the visual pass, or inspect the queue yourself. Neither capture nor CI calls a model or approves changes. A human decides which findings to act on and when to adopt a new baseline.
 
+## Windows desktop capture
+
+Use the [Windows build environment](../../DEVELOPMENT.md#windows-x64) on an interactive desktop with DirectX. The Windows backend needs a real window. Run the following command for a small review.
+
+```powershell
+cargo run --locked -p gewu-ui-capture -- --native --mode standard
+```
+
+This opens the 96-row CSV fixture with session-only preferences and recent files. It checks the loaded shape, palette, toolbar layout, frame size and rendered content, then captures the table and the open File menu. The report records actual window activation and includes only GPUI content. Use `--theme`, `--mode high-contrast`, `--output` and `--baseline` as for headless reports. On macOS this mode captures just the table because File belongs to the system menu bar.
+
+The optional `visual_review` input in the [Windows workflow](../../.github/workflows/windows.yml) requests the same check and uploads `Gewu-windows-visual-review` on success. It requires a runner capable of opening and rendering a desktop window.
+
 ## Review a change
 
 For a quick pass, capture the same subset before and after making a change. The baseline and output must be separate directories.

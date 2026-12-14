@@ -392,21 +392,12 @@ impl CaptureSession {
             bail!("unexpected frame for {code}: theme {installed:?}, active {focused}");
         }
         let image = self.snapshot()?;
-        let expected = (
-            (viewport.width.as_f32() * scale).round() as u32,
-            (viewport.height.as_f32() * scale).round() as u32,
-        );
-        if image.dimensions() != expected {
-            bail!(
-                "unexpected dimensions for {code}: {:?}, expected {expected:?}",
-                image.dimensions()
-            );
-        }
+        check_dimensions(code, &image, viewport, scale)?;
         let appearance = match self.appearance {
             ThemeAppearance::Light => "light",
             ThemeAppearance::Dark => "dark",
         };
-        let frame = Frame::headless(
+        let frame = Frame::new(
             code,
             &self.theme,
             appearance,
@@ -468,7 +459,26 @@ fn visible_bounds(window: &Window, id: &'static str) -> Result<Bounds<Pixels>> {
     Ok(bounds)
 }
 
-fn check_document_layout(window: &Window) -> Result<()> {
+pub(super) fn check_dimensions(
+    code: &str,
+    image: &image::RgbaImage,
+    viewport: Size<Pixels>,
+    scale: f32,
+) -> Result<()> {
+    let expected = (
+        (viewport.width.as_f32() * scale).round() as u32,
+        (viewport.height.as_f32() * scale).round() as u32,
+    );
+    if image.dimensions() != expected {
+        bail!(
+            "unexpected dimensions for {code}: {:?}, expected {expected:?}",
+            image.dimensions()
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn check_document_layout(window: &Window) -> Result<()> {
     let leading = if cfg!(target_os = "macos") {
         "document-title"
     } else {
@@ -498,7 +508,7 @@ fn check_document_layout(window: &Window) -> Result<()> {
     Ok(())
 }
 
-fn write_png(image: &image::RgbaImage, path: &Path) -> Result<()> {
+pub(super) fn write_png(image: &image::RgbaImage, path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }

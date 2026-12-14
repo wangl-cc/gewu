@@ -1,5 +1,6 @@
 mod demo;
 mod diff;
+mod native;
 mod report;
 mod scenes;
 mod session;
@@ -30,6 +31,10 @@ fn cli() -> clap::Command {
             arg!(--mode <MODE> "Select a light/dark pair")
                 .value_parser(["standard", "high-contrast"])
                 .conflicts_with("theme"),
+        )
+        .arg(
+            arg!(--native "Capture the sample table in a real desktop window")
+                .conflicts_with_all(["group", "sample", "report", "flatpak", "findings", "demo"]),
         )
         .arg(
             arg!(--group <GROUP> ... "Select a scene group (repeatable)")
@@ -123,6 +128,15 @@ fn main() -> Result<()> {
     };
     // A failed scene or invalid input must not overwrite the last successful run.
     let stage = tempfile::tempdir_in(&output)?;
+    if args.get_flag("native") {
+        let dir = stage.path().to_owned();
+        return native::run(harbor, selected_themes(&args), dir, move |mut report| {
+            if let Some(root) = baseline {
+                report.compare(&root, stage.path(), true)?;
+            }
+            report.publish(stage.path(), &output, mode)
+        });
+    }
     let mut report = Report::default();
     if let Some(roots) = args.get_many::<PathBuf>("report") {
         for root in roots {
@@ -160,18 +174,7 @@ fn selected(args: &ArgMatches, key: &str) -> Vec<String> {
     values
 }
 
-fn capture_scenes(
-    args: &ArgMatches,
-    report: &mut Report,
-    output: &Path,
-    work: &Path,
-    harbor: &Path,
-    workbook: &Path,
-) -> Result<()> {
-    ensure!(
-        cfg!(any(target_os = "macos", target_os = "linux")),
-        "capture requires macOS or Linux"
-    );
+fn selected_themes(args: &ArgMatches) -> Vec<String> {
     let mut themes = selected(args, "theme");
     if let Some(mode) = args.get_one::<String>("mode") {
         let family = if mode == "standard" { "default" } else { mode };
@@ -182,6 +185,22 @@ fn capture_scenes(
             .map(str::to_owned)
             .collect();
     }
+    themes
+}
+
+fn capture_scenes(
+    args: &ArgMatches,
+    report: &mut Report,
+    output: &Path,
+    work: &Path,
+    harbor: &Path,
+    workbook: &Path,
+) -> Result<()> {
+    ensure!(
+        cfg!(any(target_os = "macos", target_os = "linux")),
+        "headless capture requires macOS or Linux, use --native for a Windows desktop"
+    );
+    let themes = selected_themes(args);
     let mut groups = selected(args, "group");
     if groups.is_empty() {
         groups = scenes::GROUPS.iter().map(|g| (*g).to_owned()).collect();

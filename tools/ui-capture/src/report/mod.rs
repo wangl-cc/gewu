@@ -38,7 +38,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn headless(
+    pub fn new(
         scene: &str,
         theme: &str,
         appearance: &str,
