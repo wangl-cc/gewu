@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use gpui_kit::{
-    Entity, Modifiers, OperatingSystem, Pixels, PlatformInfo, PlatformTarget, Point,
-    TestAppContext, VisualTestContext, point, px, size, test::TestWindowExt,
+    Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px, size,
+    test::TestWindowExt,
 };
 
 use super::{HEADER_HEIGHT, ROW_HEIGHT, TableView};
@@ -17,11 +17,7 @@ pub(super) struct TableWindow {
 
 impl TableWindow {
     pub fn open(path: &Path) -> Self {
-        let mut app = TestAppContext::single();
-        app.set_platform_info(PlatformInfo {
-            os: OperatingSystem::Mac,
-            target: PlatformTarget::Native,
-        });
+        let app = TestAppContext::single();
         let (window, document) = app.update(|cx| {
             crate::shell::init_session(
                 crate::preferences::Preferences {

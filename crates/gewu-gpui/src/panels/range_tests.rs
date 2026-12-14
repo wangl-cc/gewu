@@ -207,7 +207,7 @@ fn range_handles_keep_manual_bounds_between_bin_edges() {
         let bin = w.find(("range-bin", 5usize)).bounds();
         assert!((handle.center().x - bin.right()).abs() <= px(1.));
         w.click("Maximum", cx);
-        w.press("cmd-a", cx);
+        w.press("secondary-a", cx);
         w.input("76", cx);
     });
     settle(&mut ui);
@@ -298,7 +298,7 @@ fn brushed_float_preview_preserves_exact_bounds_and_yields_to_manual_edits() {
     settle(&mut ui);
     ui.update(|w, cx| {
         assert!(w.try_find(("brush-preview", 1usize)).is_none());
-        w.press("cmd-a", cx);
+        w.press("secondary-a", cx);
         w.input("19.212345678901234", cx);
         w.click("Minimum", cx);
     });
