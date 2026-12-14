@@ -7,10 +7,7 @@ use std::{sync::Arc, time::Duration};
 use gewu_app::find::{FindSession, FindStatus, FindWork};
 use gewu_core::{CellMatch, ColumnId, OrderedView, ViewRow};
 use gpui_kit::{
-    base::{
-        self,
-        input::{Input, InputEvent, InputState},
-    },
+    base::input::{Input, InputEvent, InputState},
     prelude::FluentBuilder,
     *,
 };
@@ -339,7 +336,7 @@ impl Render for FindController {
                     cx,
                 )
                 .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(base::input::Escape), cx)
+                    window.dispatch_action(Box::new(crate::actions::DismissPanelOrFind), cx)
                 }),
             );
         }

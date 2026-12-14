@@ -5,7 +5,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use gewu_core::{ColumnId, Dataset, FileMetadata, FileType, OpenOptions};
 use gpui_kit::{
-    base::{self, Tab, Theme},
+    base::{Tab, Theme},
     prelude::FluentBuilder,
     *,
 };
@@ -527,12 +527,12 @@ impl Document {
             .on_action(move |_: &GetInfo, _, cx| {
                 info::open(info_table.read(cx).snapshot().dataset(), cx);
             })
-            .on_action(move |_: &base::input::Escape, window, cx| {
+            .on_action(move |_: &actions::DismissPanelOrFind, window, cx| {
                 if !escape_table.update(cx, |table, cx| table.dismiss(window, cx)) {
                     cx.propagate();
                 }
             });
-        view = forward::<base::input::Search>(view, table, TableView::open_find);
+        view = forward::<actions::Find>(view, table, TableView::open_find);
         view = forward::<actions::ManageColumns>(view, table, TableView::open_columns);
         view = forward::<actions::EditSort>(view, table, TableView::open_sort);
         if clear_filters {

@@ -110,8 +110,15 @@ fn bind(shortcuts: Vec<Shortcut>, cx: &mut App) {
         gpui_kit::Unbind(gpui_kit::component::ToggleInspector.name().into()),
         None,
     )]);
-    let bindings: Vec<_> = shortcuts
-        .into_iter()
+    // Root binds Copy on every platform. Mask just that inherited shortcut before
+    // installing the grid's own bindings. Menu actions and text inputs stay available.
+    let mask = Shortcut::new(
+        "secondary-c",
+        gpui_kit::Unbind(gpui_kit::base::input::Copy.name().into()),
+        context::GRID,
+    );
+    let bindings: Vec<_> = std::iter::once(mask)
+        .chain(shortcuts)
         .map(|shortcut| {
             let context = shortcut.context.map(|context| {
                 Rc::new(KeyBindingContextPredicate::parse(context).expect("key context parses"))
@@ -123,5 +130,24 @@ fn bind(shortcuts: Vec<Shortcut>, cx: &mut App) {
     cx.bind_keys(bindings);
 }
 
+/// AppKit can send an unhandled key back through Edit > Copy or Select All.
+/// This runs only after GPUI has tried all bindings on the grid's focus path.
+pub(crate) fn prevent_grid_menu_fallback(
+    event: &gpui_kit::KeyDownEvent,
+    _: &mut gpui_kit::Window,
+    cx: &mut App,
+) {
+    let stroke = &event.keystroke;
+    if cx.platform_info().os == OperatingSystem::Mac
+        && stroke.modifiers == gpui_kit::Modifiers::command()
+        && matches!(stroke.key.as_str(), "c" | "a")
+    {
+        cx.stop_propagation();
+    }
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod window_tests;

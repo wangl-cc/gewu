@@ -72,6 +72,8 @@ Linux desktops lock the screen with Ctrl+Alt+L, so Clear All Filters has no seco
 
 The grid also moves the active cell with the arrow keys, Page Up and Page Down, Home and End for the first and last row, and Command or Ctrl with an arrow for the first or last row or column. Shift extends the selection. These keys cannot be changed.
 
+Changing Copy or Select All here leaves text editing shortcuts and the Edit menu commands available. On macOS the Edit menu continues to show the standard text editing shortcuts.
+
 ## Scatter plot
 
 | Command | Name | Keys |

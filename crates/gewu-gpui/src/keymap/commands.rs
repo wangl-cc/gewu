@@ -56,12 +56,12 @@ pub(super) fn all(os: OperatingSystem) -> Vec<Command> {
         command("gewu::ToggleRowNumbers", &ToggleRowNumbers, DOCUMENT, &[
             "secondary-alt-r",
         ]),
-        command("input::Search", &input::Search, DOCUMENT, &["secondary-f"]),
+        command("input::Search", &Find, DOCUMENT, &["secondary-f"]),
         command("gewu::FindNext", &FindNext, DOCUMENT, &["secondary-g"]),
         command("gewu::FindPrevious", &FindPrevious, DOCUMENT, &[
             "secondary-shift-g",
         ]),
-        command("input::Escape", &input::Escape, DOCUMENT, &["escape"]),
+        command("input::Escape", &DismissPanelOrFind, DOCUMENT, &["escape"]),
         command("gewu::ExportTable", &ExportTable, DOCUMENT, &[
             "secondary-shift-e",
         ]),

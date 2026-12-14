@@ -4,7 +4,7 @@ use gpui_kit::{Action, Keystroke, OperatingSystem, TestAppContext};
 
 use super::{CustomKeys, Problem};
 use crate::{
-    actions::{EditFilter, FindNext, ToggleRowNumbers},
+    actions::{EditFilter, Find, FindNext, ToggleRowNumbers},
     keymap::{Shortcut, context::DOCUMENT, default_for},
     shell::MinimizeWindow,
 };
@@ -67,7 +67,7 @@ fn a_chosen_key_takes_over_from_the_command_that_had_it() {
     assert_eq!(keys_of(&shortcuts, &FindNext, LINUX), [key(
         "ctrl-f", LINUX
     )]);
-    assert!(keys_of(&shortcuts, &gpui_kit::base::input::Search, LINUX).is_empty());
+    assert!(keys_of(&shortcuts, &Find, LINUX).is_empty());
 }
 
 #[test]

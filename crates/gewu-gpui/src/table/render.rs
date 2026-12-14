@@ -47,6 +47,7 @@ impl Render for TableView {
                 cx.listener(|table, _: &base::input::Copy, window, cx| table.copy(window, cx)),
             )
             .key_context(crate::keymap::context::GRID)
+            .on_key_down(crate::keymap::prevent_grid_menu_fallback)
             .on_action(cx.listener(Self::navigate))
             .on_action(cx.listener(|t, _: &base::input::SelectAll, _, cx| {
                 t.set_selection(

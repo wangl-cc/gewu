@@ -201,7 +201,7 @@ pub(crate) fn update_menus(cx: &App) {
             MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
             MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
-            MenuItem::action("Find…", input::Search),
+            MenuItem::action("Find…", Find),
             MenuItem::action("Find Next", FindNext),
             MenuItem::action("Find Previous", FindPrevious),
         ]),

@@ -5,6 +5,8 @@ use gpui_kit::Action;
 gpui_kit::actions!(gewu, [
     FilterSelection,
     ClearFilters,
+    Find,
+    DismissPanelOrFind,
     FindNext,
     FindPrevious,
     AnalyzeSelectedColumn,
