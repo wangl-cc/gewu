@@ -2464,6 +2464,7 @@ dependencies = [
  "rapidhash",
  "regex",
  "rust_xlsxwriter",
+ "same-file",
  "tempfile",
  "thiserror 2.0.21",
 ]

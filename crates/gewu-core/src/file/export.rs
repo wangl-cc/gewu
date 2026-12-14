@@ -253,7 +253,15 @@ impl Export {
                 _ => false,
             }
         };
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        let same_file = !same_path
+            && match file_handle(path)? {
+                Some(destination) => {
+                    file_handle(&self.source)?.is_some_and(|src| src == destination)
+                }
+                None => false,
+            };
+        #[cfg(not(any(unix, windows)))]
         let same_file = false;
         if same_path || same_file {
             return Err(crate::ExportError::SourceIsDestination {
@@ -262,5 +270,20 @@ impl Export {
             });
         }
         Ok(())
+    }
+}
+
+// Windows file IDs are reliable while both handles are open. A destination may
+// be new, and a snapshot can outlive its source. Other errors must stop a write.
+#[cfg(windows)]
+fn file_handle(path: &Path) -> Result<Option<same_file::Handle>, crate::IoError> {
+    match same_file::Handle::from_path(path) {
+        Ok(handle) => Ok(Some(handle)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(crate::IoError::new(
+            crate::IoOperation::ReadMetadata,
+            path,
+            error,
+        )),
     }
 }

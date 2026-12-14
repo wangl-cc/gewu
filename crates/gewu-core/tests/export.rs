@@ -453,19 +453,22 @@ fn source_file_and_aliases_cannot_be_overwritten() {
     let c0 = ColumnId::from_raw(0);
     let source = directory.path().join("source.parquet");
     let original = fs::read(&source).unwrap();
-    let mut paths = vec![
+    let paths = [
         source.clone(),
         directory.path().join(".").join("source.parquet"),
+        #[cfg(any(unix, windows))]
+        {
+            let link = directory.path().join("别名 hard-link.parquet");
+            fs::hard_link(&source, &link).unwrap();
+            link
+        },
+        #[cfg(unix)]
+        {
+            let link = directory.path().join("link.parquet");
+            std::os::unix::fs::symlink(&source, &link).unwrap();
+            link
+        },
     ];
-    #[cfg(unix)]
-    {
-        let link = directory.path().join("link.parquet");
-        std::os::unix::fs::symlink(&source, &link).unwrap();
-        paths.push(link);
-        let hard_link = directory.path().join("hard-link.parquet");
-        fs::hard_link(&source, &hard_link).unwrap();
-        paths.push(hard_link);
-    }
     for path in paths {
         let export = doc.export(&[c0], FileType::Parquet).unwrap();
         assert!(matches!(
