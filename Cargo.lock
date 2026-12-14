@@ -2489,6 +2489,7 @@ dependencies = [
  "chrono",
  "dirs 6.0.0",
  "dunce",
+ "embed-resource",
  "gewu-app",
  "gewu-core",
  "gpui-kit",

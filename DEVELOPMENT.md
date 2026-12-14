@@ -30,6 +30,19 @@ Use `cargo test --locked -p gewu-gpui` for its GPUI test-support window workflow
 
 On macOS with Metal or on Linux in `nix develop .#ui-capture`, run `cargo run --locked -p gewu-ui-capture` and open `target/ui-capture/index.html`. The default run checks every theme and group and queues one example per scene. Add `-- --mode standard --group overview` for a quick check or `-- --baseline DIR` to review changes. The Linux Rust CI job uploads a subset as `Gewu-linux-visual-review`. See the [visual review guide](tools/ui-capture/README.md) for cross-platform reports, agent review with `visual-qa` and recording findings for a human decision.
 
+## Windows x64
+
+Use stable Rust for `x86_64-pc-windows-msvc`, the Visual Studio C++ build tools, a Windows SDK with `rc.exe` and `fxc.exe`, and PowerShell 7.4 or later. Run these commands on Windows from the repository root.
+
+```powershell
+cargo run --locked -p gewu-gpui -- "tools/ui-capture/fixtures/Harbor observations.csv"
+pwsh -File scripts/package-windows.ps1
+```
+
+The [packaging script](scripts/package-windows.ps1) builds the release GUI with the static MSVC runtime. It checks the executable architecture, subsystem, per-monitor DPI declaration, icon and version, then verifies the archived copies of `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The executable uses the Windows user profile for preferences and recent documents. No installer, signing, file associations or update service are included.
+
+The [Windows workflow](.github/workflows/windows.yml) runs the workspace tests, checks both GPUI backends and builds the ZIP on a Windows runner. A manual run with `visual_review` also requests [native window captures](tools/ui-capture/README.md#windows-desktop-capture). Verify the [Windows acceptance checklist](docs/dev/native-acceptance.md#windows-x64-preview) on a desktop before distributing the preview.
+
 ## Linux Flatpak
 
 On x86-64 or ARM64 Linux, enter the project shell with `nix develop .#flatpak`. It provides the packaging tools. Without Nix, install Cargo, Rust, Flatpak, flatpak-builder, desktop-file-utils, AppStream and D-Bus. The host must allow unprivileged user namespaces. A desktop environment is optional for building.

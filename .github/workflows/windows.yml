@@ -1,0 +1,92 @@
+name: Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      visual_review:
+        type: boolean
+        description: Capture the sample table and File menu using a real DirectX window
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'tools/**'
+      - 'assets/windows/**'
+      - 'scripts/package-windows.ps1'
+      - 'docs/spec/shortcuts.md'
+      - 'Cargo.*'
+      - 'clippy.toml'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'tools/**'
+      - 'assets/windows/**'
+      - 'scripts/package-windows.ps1'
+      - 'docs/spec/shortcuts.md'
+      - 'Cargo.*'
+      - 'clippy.toml'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: '1'
+
+jobs:
+  test:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check both GPUI backends
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+      - name: Test models, tools and GPUI workflows
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --locked --workspace
+          cargo test --locked -p gewu-gpui --example scroll
+          cargo test --locked -p gewu-gpui --no-default-features --lib -- keymap:: desktop_menu
+      - name: Capture Windows desktop scenes
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_review
+        timeout-minutes: 10
+        run: cargo run --locked -p gewu-ui-capture -- --native --mode standard
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_review
+        with:
+          name: Gewu-windows-visual-review
+          path: target/ui-capture/
+          if-no-files-found: error
+          retention-days: 14
+
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build and verify the x64 portable preview
+        run: ./scripts/package-windows.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: build/windows/Gewu-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 14

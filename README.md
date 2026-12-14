@@ -13,7 +13,7 @@ Open downloaded data, explore its values and distributions, and find the rows th
 
 ## Features
 
-- Browse, sort, find and filter your data in a native desktop interface on macOS, with a Linux preview.
+- Browse, sort, find and filter your data in a native desktop interface on macOS, with previews for Linux and Windows.
 - Keep a column's statistics and distribution in view while filtering other columns, or explore a sampled scatter plot.
 - Switch between XLSX worksheets in the same window.
 - Read Parquet, CSV, TSV and XLSX files, including nested Parquet data.
@@ -39,6 +39,12 @@ To build the Rust GPUI application from source, follow the [development guide](D
 
 Follow the [Flatpak build and install guide](DEVELOPMENT.md#linux-flatpak) or use the bundle from a successful Flatpak workflow run. Open a file from your file manager or press **Ctrl+O** in Gewu. Use **Ctrl+F** to search, **Ctrl+C** to copy and **Ctrl+Shift+E** to export. Choose the export format by entering a supported filename extension.
 
+## Windows x64 portable preview
+
+[Build the portable ZIP](DEVELOPMENT.md#windows-x64) or download `Gewu-windows-x86_64.zip` from a successful [Windows workflow](.github/workflows/windows.yml) run. Extract the archive and run `Gewu.exe`. This preview is unsigned and has no installer or automatic updates.
+
+Open files with **Ctrl+O** or drag them onto a document window. Use **File > Import Options** to change the header row and **Ctrl+Shift+E** to export. The filename extension selects the export format. In narrow windows, open **Menu** to reach the same commands.
+
 ## File formats and limits
 
 Gewu decodes the opened table into memory, so the dataset size you can explore depends on available RAM. Compressed file size can be much smaller than the memory required; for XLSX, only the selected worksheet is loaded as a table.
@@ -56,7 +62,7 @@ See [format details](docs/spec/file-formats.md) for type inference, date handlin
 
 ## Documentation
 
-- [Development](DEVELOPMENT.md) — Rust and macOS UI build, run and test workflows.
+- [Development](DEVELOPMENT.md) — build, run, test and package Gewu for each desktop.
 - [Data types](docs/spec/data-types.md) — values, precision and typed input.
 - [Find and filtering](docs/spec/search-and-filter.md) — typed cell navigation and filter conditions.
 - [File formats](docs/spec/file-formats.md) — reading, exporting and format limits.

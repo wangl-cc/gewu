@@ -42,6 +42,14 @@ Check a box only after observing the result: in an automated test, a real window
 
 Final acceptance also requires the maintainer to use the app on real data and confirm it can replace the installed version.
 
+## Windows x64 preview
+
+- [ ] Extract the unsigned ZIP on a clean x64 desktop without developer tools. Launch the GUI without a console, verify its icon and version, cancel the initial picker and confirm the process exits.
+- [ ] Open CSV, TSV, XLSX and Parquet by path, picker, recent files and drag-and-drop. Include spaces, non-ASCII names and a network share. Check repeated opens and file manager reveal.
+- [ ] Export and reopen a filtered table. Attempt to overwrite a hard link to the source and a file locked by another application. Verify both files are intact and the errors are visible.
+- [ ] Check Ctrl shortcuts, custom bindings, Chinese IME composition, Edit commands in Find, and TSV paste into Excel. Copy from another app during a large table copy and verify the newer clipboard contents survive.
+- [ ] Check the single filename, compact menus, keyboard focus, Narrator, light and dark themes, system contrast and mixed 100%, 150% and 200% displays. Inspect the native capture report and check native dialogs separately.
+
 ## Release targets
 
 All targets use the two-million-row, 28-column Parquet file from `gewu-data-gen` and the scroll driver described in the [GPUI README](../../crates/gewu-gpui/README.md#measure-scrolling-on-macos). Frame time is render start to canvas paint.
