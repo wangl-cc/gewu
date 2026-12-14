@@ -116,6 +116,11 @@ fn picker_header_choice_applies_to_eligible_files_and_parquet_offers_recovery() 
         assert!(!w.is_action_available(&ImportOptions, cx));
         assert!(w.try_find("header-mode").is_none());
         assert!(w.try_find("open-error-text").is_none());
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            w.find("reveal-failed-file").label(),
+            Some("Show in File Manager")
+        );
         w.click("open-error-details", cx);
         w.render_frame(cx);
         let details = w.find("open-error-text");

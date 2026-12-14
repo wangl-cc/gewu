@@ -32,6 +32,8 @@ fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
     ui.update(|w, cx| {
         w.render_frame(cx);
         assert_eq!(w.find("info-location").label(), Some(path.as_str()));
+        #[cfg(target_os = "linux")]
+        assert_eq!(w.find("reveal-file").label(), Some("Show in File Manager"));
         let reveal = w.find("reveal-file").bounds();
         assert!(reveal.size.width < w.viewport_size().width / 2.);
         assert!(reveal.bottom() <= w.viewport_size().height);

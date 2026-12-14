@@ -16,6 +16,12 @@ mod picker;
 pub(crate) use picker::PickerError;
 mod update;
 
+const REVEAL_FILE_LABEL: &str = if cfg!(target_os = "macos") {
+    "Show in Finder"
+} else {
+    "Show in File Manager"
+};
+
 gpui_kit::actions!(gewu, [
     OpenFiles,
     ClearRecent,

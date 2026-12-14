@@ -448,7 +448,7 @@ impl Document {
                     )
                     .child(recovery_button("retry-open", "Retry", false).on_click(retry))
                     .child(
-                        recovery_button("reveal-failed-file", "Show in Finder", false)
+                        recovery_button("reveal-failed-file", super::REVEAL_FILE_LABEL, false)
                             .on_click(cx.listener(|doc, _, _, cx| cx.reveal_path(&doc.path))),
                     ),
             )
