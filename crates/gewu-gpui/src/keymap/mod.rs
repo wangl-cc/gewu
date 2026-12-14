@@ -1,19 +1,14 @@
-//! Every key binding, collected in one place like the built-in palettes. A shortcut names its
-//! keys with `secondary-` for the platform's primary modifier: Command on macOS, Control
-//! elsewhere. [`common`] holds the shortcuts every platform shares, [`macos`] and [`linux`] add
-//! the window and application conventions of their desktops, and [`custom`] applies the
-//! shortcuts a person chose in `keymap.json`.
+//! Application shortcuts and focus contexts. The command table owns the configuration
+//! names, actions and defaults. Only the application loads overrides from disk.
 use std::{borrow::Cow, rc::Rc};
 
 use gpui_kit::{
     Action, App, KeyBinding, KeyBindingContextPredicate, OperatingSystem, SystemNotification,
 };
 
-mod common;
-pub(crate) mod custom;
+mod commands;
+mod custom;
 mod keys;
-mod linux;
-mod macos;
 
 /// The key contexts that scope shortcuts to the part of a window holding focus.
 pub(crate) mod context {
@@ -30,7 +25,8 @@ pub(crate) mod context {
 }
 
 /// The desktops Gewu has shortcut tables for.
-pub(crate) const DESKTOPS: [OperatingSystem; 3] = [
+#[cfg(test)]
+const DESKTOPS: [OperatingSystem; 3] = [
     OperatingSystem::Mac,
     OperatingSystem::Linux,
     OperatingSystem::Windows,
@@ -38,14 +34,14 @@ pub(crate) const DESKTOPS: [OperatingSystem; 3] = [
 
 /// One key binding. `context` limits it to focus inside that key context; `None` applies
 /// everywhere in the app.
-pub(crate) struct Shortcut {
+struct Shortcut {
     pub keys: Cow<'static, str>,
     pub action: Box<dyn Action>,
     pub context: Option<&'static str>,
 }
 
 impl Shortcut {
-    pub(crate) fn new(
+    fn new(
         keys: &'static str,
         action: impl Action,
         context: impl Into<Option<&'static str>>,
@@ -58,23 +54,15 @@ impl Shortcut {
     }
 }
 
-/// The default shortcuts of `os`. Windows and the BSDs share the Linux table: they use Control
-/// as the primary modifier, F11 for full screen, and leave minimizing and hiding windows to the
-/// desktop.
-pub(crate) fn default_for(os: OperatingSystem) -> Vec<Shortcut> {
-    let mut shortcuts = common::shortcuts();
-    shortcuts.extend(match os {
-        OperatingSystem::Mac => macos::shortcuts(),
-        _ => linux::shortcuts(),
-    });
-    shortcuts
+#[cfg(test)]
+fn default_for(os: OperatingSystem) -> Vec<Shortcut> {
+    custom::CustomKeys::default().apply(os).0
 }
 
 /// Bind the host platform's default shortcuts. Tools, examples and tests use this, so they never
 /// read the person's `keymap.json`.
 pub(crate) fn init(cx: &mut App) {
-    let shortcuts = default_for(cx.platform_info().os);
-    bind(shortcuts, cx);
+    install(&custom::CustomKeys::default(), cx);
 }
 
 /// Bind the host platform's shortcuts with the person's `keymap.json` applied, and report the
@@ -101,7 +89,7 @@ pub(crate) fn init_with_custom_keys(cx: &mut App) {
 /// Bind the host platform's shortcuts with `custom` applied, returning the entries it skipped.
 fn install(custom: &custom::CustomKeys, cx: &mut App) -> Vec<custom::Problem> {
     let os = cx.platform_info().os;
-    let (shortcuts, problems) = custom.apply(os, default_for(os));
+    let (shortcuts, problems) = custom.apply(os);
     bind(shortcuts, cx);
     problems
 }

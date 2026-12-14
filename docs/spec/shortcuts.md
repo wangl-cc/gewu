@@ -25,9 +25,12 @@ Use `secondary` for Command on macOS and Ctrl elsewhere. Other modifiers include
 
 Use a single character, a function key from `f1` to `f35`, or a named key. An uppercase ASCII letter includes Shift. Named keys are `space`, `tab`, `enter`, `escape`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `left`, `right`, `up`, `down`, `back`, `forward`, `menu`, `cut`, `copy`, `paste`, `new`, `open` and `save`. The keyboard and desktop determine which keys reach Gewu.
 
-- An entry replaces all of the command's default keys on this platform and keeps the place where they apply. An empty list leaves the command without a shortcut.
-- A key chosen for one command is removed from any other command that used it in the same place. If two entries choose the same key in the same place, the first in name order keeps it.
-- Gewu reads the file at launch. It reports entries it cannot use, such as an unknown command or an invalid key, and keeps the defaults for them.
+Gewu reads the file at launch and reports unusable entries.
+
+- An entry replaces the command's default keys in the same place. Use `[]` to remove all its shortcuts. An invalid key anywhere in a list invalidates the whole entry.
+- A shortcut takes over an identical default in the same place. When two custom shortcuts conflict, Gewu tries commands in name order and each list from left to right. It keeps the accepted shortcuts. If all are rejected, the command keeps its available defaults.
+- A shortcut cannot be the beginning of another shortcut where both apply. To use `secondary-g e` in a document, first move or disable Find Next, which uses `secondary-g`. Two sequences such as `secondary-k e` and `secondary-k f` can share a beginning.
+- The fixed grid navigation keys below cannot start shortcuts for the grid, the document or the whole app.
 
 ## Everywhere
 

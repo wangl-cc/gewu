@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use gpui_kit::{Action, Keystroke, OperatingSystem, TestAppContext, base::input};
+use gpui_kit::{Action, Keystroke, OperatingSystem, TestAppContext};
 
-use super::{CustomKeys, Problem, command_names};
+use super::{CustomKeys, Problem};
 use crate::{
     actions::{EditFilter, FindNext, ToggleRowNumbers},
     keymap::{Shortcut, context::DOCUMENT, default_for},
+    shell::MinimizeWindow,
 };
 
 const LINUX: OperatingSystem = OperatingSystem::Linux;
@@ -22,10 +23,6 @@ fn custom(entries: &[(&str, &[&str])]) -> CustomKeys {
             })
             .collect::<BTreeMap<_, _>>(),
     )
-}
-
-fn apply(custom: &CustomKeys, os: OperatingSystem) -> (Vec<Shortcut>, Vec<Problem>) {
-    custom.apply(os, default_for(os))
 }
 
 /// The keys bound to `action` in `os`, parsed so that `secondary-` and spelling do not matter.
@@ -45,7 +42,7 @@ fn key(keys: &str, os: OperatingSystem) -> Keystroke {
 fn an_entry_replaces_the_default_keys_with_the_platform_primary_modifier() {
     let keys = custom(&[("gewu::EditFilter", &["secondary-e"])]);
     for (os, expected) in [(OperatingSystem::Mac, "cmd-e"), (LINUX, "ctrl-e")] {
-        let (shortcuts, problems) = apply(&keys, os);
+        let (shortcuts, problems) = keys.apply(os);
         assert_eq!(problems, []);
         assert_eq!(keys_of(&shortcuts, &EditFilter, os), [key(expected, os)]);
         let edit = shortcuts
@@ -58,19 +55,19 @@ fn an_entry_replaces_the_default_keys_with_the_platform_primary_modifier() {
 
 #[test]
 fn an_empty_list_leaves_the_command_without_a_shortcut() {
-    let (shortcuts, problems) = apply(&custom(&[("gewu::ToggleRowNumbers", &[])]), LINUX);
+    let (shortcuts, problems) = custom(&[("gewu::ToggleRowNumbers", &[])]).apply(LINUX);
     assert_eq!(problems, []);
     assert!(keys_of(&shortcuts, &ToggleRowNumbers, LINUX).is_empty());
 }
 
 #[test]
 fn a_chosen_key_takes_over_from_the_command_that_had_it() {
-    let (shortcuts, problems) = apply(&custom(&[("gewu::FindNext", &["secondary-f"])]), LINUX);
+    let (shortcuts, problems) = custom(&[("gewu::FindNext", &["secondary-f"])]).apply(LINUX);
     assert_eq!(problems, []);
     assert_eq!(keys_of(&shortcuts, &FindNext, LINUX), [key(
         "ctrl-f", LINUX
     )]);
-    assert!(keys_of(&shortcuts, &input::Search, LINUX).is_empty());
+    assert!(keys_of(&shortcuts, &gpui_kit::base::input::Search, LINUX).is_empty());
 }
 
 #[test]
@@ -81,7 +78,7 @@ fn unusable_entries_are_reported_and_keep_their_defaults() {
         ("gewu::NoSuchCommand", &["ctrl-j"]),
         ("gewu::ToggleRowNumbers", &["ctrl-j", ""]),
     ]);
-    let (shortcuts, problems) = apply(&keys, LINUX);
+    let (shortcuts, problems) = keys.apply(LINUX);
     assert_eq!(problems, [
         Problem::InvalidKeys {
             command: "gewu::EditFilter".into(),
@@ -110,7 +107,7 @@ fn keys_chosen_twice_in_one_context_stay_with_the_first_command() {
         ("gewu::EditFilter", &["ctrl-j"]),
         ("gewu::FindNext", &["ctrl-j", "ctrl-k"]),
     ]);
-    let (shortcuts, problems) = apply(&keys, LINUX);
+    let (shortcuts, problems) = keys.apply(LINUX);
     assert_eq!(problems, [Problem::KeysTaken {
         command: "gewu::FindNext".into(),
         keys: "ctrl-j".into(),
@@ -143,12 +140,61 @@ fn the_keymap_file_is_optional_but_must_be_a_map_of_key_lists() {
 #[test]
 fn every_named_command_is_listed_in_the_shortcut_reference() {
     let reference = include_str!("../../../../docs/spec/shortcuts.md");
-    for name in command_names() {
+    let mut names = HashSet::new();
+    for command in crate::keymap::commands::all(LINUX) {
+        let name = command.name;
+        assert!(names.insert(name), "duplicate keymap name {name}");
         assert!(
             reference.contains(&format!("`{name}`")),
             "docs/spec/shortcuts.md does not list {name}"
         );
     }
+}
+
+#[test]
+fn a_command_without_a_platform_default_can_be_bound() {
+    let (shortcuts, problems) = custom(&[("gewu::MinimizeWindow", &["ctrl-m"])]).apply(LINUX);
+    assert_eq!(problems, []);
+    assert_eq!(keys_of(&shortcuts, &MinimizeWindow, LINUX), [key(
+        "ctrl-m", LINUX
+    )]);
+}
+
+#[test]
+fn sequences_can_share_a_prefix_after_its_default_is_removed() {
+    for replacement in [&[][..], &["ctrl-k"]] {
+        let (shortcuts, problems) = custom(&[
+            ("gewu::EditFilter", &["ctrl-g e", "ctrl-g f"]),
+            ("gewu::FindNext", replacement),
+        ])
+        .apply(LINUX);
+        assert_eq!(problems, []);
+        assert_eq!(
+            shortcuts
+                .iter()
+                .filter(|s| s.action.partial_eq(&EditFilter))
+                .map(|s| s.keys.as_ref())
+                .collect::<Vec<_>>(),
+            ["ctrl-g e", "ctrl-g f"]
+        );
+    }
+}
+
+#[test]
+fn restoring_a_default_also_protects_it_against_other_prefixes() {
+    let (shortcuts, problems) = custom(&[
+        ("gewu::EditFilter", &["ctrl-g e"]),
+        ("gewu::FindNext", &["ctrl-f n"]),
+    ])
+    .apply(LINUX);
+    assert_eq!(problems.len(), 2);
+    assert_eq!(keys_of(&shortcuts, &FindNext, LINUX), [key(
+        "ctrl-g", LINUX
+    )]);
+    assert_eq!(keys_of(&shortcuts, &EditFilter, LINUX), [key(
+        "ctrl-alt-f",
+        LINUX
+    )]);
 }
 
 #[test]
@@ -168,4 +214,74 @@ fn custom_keys_reach_the_app_keymap() {
         assert_eq!(bound[0].len(), 1);
         assert_eq!(bound[0][0].inner(), &key("secondary-e", os));
     });
+}
+
+#[test]
+fn rejected_shortcuts_do_not_disable_the_command() {
+    let keys = custom(&[
+        ("gewu::EditFilter", &["secondary-j"]),
+        ("gewu::FindNext", &["ctrl-j"]),
+    ]);
+    let (shortcuts, problems) = keys.apply(LINUX);
+    assert!(matches!(problems.as_slice(), [Problem::KeysTaken { .. }]));
+    assert_eq!(keys_of(&shortcuts, &FindNext, LINUX), [key(
+        "ctrl-g", LINUX
+    )]);
+    for bad in ["ctrl-", "ctrl+e", "ctrl-notakey", "shift-"] {
+        let (shortcuts, problems) = custom(&[("gewu::EditFilter", &[bad])]).apply(LINUX);
+        assert!(
+            matches!(problems.as_slice(), [Problem::InvalidKeys { .. }]),
+            "{bad}"
+        );
+        assert_eq!(keys_of(&shortcuts, &EditFilter, LINUX), [key(
+            "ctrl-alt-f",
+            LINUX
+        )]);
+    }
+}
+
+#[test]
+fn grid_navigation_cannot_be_stolen_or_used_as_a_prefix() {
+    for name in ["input::Copy", "gewu::EditFilter", "gewu::OpenFiles"] {
+        for keys in [
+            "left",
+            "shift-left",
+            "shift-secondary-down",
+            "ctrl-right",
+            "home x",
+        ] {
+            let (shortcuts, problems) = custom(&[(name, &[keys])]).apply(LINUX);
+            assert_eq!(problems.len(), 1, "{name} on {keys}");
+            assert_eq!(shortcuts.len(), default_for(LINUX).len());
+        }
+    }
+}
+
+#[test]
+fn a_sequence_cannot_hide_a_shorter_binding_in_either_order() {
+    for (first, second) in [
+        ("ctrl-k", "secondary-k ctrl-l"),
+        ("secondary-k ctrl-l", "ctrl-k"),
+    ] {
+        let entries = custom(&[
+            ("gewu::EditFilter", &[first]),
+            ("gewu::FindNext", &[second]),
+        ]);
+        let (shortcuts, problems) = entries.apply(LINUX);
+        assert_eq!(problems.len(), 1);
+        assert!(
+            shortcuts
+                .iter()
+                .any(|s| s.action.partial_eq(&EditFilter) && s.keys == first)
+        );
+        assert_eq!(keys_of(&shortcuts, &FindNext, LINUX), [key(
+            "ctrl-g", LINUX
+        )]);
+    }
+    let (shortcuts, problems) = custom(&[("gewu::EditFilter", &["ctrl-g x"])]).apply(LINUX);
+    assert_eq!(problems.len(), 1);
+    assert_eq!(keys_of(&shortcuts, &EditFilter, LINUX), [key(
+        "ctrl-alt-f",
+        LINUX
+    )]);
 }
