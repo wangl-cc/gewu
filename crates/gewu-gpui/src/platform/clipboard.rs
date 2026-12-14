@@ -1,6 +1,5 @@
-//! Copying table text. A copy is current only while no newer copy started, in any window, and
-//! nothing else wrote the pasteboard meanwhile: toolkit text fields write it without going
-//! through here. Only the current request can publish its result.
+//! A pending table copy loses priority to any newer Gewu copy. On macOS and Windows
+//! also check for writes by text fields or other apps before publishing the result.
 use std::sync::{Arc, OnceLock, Weak};
 
 use gewu_core::Export;
@@ -103,9 +102,11 @@ impl Drop for CopyRequest {
 enum ClipboardState {
     #[cfg(target_os = "macos")]
     ChangeCount(isize),
+    #[cfg(windows)]
+    Sequence(u32),
     #[cfg(test)]
     TestContents(Option<ClipboardItem>),
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     Untracked,
 }
 
@@ -120,7 +121,13 @@ impl ClipboardState {
         {
             Self::ChangeCount(super::macos::pasteboard::change_count())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        {
+            // Compare for changes only. Two zero readings carry no evidence of a newer
+            // copy, so toolkit writes are still allowed when the counter is unavailable.
+            Self::Sequence(super::windows::clipboard_sequence())
+        }
+        #[cfg(not(any(target_os = "macos", windows)))]
         {
             Self::Untracked
         }

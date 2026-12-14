@@ -21,7 +21,7 @@ fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
     let path = nested.join("report.csv");
     std::fs::write(&path, "value\n1\n").unwrap();
     let data = Dataset::open(&path).unwrap();
-    let path = path.canonicalize().unwrap().display().to_string();
+    let path = dunce::canonicalize(path).unwrap().display().to_string();
     let window = app.update(|cx| {
         gpui_kit::init(cx);
         open(&data, cx);
@@ -32,7 +32,7 @@ fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
     ui.update(|w, cx| {
         w.render_frame(cx);
         assert_eq!(w.find("info-location").label(), Some(path.as_str()));
-        #[cfg(target_os = "linux")]
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(w.find("reveal-file").label(), Some("Show in File Manager"));
         let reveal = w.find("reveal-file").bounds();
         assert!(reveal.size.width < w.viewport_size().width / 2.);

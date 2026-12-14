@@ -5,6 +5,8 @@ pub(crate) mod macos;
 mod recent;
 pub(crate) mod storage;
 pub(crate) mod update;
+#[cfg(windows)]
+mod windows;
 
 use gpui_kit::{base::ThemeAppearance, *};
 pub(crate) use recent::RecentDocuments;
@@ -130,7 +132,9 @@ pub(crate) fn install_theme(appearance: ThemeAppearance, cx: &mut App) {
     };
     #[cfg(target_os = "macos")]
     let (system_contrast, differentiate) = macos::accessibility_display_options();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    let (system_contrast, differentiate) = (windows::high_contrast(), false);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let (system_contrast, differentiate) = (false, false);
     let prefs = Preferences::get(cx);
     let contrast = prefs.high_contrast.enabled(system_contrast);

@@ -2488,6 +2488,7 @@ dependencies = [
  "block2 0.6.2",
  "chrono",
  "dirs 6.0.0",
+ "dunce",
  "gewu-app",
  "gewu-core",
  "gpui-kit",
@@ -2502,6 +2503,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -122,8 +122,10 @@ impl ExportController {
             ));
         }
         let _ = (source, window);
-        let receiver =
-            cx.prompt_for_new_path(directory, Some(&format!("{stem}.{}", format.extension())));
+        let receiver = cx.prompt_for_new_path(
+            dunce::simplified(directory),
+            Some(&format!("{stem}.{}", format.extension())),
+        );
         Box::pin(async move {
             match receiver.await {
                 Ok(Ok(Some(path))) => Ok(Some(Destination {

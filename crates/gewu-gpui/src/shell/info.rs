@@ -35,7 +35,7 @@ fn format_file_size(bytes: u64) -> String {
 
 impl From<&Dataset> for FileDetails {
     fn from(dataset: &Dataset) -> Self {
-        let path = dataset.path().to_owned();
+        let path = dunce::simplified(dataset.path()).to_owned();
         let name = path
             .file_name()
             .unwrap_or(path.as_os_str())

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gewu_core::{Dataset, Export, ExportOptions, FileType};
-use gpui_kit::TestAppContext;
+use gpui_kit::{ClipboardItem, TestAppContext};
 
 use super::{CopyRequest, write_text};
 
@@ -13,6 +13,18 @@ fn tsv_job() -> gewu_core::Result<Export> {
     data.unfiltered()
         .unsorted()
         .export(&[column], FileType::Tsv)
+}
+
+#[test]
+fn clipboard_writes_outside_gewu_invalidate_a_pending_table_copy() {
+    let app = TestAppContext::single();
+    app.update(|cx| {
+        let request = CopyRequest::begin(cx);
+        assert!(request.is_current(cx));
+        cx.write_to_clipboard(ClipboardItem::new_string("newer text".into()));
+        assert!(!request.is_current(cx));
+        assert!(CopyRequest::begin(cx).is_current(cx));
+    });
 }
 
 #[test]

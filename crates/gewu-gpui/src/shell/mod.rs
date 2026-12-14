@@ -82,6 +82,10 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
         .collect();
     app.run(move |cx| {
         gpui_kit::init(cx);
+        // Unpackaged Windows apps need an identity before the first notification.
+        if cx.platform_info().os == OperatingSystem::Windows {
+            cx.set_app_identity("cc.loongw.Gewu", "Gewu");
+        }
         crate::keymap::init_with_custom_keys(cx);
         while let Ok(paths) = receive.try_recv() {
             initial.extend(paths);
