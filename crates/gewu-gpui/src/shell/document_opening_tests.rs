@@ -144,7 +144,7 @@ fn finder_import_options_warn_before_removing_conditions_and_allow_cancel() {
     let (doc, mut ui) = session.viewer(0);
     ui.update(|w, cx| {
         w.press("home", cx);
-        w.press("cmd-alt-shift-l", cx);
+        w.press("secondary-alt-shift-l", cx);
     });
     ui.run_until_parked();
     ui.dispatch_action(ImportOptions);
@@ -208,7 +208,7 @@ fn reopening_a_document_preserves_its_query_and_other_windows_queries() {
         window.update(|w, cx| {
             w.render_frame(cx);
             w.press("home", cx);
-            w.press("cmd-alt-shift-l", cx);
+            w.press("secondary-alt-shift-l", cx);
         });
         window.run_until_parked();
     };

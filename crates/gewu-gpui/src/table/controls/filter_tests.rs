@@ -97,7 +97,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
     w.keys("escape");
     assert_eq!(w.read(|t| t.filter_panel_column()), None);
     w.click(w.cell(0, 1), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     click(&mut w, "filter-count");
     let grid = w.read(|t| t.focus.clone());
     click(&mut w, ("clear-filter", ids[0].into_raw() as usize));
@@ -111,7 +111,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
         assert!(grid.is_focused(window));
     });
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     click(&mut w, "filter-count");
     click(&mut w, "clear-all-filters");
     w.ui.update(|window, _| assert!(grid.is_focused(window)));

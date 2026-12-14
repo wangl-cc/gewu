@@ -11,7 +11,8 @@ use gpui_kit::{
 
 use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
-    actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
+    actions::{MoveRuleEarlier, MoveRuleLater},
+    keymap::context,
     panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
     table::sort::SortEdit,
     theme::metrics,
@@ -163,7 +164,7 @@ impl TableView {
                     cx,
                 );
             }))
-            .key_context(RULE_CONTEXT)
+            .key_context(context::RULE)
             .on_action(cx.listener(move |t, _: &MoveRuleEarlier, _, cx| t.move_sort(id, -1, cx)))
             .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_sort(id, 1, cx)))
     }

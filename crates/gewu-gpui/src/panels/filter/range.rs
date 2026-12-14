@@ -220,7 +220,7 @@ impl FilterEditor {
                 .id("range-plot")
                 .test_support()
                 .track_focus(&self.bins_focus)
-                .key_context("GewuHistogram")
+                .key_context(crate::keymap::context::HISTOGRAM)
                 .role(Role::Slider)
                 .aria_label("Distribution")
                 .aria_value(focused_hint)

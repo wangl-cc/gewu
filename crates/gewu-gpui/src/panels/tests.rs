@@ -65,7 +65,7 @@ fn filter_app() -> TestAppContext {
     let app = TestAppContext::single();
     app.update(|cx| {
         gpui_kit::init(cx);
-        crate::actions::init(cx);
+        crate::keymap::init(cx);
     });
     app
 }

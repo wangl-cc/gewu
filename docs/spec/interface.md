@@ -4,7 +4,7 @@ How the window behaves. [Find and filtering](search-and-filter.md) covers what F
 
 ## Workspace
 
-On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Ctrl+O opens files, Ctrl+Shift+E exports, Ctrl+F starts Find and Ctrl+G or Ctrl+Shift+G moves between matches. In the grid, Ctrl+A selects all and Ctrl+C copies the selection. Ctrl+Comma opens settings, Ctrl+W closes the current window and Ctrl+Q quits.
+On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Shortcuts use Ctrl where this specification names Command and Alt where it names Option, including Ctrl-click to toggle rows. For example, Ctrl+O opens files, Ctrl+Shift+E exports, Ctrl+F starts Find, Ctrl+Alt+F filters the selected column, Ctrl+Comma opens settings and Ctrl+Q quits. F11 toggles full screen. Clear All Filters keeps only Ctrl+Shift+L because the desktop locks the screen with Ctrl+Alt+L, and the window manager minimizes and hides windows.
 
 Get Info and the file opening error screen label the reveal action **Show in Finder** on macOS and **Show in File Manager** on Linux.
 
@@ -44,7 +44,7 @@ Find highlights the matching part of each displayed value. If truncation hides t
 
 ## Filter editors
 
-Filter > Filter Column… (Command-Option-F) opens the selected column’s editor. The editor is centered beneath the visible portion of its column header and shifts inward at the window edges. Clear All Filters (Command-Shift-L) restores the unfiltered rows while retaining the sort. Filter by Selected Value (Command-Option-Shift-L) uses the current cell’s exact value.
+Filter > Filter Column… (Command-Option-F) opens the selected column’s editor. The editor is centered beneath the visible portion of its column header and shifts inward at the window edges. Clear All Filters (Command-Shift-L, or Command-Option-L on macOS) restores the unfiltered rows while retaining the sort. Filter by Selected Value (Command-Option-Shift-L) uses the current cell’s exact value.
 
 Filter editors show the available modes in one segmented control when there is more than one choice. The Values editor groups the value checklist with a Select All checkbox above it and, when relevant, a Missing checkbox below. Select All covers every value and whether missing values are included. While a search is set it reads All Matching and covers only the values the search lists, leaving the hidden values and the Missing checkbox as they are; with no match it is unavailable. Either way it shows a dash while only some of what it covers are selected, and clicking it then selects them all. The Range editor shows the distribution above two side-by-side fields for the inclusive minimum and maximum. Dragging across bins highlights the chosen interval and updates the bound fields. Dragging one handle preserves the exact text of the opposite bound, even if it falls between bin edges. Text and Range show the missing-value controls separately from the content condition. Switching modes preserves the shared missing-value choice and each mode’s own draft. Reset clears the whole draft, including missing-value handling; Apply submits it, and closing discards it. Clear Column Filter in the header menu removes the applied filter at once.
 

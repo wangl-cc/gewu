@@ -62,7 +62,7 @@ pub fn record_demo(
         s.click_cell("Station", 1, MouseButton::Left)?;
         push(&mut s, 450)?;
 
-        s.key("cmd-f")?;
+        s.key("secondary-f")?;
         push(&mut s, 250)?;
 
         let query: Vec<char> = "survey".chars().collect();

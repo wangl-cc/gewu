@@ -27,14 +27,14 @@ fn open_many_distinct_values() -> TableWindow {
 fn reapplying_an_exact_filter_without_a_value_list_preserves_its_rows() {
     let mut w = open_many_distinct_values();
     w.click(w.cell(1, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert_eq!(w.source_rows(), [1]);
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| window.click("apply-filter", cx));
     w.settle();
     assert_eq!(w.source_rows(), [1]);
 
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| {
         assert_eq!(window.find("Current selection").selected(), Some(true));
         window.click("Text", cx);
@@ -47,7 +47,7 @@ fn reapplying_an_exact_filter_without_a_value_list_preserves_its_rows() {
     w.settle();
     assert_eq!(w.source_rows(), [0, 1]);
 
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| {
         window.click("reset-filter", cx);
         window.click("apply-filter", cx);
@@ -60,9 +60,9 @@ fn reapplying_an_exact_filter_without_a_value_list_preserves_its_rows() {
 fn resetting_a_numeric_exact_filter_loads_its_range_preview() {
     let mut w = open_many_distinct_values();
     w.click(w.cell(1, 1), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     w.click(w.cell(0, 1), Modifiers::default());
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| {
         assert_eq!(window.find("Current selection").selected(), Some(true));
         window.click("reset-filter", cx);
@@ -78,7 +78,7 @@ fn only_missing_survives_a_round_trip_through_the_values_checklist() {
     std::fs::write(file.path(), "number,id\n10,0\n,1\n20,2\n").unwrap();
     let mut w = TableWindow::open(file.path());
     w.ui.simulate_resize(size(px(980.), px(860.)));
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| {
         window.click("Range", cx);
         window.click("only-missing", cx);
@@ -102,7 +102,7 @@ fn clicking_include_missing_after_only_missing_includes_rows_of_both_kinds() {
     let mut w = TableWindow::open(file.path());
     w.ui.simulate_resize(size(px(980.), px(860.)));
     w.settle();
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     w.ui.update(|window, cx| {
         window.click("Text", cx);
         window.click("only-missing", cx);
@@ -150,7 +150,7 @@ fn invalid_filter_preserves_the_displayed_query_and_recovers_on_edit() {
         assert!(!t.data.queries().is_running());
     });
     w.click(w.cell(0, 1), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert!(w.read(|t| t.data.queries().error().is_none() && t.data.row_count() < 5));
 }
 
@@ -167,7 +167,7 @@ fn a_copy_failure_survives_query_changes_and_clears_after_a_successful_copy() {
     w.settle();
     assert!(w.ui.update(|window, _| window.try_find("operation-notice").is_some()));
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     assert!(w.clipboard().is_some());
     assert!(w.ui.update(|window, _| window.try_find("operation-notice").is_none()));
 }
@@ -179,7 +179,7 @@ fn copy_honors_the_header_preference() {
         crate::preferences::Preferences::update(cx, |p| p.copy_includes_headers = true)
     });
     w.click(w.cell(1, 1), Modifiers::default());
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     assert_eq!(
         w.clipboard().as_deref(),
         Some("group\tscore\tnote\r\ndrop\t99\tmarker-hidden\r\n")
@@ -242,7 +242,7 @@ fn export_writes_the_format_of_the_chosen_name_and_the_remembered_parquet_codec(
 
     let mut w = open();
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     let directory = tempfile::tempdir().unwrap();
     for (format, option) in [
         ("csv", None),
@@ -263,7 +263,7 @@ fn export_writes_the_format_of_the_chosen_name_and_the_remembered_parquet_codec(
                 crate::preferences::Preferences::update(cx, |p| p.parquet_compression = codec)
             });
         }
-        w.keys("cmd-shift-e");
+        w.keys("secondary-shift-e");
         assert!(w.app.did_prompt_for_new_path());
         let dest = directory.path().join(format!(
             "filtered-{}.{format}",
@@ -291,7 +291,7 @@ fn copying_a_cell_supersedes_an_unfinished_row_copy() {
     let mut w = open();
     w.click(w.cell(1, 2), Modifiers::default());
     w.ui.update(|window, cx| {
-        window.press("cmd-c", cx);
+        window.press("secondary-c", cx);
         w.table.update(cx, |t, cx| {
             assert!(t.copy_task.is_some());
             let cell = t.grid.selection().unwrap().head;
@@ -350,7 +350,7 @@ fn the_newest_copy_wins_across_document_windows() {
         .unwrap()
     });
     w.ui.update(|window, cx| {
-        window.press("cmd-c", cx);
+        window.press("secondary-c", cx);
         assert!(w.table.read(cx).copy_task.is_some());
         other.update(cx, |t, cx| {
             t.copy_cell_text("newer cell".to_string(), cx);
@@ -358,7 +358,7 @@ fn the_newest_copy_wins_across_document_windows() {
     });
     w.settle();
     assert_eq!(w.clipboard().as_deref(), Some("newer cell"));
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     assert_eq!(
         w.clipboard().as_deref(),
         Some("drop\t99\tmarker-hidden\r\n")
@@ -380,9 +380,9 @@ fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
     click(&mut w, "all-values");
     click(&mut w, "apply-filter");
     assert!(w.source_rows().is_empty());
-    w.keys("cmd-a down end");
+    w.keys("secondary-a down end");
     assert_eq!(w.selection(), None);
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("marker");
     assert_eq!(
         w.app
@@ -415,14 +415,14 @@ fn resizing_below_the_header_and_gutter_restores_the_same_selection() {
     w.ui.simulate_resize(size(px(680.), px(420.)));
     w.settle();
     assert_eq!(w.selection(), selected);
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     assert_eq!(w.clipboard().unwrap().lines().count(), 1);
 }
 
 #[test]
 fn reversing_a_pending_sort_restores_find_on_the_original_view() {
     let mut w = open();
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("marker");
     let header = w.header(1);
     let original = w.read(|t| t.data.view().clone());
@@ -453,7 +453,7 @@ fn reversing_a_pending_sort_restores_find_on_the_original_view() {
     });
     w.settle();
     assert!(w.read(|t| std::sync::Arc::ptr_eq(&original, t.data.view())));
-    w.keys("cmd-g");
+    w.keys("secondary-g");
     assert_eq!(w.selection().unwrap().head.row.0, 2);
 }
 
@@ -477,7 +477,7 @@ fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() 
     )
     .unwrap();
     let mut w = TableWindow::open(&path);
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("needle");
     let frame = grid_frame(&mut w);
     let cells = &frame.columns[0].cells;
@@ -495,7 +495,7 @@ fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() 
 #[test]
 fn find_outline_tracks_the_current_result_independently_of_the_grid_selection() {
     let mut w = open();
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("marker");
     let initial = grid_frame(&mut w);
     assert_eq!(initial.text_matches.len(), 3);
@@ -508,7 +508,7 @@ fn find_outline_tracks_the_current_result_independently_of_the_grid_selection() 
     assert_ne!(after_click.head, after_click.current_match);
     assert_eq!(after_click.text_matches, initial.text_matches);
 
-    w.keys("cmd-g");
+    w.keys("secondary-g");
     let next = grid_frame(&mut w);
     let second_y = initial.columns[2].cells[2].y;
     assert_eq!(next.current_match.unwrap().origin.y, px(second_y));
@@ -529,13 +529,13 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     )
     .unwrap();
     let mut w = TableWindow::open(&path);
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.ui.update(|window, cx| window.input("mar", cx));
     w.ui.run_until_parked();
     assert_eq!(w.selection(), None);
     w.type_in_find("ker");
     assert_eq!(w.selection().unwrap().head.row.0, 1);
-    w.keys("cmd-g cmd-g");
+    w.keys("secondary-g secondary-g");
     assert_eq!(w.selection().unwrap().head.row.0, 2);
     w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 3 of 3")));
     let note = w.read(|t| t.data.columns[col(2)].id.into_raw() as usize);
@@ -555,7 +555,7 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     assert_eq!((head.row.0, head.column.index()), (2, 1));
     w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 2 of 3")));
     w.ui.update(|window, cx| window.click("close-dialog", cx));
-    w.keys("cmd-g");
+    w.keys("secondary-g");
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (2, 2));
 }
@@ -563,7 +563,7 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
 #[test]
 fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
     let mut w = open();
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("marker");
     let (group, note) = w.read(|t| {
         (
@@ -589,6 +589,6 @@ fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
     assert_eq!(w.read(|t| t.data.columns.len()), 0);
     assert_eq!(w.selection(), None);
     w.ui.update(|window, cx| window.click("close-dialog", cx));
-    w.keys("escape cmd-a down cmd-c");
+    w.keys("escape secondary-a down secondary-c");
     assert_eq!(w.selection(), None);
 }

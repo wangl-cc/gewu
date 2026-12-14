@@ -37,7 +37,7 @@ fn only_bound_keys_reach_the_grid() {
 fn sorted_filtered_find_and_copy_use_the_displayed_result() {
     let mut w = open();
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert_eq!(w.source_rows(), [0, 2, 4]);
     // The second click arrives before the first background sort returns.
     let header = w.header(1);
@@ -69,7 +69,7 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
     w.settle();
     assert_eq!(w.source_rows(), [4, 2, 0]);
 
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     assert!(w.ui.update(|window, cx| {
         w.table
             .read(cx)
@@ -104,10 +104,10 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
         }),
         [Some(true), Some(true), Some(false)]
     );
-    w.keys("cmd-g");
+    w.keys("secondary-g");
     assert_eq!(w.selection(), single(1, 2));
     w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 2 of 2")));
-    w.keys("cmd-g");
+    w.keys("secondary-g");
     assert_eq!(w.selection(), single(0, 2));
     assert!(
         w.app
@@ -117,7 +117,7 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
         assert_eq!(window.find("find-notice").label(), Some("Wrapped"));
         assert_eq!(window.find("find-count").label(), Some("Match 1 of 2"));
     });
-    w.keys("cmd-shift-g");
+    w.keys("secondary-shift-g");
     assert_eq!(w.selection(), single(1, 2));
     w.keys("escape");
     assert!(w.ui.update(|window, cx| w.table.read(cx).focus.is_focused(window)));
@@ -125,14 +125,14 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
     // Only the note cell is selected. Copy captures that row and all shown columns
     // even though clearing the filter replaces the query immediately afterwards.
     w.ui.update(|window, cx| {
-        window.press("cmd-c", cx);
-        window.press("cmd-alt-l", cx);
+        window.press("secondary-c", cx);
+        window.press("secondary-shift-l", cx);
     });
     w.settle();
     assert_eq!(w.clipboard().unwrap(), "keep\t5\tmarker-low\r\n");
     assert_eq!(w.source_rows(), [1, 3, 4, 2, 0]);
 
-    w.keys("cmd-f cmd-a");
+    w.keys("secondary-f secondary-a");
     w.type_in_find("absent");
     assert_eq!(
         w.app
@@ -156,19 +156,19 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
 fn find_keeps_each_navigation_request_and_filters_compose_by_column() {
     let mut w = open();
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     w.click(w.cell(1, 1), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert_eq!(w.source_rows(), [2]);
-    w.keys("cmd-shift-l");
+    w.keys("secondary-shift-l");
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l cmd-f");
+    w.keys("secondary-alt-shift-l secondary-f");
     w.type_in_find("marker");
     assert_eq!(w.selection(), single(1, 2));
     w.ui.update(|window, cx| {
         for _ in 0..3 {
-            window.press("cmd-g", cx);
+            window.press("secondary-g", cx);
         }
     });
     w.settle();
@@ -190,7 +190,7 @@ fn find_reveals_the_entire_column_after_measuring_its_neighbors() {
     .unwrap();
 
     let mut w = TableWindow::open(&file);
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("needle");
     assert_eq!(w.selection(), single(0, 29));
     w.read(|t| {

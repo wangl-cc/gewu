@@ -8,11 +8,12 @@
 //! - `preferences`, `theme`, `ui`: settings, palettes and shared widgets and wording.
 //! - `platform`: storage, the clipboard, the update helper and, in `platform::macos`, every
 //!   Objective-C call.
-//! - `actions`: commands and their key bindings.
+//! - `actions`: commands; `keymap`: their key bindings on each platform.
 #![deny(unsafe_code, clippy::undocumented_unsafe_blocks)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod actions;
+mod keymap;
 mod panels;
 mod platform;
 mod preferences;

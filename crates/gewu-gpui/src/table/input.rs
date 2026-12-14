@@ -2,7 +2,7 @@
 //! drawn, hands the input to the [`GridModel`](super::grid::GridModel) and carries out the
 //! work it returns.
 use super::{
-    grid::{DragUpdate, Geometry, GridEffect, HeaderAction},
+    grid::{DragUpdate, Geometry, GridEffect, HeaderAction, PressModifiers},
     *,
 };
 
@@ -40,14 +40,12 @@ impl TableView {
         window.focus(&self.focus, cx);
         let point = ev.position - self.layout.bounds.origin;
         let show_scrollbars = self.show_scrollbars(cx);
+        let modifiers = PressModifiers {
+            extend: ev.modifiers.shift,
+            toggle: ev.modifiers.secondary(cx),
+        };
         let effect = self.with_grid(cx, |grid, geometry| {
-            grid.pointer_down(
-                point,
-                ev.modifiers,
-                ev.click_count,
-                geometry,
-                show_scrollbars,
-            )
+            grid.pointer_down(point, modifiers, ev.click_count, geometry, show_scrollbars)
         });
         match effect {
             Some(GridEffect::EditFilter(column)) => {

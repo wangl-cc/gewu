@@ -399,7 +399,7 @@ impl Render for ScatterChart {
                 .role(Role::Image)
                 .aria_label(label)
                 .aria_description("Use Left and Right to inspect points. Press Return to reveal the point in the table.")
-                .key_context("GewuScatter")
+                .key_context(crate::keymap::context::SCATTER)
                 .on_action(cx.listener(|chart, _: &PreviousPoint, _, cx| chart.step(false, cx)))
                 .on_action(cx.listener(|chart, _: &NextPoint, _, cx| chart.step(true, cx)))
                 .on_action(cx.listener(|chart, _: &RevealPoint, window, cx| {

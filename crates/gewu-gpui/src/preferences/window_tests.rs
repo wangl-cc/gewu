@@ -3,7 +3,7 @@ use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
 fn open_settings(app: &TestAppContext) -> VisualTestContext {
     app.update(|cx| {
         gpui_kit::init(cx);
-        crate::actions::init(cx);
+        crate::keymap::init(cx);
         super::open(cx);
     });
     app.run_until_parked();

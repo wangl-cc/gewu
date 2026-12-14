@@ -70,7 +70,7 @@ pub fn run_group(
 fn overview(s: &mut CaptureSession) -> Result<()> {
     s.click_cell("Station", 1, MouseButton::Left)?;
     s.capture("01-document", "Inspect column", None, false, None, None)?;
-    s.key("cmd-f")?;
+    s.key("secondary-f")?;
     s.input("survey")?;
     s.capture(
         "03-find-substring",
@@ -190,11 +190,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
         narrow.click_label(value, None)?;
     }
     narrow.click_field("Search values")?;
-    narrow.key(if cfg!(target_os = "linux") {
-        "ctrl-a"
-    } else {
-        "cmd-a"
-    })?;
+    narrow.key("secondary-a")?;
     narrow.key("backspace")?;
     narrow.require_label("Select All", None)?;
     narrow.click_label("Apply", None)?;
@@ -460,7 +456,7 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.click_label("Deptford, 16 rows", None)?;
     s.click_label("Apply", None)?;
     s.click_cell("Source", 0, MouseButton::Left)?;
-    s.key("cmd-alt-shift-l")?;
+    s.key("secondary-alt-shift-l")?;
     for (column, direction) in [
         ("Water temperature", "Sort Ascending"),
         ("Salinity", "Sort Descending"),
@@ -556,7 +552,7 @@ fn large(s: &mut CaptureSession) -> Result<()> {
     if s.table_dimensions() != Some((2_000_000, 28)) {
         bail!("wrong Parquet fixture: {:?}", s.table_dimensions());
     }
-    s.key("cmd-f")?;
+    s.key("secondary-f")?;
     s.input("city")?;
     s.capture(
         "31b-wide-find",
@@ -579,7 +575,7 @@ fn truncated(s: &mut CaptureSession) -> Result<()> {
     if width.round() != 76.0 {
         bail!("column was not narrowed to 76 pt (got {width})");
     }
-    s.key("cmd-f")?;
+    s.key("secondary-f")?;
     s.input("transect")?;
     s.capture(
         "03b-truncated-ellipsis",

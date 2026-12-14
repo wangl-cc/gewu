@@ -82,7 +82,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
         .collect();
     app.run(move |cx| {
         gpui_kit::init(cx);
-        crate::actions::init(cx);
+        crate::keymap::init(cx);
         while let Ok(paths) = receive.try_recv() {
             initial.extend(paths);
         }
@@ -148,26 +148,6 @@ pub(crate) fn install_file_actions(
             let _ = active.update(cx, |_, w, _| w.remove_window());
         }
     });
-    cx.bind_keys([
-        KeyBinding::new("cmd-o", OpenFiles, None),
-        KeyBinding::new("cmd-i", GetInfo, None),
-        KeyBinding::new("cmd-,", Preferences, None),
-        KeyBinding::new("cmd-w", CloseWindow, None),
-        KeyBinding::new("cmd-m", MinimizeWindow, None),
-        KeyBinding::new("ctrl-cmd-f", ToggleFullScreen, None),
-        KeyBinding::new("cmd-h", HideGewu, None),
-        KeyBinding::new("cmd-alt-h", HideOthers, None),
-        KeyBinding::new("cmd-q", Quit, None),
-    ]);
-    // GPUI maps cmd to Super on Linux, which the desktop often intercepts.
-    if cx.platform_info().os == OperatingSystem::Linux {
-        cx.bind_keys([
-            KeyBinding::new("ctrl-o", OpenFiles, None),
-            KeyBinding::new("ctrl-,", Preferences, None),
-            KeyBinding::new("ctrl-w", CloseWindow, None),
-            KeyBinding::new("ctrl-q", Quit, None),
-        ]);
-    }
     cx.observe_global::<crate::preferences::Preferences>(|cx| update_menus(cx))
         .detach();
     update_menus(cx);
@@ -291,7 +271,7 @@ pub(crate) fn open_paths(paths: Vec<PathBuf>, cx: &mut App) {
 /// opened-URL events.
 pub(crate) fn init_session(preferences: crate::preferences::Preferences, cx: &mut App) {
     gpui_kit::init(cx);
-    crate::actions::init(cx);
+    crate::keymap::init(cx);
     cx.set_global(preferences);
     let (_, receive) = async_channel::unbounded();
     install_file_actions(platform::RecentDocuments::session(), receive, cx);

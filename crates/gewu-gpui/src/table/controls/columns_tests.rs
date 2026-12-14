@@ -17,10 +17,10 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     w.settle();
     let group = w.read(|t| t.data.columns[col(0)].id);
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert_eq!(w.source_rows(), [0, 2, 4]);
     w.click(w.cell(0, 1), Modifiers::default());
-    w.keys("cmd-alt-f");
+    w.keys("secondary-alt-f");
     click(&mut w, "Range");
     w.ui.update(|window, cx| {
         window.click("Minimum", cx);
@@ -82,7 +82,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     let group = ids[0].into_raw() as usize;
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     assert_eq!(w.source_rows(), [0, 2, 4]);
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", group));
@@ -110,7 +110,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     ]);
     click(&mut w, "close-dialog");
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     assert_eq!(
         w.clipboard().unwrap().lines().next().unwrap(),
         "plain\t2\tkeep"
@@ -167,7 +167,7 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     let note = ids[2].into_raw() as usize;
     w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("cmd-alt-shift-l");
+    w.keys("secondary-alt-shift-l");
     w.click(w.header(1), Modifiers::default());
     let score_divider = w.read(|t| {
         t.layout.bounds.origin

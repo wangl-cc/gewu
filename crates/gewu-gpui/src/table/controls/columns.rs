@@ -15,7 +15,8 @@ use gpui_kit::{
 
 use super::{ColumnDrag, Order, Panel, Preferences, TableView, button};
 use crate::{
-    actions::{MoveRuleEarlier, MoveRuleLater, RULE_CONTEXT},
+    actions::{MoveRuleEarlier, MoveRuleLater},
+    keymap::context,
     table::columns::{ColumnEdit, VisibleCol},
     ui::{Checkbox, checkbox_row, compact, container, style::RoleStyles},
 };
@@ -277,7 +278,7 @@ impl TableView {
                     t.reorder_column(from, to, cx);
                 }
             }))
-            .key_context(RULE_CONTEXT)
+            .key_context(context::RULE)
             .on_action(cx.listener(move |t, _: &MoveRuleEarlier, _, cx| t.move_column(id, -1, cx)))
             .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_column(id, 1, cx)))
     }

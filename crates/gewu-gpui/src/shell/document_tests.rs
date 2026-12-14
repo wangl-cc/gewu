@@ -42,7 +42,7 @@ impl Session {
         let (finder, receive) = async_channel::unbounded();
         app.update(|cx| {
             gpui_kit::init(cx);
-            crate::actions::init(cx);
+            crate::keymap::init(cx);
             install_file_actions(crate::platform::RecentDocuments::session(), receive, cx);
         });
         Self { app, finder }

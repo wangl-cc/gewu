@@ -20,6 +20,15 @@ use super::{
 };
 use crate::actions::Motion;
 
+/// The modifiers a press honors, resolved by the caller for the host platform.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct PressModifiers {
+    /// Shift: extend the selection or add a sort key.
+    pub extend: bool,
+    /// The primary modifier, Command on macOS and Control elsewhere: toggle a row.
+    pub toggle: bool,
+}
+
 /// A press becomes a drag after this much movement in either direction.
 const HEADER_DRAG_THRESHOLD: f32 = 4.;
 /// A drag starts scrolling this far inside the body edge.
@@ -305,7 +314,7 @@ impl GridModel {
     pub(super) fn pointer_down(
         &mut self,
         point: Point<Pixels>,
-        modifiers: gpui_kit::Modifiers,
+        modifiers: PressModifiers,
         clicks: usize,
         geometry: &Geometry,
         show_scrollbars: bool,
@@ -341,12 +350,12 @@ impl GridModel {
                 self.drag = Drag::HeaderPress {
                     column,
                     origin: point,
-                    multiple: modifiers.shift,
+                    multiple: modifiers.extend,
                 };
                 None
             }
             GridHit::Cell(cell) => {
-                if modifiers.platform {
+                if modifiers.toggle {
                     self.selection = match &self.selection {
                         Some(selection) => selection.toggle_row(cell),
                         None => Some(Selection::single(cell)),
@@ -354,7 +363,7 @@ impl GridModel {
                     return None;
                 }
                 self.selection = Some(match &self.selection {
-                    Some(selection) if modifiers.shift => selection.extended(cell),
+                    Some(selection) if modifiers.extend => selection.extended(cell),
                     _ => Selection::single(cell),
                 });
                 if clicks == 2 {

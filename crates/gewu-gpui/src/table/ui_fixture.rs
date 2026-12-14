@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use gpui_kit::{
-    Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px, size,
-    test::TestWindowExt,
+    Entity, Modifiers, OperatingSystem, Pixels, PlatformInfo, PlatformTarget, Point,
+    TestAppContext, VisualTestContext, point, px, size, test::TestWindowExt,
 };
 
 use super::{HEADER_HEIGHT, ROW_HEIGHT, TableView};
@@ -17,7 +17,20 @@ pub(super) struct TableWindow {
 
 impl TableWindow {
     pub fn open(path: &Path) -> Self {
-        let app = TestAppContext::single();
+        Self::open_in(path, TestAppContext::single())
+    }
+
+    /// Open `path` in an app that reports `os`, so its key bindings and modifiers apply.
+    pub fn open_on(path: &Path, os: OperatingSystem) -> Self {
+        let mut app = TestAppContext::single();
+        app.set_platform_info(PlatformInfo {
+            os,
+            target: PlatformTarget::Native,
+        });
+        Self::open_in(path, app)
+    }
+
+    fn open_in(path: &Path, app: TestAppContext) -> Self {
         let (window, document) = app.update(|cx| {
             crate::shell::init_session(
                 crate::preferences::Preferences {

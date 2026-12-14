@@ -210,10 +210,10 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     open_header_menu(&mut w);
     let header_bottom =
         w.read(|table| table.layout.bounds.top() + gpui_kit::px(crate::table::HEADER_HEIGHT));
-    w.ui.update(|window, _| {
+    w.ui.update(|window, cx| {
         assert!(window.find("popup-menu").bounds().top() >= header_bottom);
         let binding = gpui_kit::component::kbd::Kbd::format(
-            &gpui_kit::Keystroke::parse("cmd-alt-f").unwrap(),
+            &gpui_kit::Keystroke::parse_with_os("secondary-alt-f", cx.platform_info().os).unwrap(),
         );
         let hints = gpui_kit::base::test_support::texts(window);
         let filter = window.within("popup-menu").find(5usize).bounds();

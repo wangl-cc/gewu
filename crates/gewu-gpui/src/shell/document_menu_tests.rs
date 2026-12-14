@@ -70,7 +70,7 @@ fn view_menu_and_shortcuts_change_the_inspector_and_row_numbers() {
         w.press("home", cx);
         w.press("right", cx);
         w.render_frame(cx);
-        w.press("cmd-alt-i", cx);
+        w.press("secondary-alt-i", cx);
     });
     ui.run_until_parked();
     ui.update(|w, cx| {
@@ -78,7 +78,7 @@ fn view_menu_and_shortcuts_change_the_inspector_and_row_numbers() {
         assert_eq!(w.find("Column").selected(), Some(true));
         assert_eq!(w.find("Inspect column").value(), Some("score"));
         assert!(menu_item(cx, "View", "Show Row Numbers").1);
-        w.press("cmd-alt-r", cx);
+        w.press("secondary-alt-r", cx);
     });
     ui.run_until_parked();
     ui.update(|_, cx| {
@@ -98,7 +98,7 @@ fn filter_menu_applies_the_selected_value_then_restores_all_rows() {
         w.press("home", cx);
         w.press("right", cx);
         w.render_frame(cx);
-        w.press("cmd-alt-f", cx);
+        w.press("secondary-alt-f", cx);
     });
     ui.run_until_parked();
     ui.update(|w, cx| {

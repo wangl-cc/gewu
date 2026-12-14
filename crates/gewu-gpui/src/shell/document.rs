@@ -666,7 +666,7 @@ impl Render for Document {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut view = div()
-            .key_context("GewuDocument")
+            .key_context(crate::keymap::context::DOCUMENT)
             .size_full()
             .flex()
             .flex_col()

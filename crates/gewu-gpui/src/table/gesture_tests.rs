@@ -1,8 +1,8 @@
 use std::{fmt::Write, fs};
 
 use gpui_kit::{
-    Modifiers, MouseButton, MouseDownEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent,
-    TouchPhase, point, px, test::TestWindowExt,
+    Modifiers, MouseButton, MouseDownEvent, OperatingSystem, Pixels, PlatformInput, Point,
+    ScrollDelta, ScrollEvent, TouchPhase, point, px, test::TestWindowExt,
 };
 
 use super::{HEADER_HEIGHT, ROW_HEIGHT, ui_fixture::TableWindow};
@@ -47,6 +47,12 @@ fn wheel(window: &mut TableWindow, dx: f32, dy: f32) {
 }
 
 fn open() -> (tempfile::TempDir, TableWindow) {
+    let (directory, path) = sample();
+    let window = TableWindow::open(&path);
+    (directory, window)
+}
+
+fn sample() -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("gestures.csv");
     let mut text = (1..=COLUMNS)
@@ -63,8 +69,7 @@ fn open() -> (tempfile::TempDir, TableWindow) {
         }
     }
     fs::write(&path, text).unwrap();
-    let window = TableWindow::open(&path);
-    (directory, window)
+    (directory, path)
 }
 
 #[test]
@@ -187,7 +192,7 @@ fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
     let path = directory.path().join("matches.csv");
     fs::write(&path, format!("label\n{}", "needle\n".repeat(160))).unwrap();
     let mut w = TableWindow::open(&path);
-    w.keys("cmd-f");
+    w.keys("secondary-f");
     w.type_in_find("needle");
     let column = w.read(|t| t.data.columns[col(0)].id);
     let matched = |w: &TableWindow, row| {
@@ -242,7 +247,7 @@ fn pointer_and_keyboard_input_reach_the_selection_and_copy() {
     assert_eq!(w.ranges(), Some((1..5, 0..2)));
     w.keys("shift-down shift-down shift-right");
     assert_eq!(w.ranges(), Some((1..7, 0..3)));
-    w.keys("cmd-c");
+    w.keys("secondary-c");
     let expected = (2..=7)
         .map(|r| {
             (1..=COLUMNS)
@@ -257,7 +262,7 @@ fn pointer_and_keyboard_input_reach_the_selection_and_copy() {
     w.keys("end");
     assert_eq!(w.selection().unwrap().head.row.0, ROWS - 1);
     assert!(w.read(|t| t.layout.vertical.visible_rows().contains(&(ROWS - 1))));
-    w.keys("cmd-a");
+    w.keys("secondary-a");
     assert_eq!(w.ranges(), Some((0..ROWS, 0..COLUMNS)));
 }
 
@@ -373,31 +378,40 @@ fn dragging_a_header_moves_the_column_without_sorting_or_losing_selection() {
 }
 
 #[test]
-fn command_click_toggles_rows_and_copy_keeps_display_order() {
-    let (_files, mut w) = open();
-    w.click(w.header(0), Modifiers::default());
-    w.click(w.header(0), Modifiers::default());
-    let command = Modifiers {
-        platform: true,
-        ..Default::default()
-    };
-    w.click(w.cell(2, 0), Modifiers::default());
-    w.click(w.cell(0, 0), command);
-    let copied = |w: &mut TableWindow| {
-        w.keys("cmd-c");
-        w.clipboard()
-            .unwrap()
-            .lines()
-            .map(|line| line.split('\t').next().unwrap().to_owned())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(copied(&mut w), ["256", "254"]);
-    w.click(w.cell(1, 0), command);
-    assert_eq!(copied(&mut w), ["256", "255", "254"]);
-    w.click(w.cell(1, 0), command);
-    assert_eq!(copied(&mut w), ["256", "254"]);
-    w.click(w.cell(0, 0), command);
-    assert_eq!(copied(&mut w), ["254"]);
-    w.click(w.cell(2, 0), command);
-    assert!(w.selection().is_none());
+fn primary_modifier_click_toggles_rows_and_copy_keeps_display_order() {
+    // Command on macOS; Control on Linux and Windows, where Super belongs to the desktop.
+    for os in [
+        OperatingSystem::Mac,
+        OperatingSystem::Linux,
+        OperatingSystem::Windows,
+    ] {
+        let (_files, path) = sample();
+        let mut w = TableWindow::open_on(&path, os);
+        w.click(w.header(0), Modifiers::default());
+        w.click(w.header(0), Modifiers::default());
+        let toggle = if os == OperatingSystem::Mac {
+            Modifiers::command()
+        } else {
+            Modifiers::control()
+        };
+        w.click(w.cell(2, 0), Modifiers::default());
+        w.click(w.cell(0, 0), toggle);
+        let copied = |w: &mut TableWindow| {
+            w.keys("secondary-c");
+            w.clipboard()
+                .unwrap()
+                .lines()
+                .map(|line| line.split('\t').next().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(copied(&mut w), ["256", "254"], "{os:?}");
+        w.click(w.cell(1, 0), toggle);
+        assert_eq!(copied(&mut w), ["256", "255", "254"], "{os:?}");
+        w.click(w.cell(1, 0), toggle);
+        assert_eq!(copied(&mut w), ["256", "254"], "{os:?}");
+        w.click(w.cell(0, 0), toggle);
+        assert_eq!(copied(&mut w), ["254"], "{os:?}");
+        w.click(w.cell(2, 0), toggle);
+        assert!(w.selection().is_none(), "{os:?}");
+    }
 }

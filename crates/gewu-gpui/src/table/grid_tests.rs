@@ -1,6 +1,8 @@
 use gpui_kit::{Axis, Bounds, Pixels, Point, point, px};
 
-use super::{DragUpdate, Geometry, GridEffect, GridModel, HeaderAction, HeaderHover};
+use super::{
+    DragUpdate, Geometry, GridEffect, GridModel, HeaderAction, HeaderHover, PressModifiers,
+};
 use crate::{
     actions::Motion,
     table::{
@@ -88,9 +90,9 @@ impl Grid {
         };
         let effect = self.model.pointer_down(
             at,
-            gpui_kit::Modifiers {
-                shift,
-                ..Default::default()
+            PressModifiers {
+                extend: shift,
+                toggle: false,
             },
             clicks,
             &geometry,
