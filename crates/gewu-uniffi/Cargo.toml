@@ -21,4 +21,4 @@ bindgen = ["uniffi/cli"]
 [dependencies]
 gewu-core.workspace = true
 thiserror.workspace = true
-uniffi = "0.32"
+uniffi = "0.33"
