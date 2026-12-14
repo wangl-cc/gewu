@@ -11,6 +11,7 @@ use gpui_kit::{
 
 mod common;
 pub(crate) mod custom;
+mod keys;
 mod linux;
 mod macos;
 

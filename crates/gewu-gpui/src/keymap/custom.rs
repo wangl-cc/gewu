@@ -18,7 +18,7 @@ use std::{
 use gpui_kit::{Action, Keystroke, OperatingSystem};
 use serde::Deserialize;
 
-use super::{DESKTOPS, Shortcut, default_for};
+use super::{DESKTOPS, Shortcut, default_for, keys};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(transparent)]
@@ -107,14 +107,6 @@ pub(crate) fn command_names() -> Vec<&'static str> {
         .collect()
 }
 
-fn keystrokes(keys: &str, os: OperatingSystem) -> Option<Vec<Keystroke>> {
-    let keystrokes: Option<Vec<_>> = keys
-        .split_whitespace()
-        .map(|keystroke| Keystroke::parse_with_os(keystroke, os).ok())
-        .collect();
-    keystrokes.filter(|keystrokes| !keystrokes.is_empty())
-}
-
 impl CustomKeys {
     /// The person's `keymap.json`. A missing file means no custom keys.
     pub fn load() -> (Self, Option<Problem>) {
@@ -165,7 +157,7 @@ impl CustomKeys {
             let parsed: Result<Vec<_>, _> = keys
                 .iter()
                 .map(|keys| {
-                    keystrokes(keys, os).ok_or_else(|| Problem::InvalidKeys {
+                    keys::parse(keys, os).ok_or_else(|| Problem::InvalidKeys {
                         command: name.clone(),
                         keys: keys.clone(),
                     })
@@ -199,7 +191,7 @@ impl CustomKeys {
             .into_iter()
             .filter(|shortcut| {
                 !replaced.contains(shortcut.action.name())
-                    && keystrokes(&shortcut.keys, os)
+                    && keys::parse(&shortcut.keys, os)
                         .is_none_or(|keys| !taken.contains(&(shortcut.context, keys)))
             })
             .collect();

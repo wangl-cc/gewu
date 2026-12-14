@@ -21,7 +21,10 @@ The file maps a command name from the tables below to a list of key sequences:
 }
 ```
 
-- `secondary` stands for Command on macOS and Ctrl elsewhere. The other modifiers are `ctrl`, `alt`, `shift` and `cmd`, which is Super on Linux and the Windows key on Windows. Keys are joined with `-`, and a space separates the keystrokes of a sequence.
+Use `secondary` for Command on macOS and Ctrl elsewhere. Other modifiers include `ctrl`, `alt`, `shift`, `fn` and `cmd` (Super on Linux and the Windows key on Windows). Join modifiers and the key with `-`, as in `ctrl--` for Ctrl and minus. Separate successive keystrokes with spaces, as in `secondary-k secondary-f`.
+
+Use a single character, a function key from `f1` to `f35`, or a named key. An uppercase ASCII letter includes Shift. Named keys are `space`, `tab`, `enter`, `escape`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `left`, `right`, `up`, `down`, `back`, `forward`, `menu`, `cut`, `copy`, `paste`, `new`, `open` and `save`. The keyboard and desktop determine which keys reach Gewu.
+
 - An entry replaces all of the command's default keys on this platform and keeps the place where they apply. An empty list leaves the command without a shortcut.
 - A key chosen for one command is removed from any other command that used it in the same place. If two entries choose the same key in the same place, the first in name order keeps it.
 - Gewu reads the file at launch. It reports entries it cannot use, such as an unknown command or an invalid key, and keeps the defaults for them.
