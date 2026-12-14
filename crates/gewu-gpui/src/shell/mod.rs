@@ -2,9 +2,10 @@
 use std::path::{Path, PathBuf};
 
 use document::Document;
-use gpui_kit::{base::input, *};
+use gpui_kit::*;
+use menus::update_menus;
 
-use crate::{actions::*, platform};
+use crate::platform;
 
 pub(crate) mod assets;
 pub(crate) mod document;
@@ -12,6 +13,7 @@ mod export;
 pub(crate) use export::ExportFailure;
 mod import;
 mod info;
+mod menus;
 mod picker;
 pub(crate) use picker::PickerError;
 mod update;
@@ -103,8 +105,17 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             });
         } else {
             open_paths(initial, cx);
+            quit_if_windowless(cx);
         }
     });
+}
+
+// Cancelling the initial picker or failing to create the first window doesn't
+// trigger LastWindowClosed. Only macOS still has a menu bar in that state.
+fn quit_if_windowless(cx: &mut App) {
+    if cx.platform_info().os != OperatingSystem::Mac && cx.windows().is_empty() {
+        cx.dispatch_action(&Quit);
+    }
 }
 
 impl Documents {
@@ -141,9 +152,11 @@ pub(crate) fn install_file_actions(
     cx.on_action(|_: &Preferences, cx| crate::preferences::open(cx));
     cx.on_action(|OpenRecent(path), cx| open_paths(vec![path.clone()], cx));
     cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.on_action(|_: &HideGewu, cx| cx.hide());
-    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
-    cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
+    if cx.platform_info().os == OperatingSystem::Mac {
+        cx.on_action(|_: &HideGewu, cx| cx.hide());
+        cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+        cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
+    }
     cx.on_action(|_: &MinimizeWindow, cx| with_active_window(cx, Window::minimize_window));
     cx.on_action(|_: &ZoomWindow, cx| with_active_window(cx, Window::zoom_window));
     cx.on_action(|_: &ToggleFullScreen, cx| with_active_window(cx, Window::toggle_fullscreen));
@@ -161,77 +174,6 @@ fn with_active_window(cx: &mut App, action: fn(&Window)) {
     if let Some(active) = cx.active_window() {
         let _ = active.update(cx, |_, window, _| action(window));
     }
-}
-
-pub(crate) fn update_menus(cx: &App) {
-    let recent = cx.global::<Documents>().recent.paths();
-    let history = Menu::new("Open Recent").disabled(recent.is_empty()).items(
-        recent
-            .iter()
-            .map(|path| MenuItem::action(path.display().to_string(), OpenRecent(path.clone())))
-            .chain([
-                MenuItem::separator(),
-                MenuItem::action("Clear Menu", ClearRecent),
-            ]),
-    );
-    cx.set_menus([
-        Menu::new("Gewu").items([
-            MenuItem::action("Settings…", Preferences),
-            MenuItem::submenu(update::menu(cx)),
-            MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
-            MenuItem::separator(),
-            MenuItem::action("Hide Gewu", HideGewu),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::action("Show All", ShowAllApps),
-            MenuItem::separator(),
-            MenuItem::action("Quit Gewu", Quit),
-        ]),
-        Menu::new("File").items([
-            MenuItem::action("Open…", OpenFiles),
-            MenuItem::submenu(history),
-            MenuItem::action("Import Options…", ImportOptions),
-            MenuItem::action("Get Info…", GetInfo),
-            MenuItem::action("Export…", ExportTable),
-            MenuItem::separator(),
-            MenuItem::action("Close Window", CloseWindow),
-        ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Undo", input::Undo, OsAction::Undo),
-            MenuItem::os_action("Redo", input::Redo, OsAction::Redo),
-            MenuItem::separator(),
-            MenuItem::os_action("Cut", input::Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", input::Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", input::Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", input::SelectAll, OsAction::SelectAll),
-            MenuItem::separator(),
-            MenuItem::action("Find…", Find),
-            MenuItem::action("Find Next", FindNext),
-            MenuItem::action("Find Previous", FindPrevious),
-        ]),
-        Menu::new("View").items([
-            MenuItem::action("Columns…", ManageColumns),
-            MenuItem::action("Sort…", EditSort),
-            MenuItem::separator(),
-            MenuItem::action("Toggle Inspector", ShowInspector),
-            MenuItem::action("Show Chart Inspector", ShowChartInspector),
-            MenuItem::action("Analyze Selected Column", AnalyzeSelectedColumn),
-            MenuItem::action("Show Row Numbers", ToggleRowNumbers)
-                .checked(crate::preferences::Preferences::get(cx).show_row_numbers),
-            MenuItem::separator(),
-            MenuItem::action("Toggle Full Screen", ToggleFullScreen),
-        ]),
-        Menu::new("Filter").items([
-            MenuItem::action("Filter Column…", EditFilter),
-            MenuItem::action("Filter by Selected Value", FilterSelection),
-            MenuItem::separator(),
-            MenuItem::action("Clear All Filters", ClearFilters),
-        ]),
-        Menu::new("Window").items([
-            MenuItem::action("Minimize", MinimizeWindow),
-            MenuItem::action("Zoom", ZoomWindow),
-        ]),
-    ]);
 }
 
 fn report_window_error(message: &str, cx: &mut App) {

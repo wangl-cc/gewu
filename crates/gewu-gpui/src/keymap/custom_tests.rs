@@ -140,14 +140,32 @@ fn the_keymap_file_is_optional_but_must_be_a_map_of_key_lists() {
 #[test]
 fn every_named_command_is_listed_in_the_shortcut_reference() {
     let reference = include_str!("../../../../docs/spec/shortcuts.md");
-    let mut names = HashSet::new();
-    for command in crate::keymap::commands::all(LINUX) {
-        let name = command.name;
-        assert!(names.insert(name), "duplicate keymap name {name}");
-        assert!(
-            reference.contains(&format!("`{name}`")),
-            "docs/spec/shortcuts.md does not list {name}"
-        );
+    for os in [OperatingSystem::Mac, OperatingSystem::Windows, LINUX] {
+        let mut names = HashSet::new();
+        for command in crate::keymap::commands::all(os) {
+            let name = command.name;
+            assert!(names.insert(name), "duplicate keymap name {name} on {os:?}");
+            assert!(
+                reference.contains(&format!("`{name}`")),
+                "docs/spec/shortcuts.md does not list {name} on {os:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unsupported_application_commands_cannot_be_bound() {
+    for os in [OperatingSystem::Windows, LINUX] {
+        for name in ["gewu::HideOthers", "gewu::HideGewu"] {
+            let (_, problems) = custom(&[(name, &["ctrl-j"])]).apply(os);
+            assert_eq!(problems.len(), 1, "{name} on {os:?}");
+            assert!(
+                custom(&[(name, &["cmd-j"])])
+                    .apply(OperatingSystem::Mac)
+                    .1
+                    .is_empty()
+            );
+        }
     }
 }
 

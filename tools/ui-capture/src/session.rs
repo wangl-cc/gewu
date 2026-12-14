@@ -469,7 +469,12 @@ fn visible_bounds(window: &Window, id: &'static str) -> Result<Bounds<Pixels>> {
 }
 
 fn check_document_layout(window: &Window) -> Result<()> {
-    let title = visible_bounds(window, "document-title")?;
+    let leading = if cfg!(target_os = "macos") {
+        "document-title"
+    } else {
+        "desktop-menu"
+    };
+    let title = visible_bounds(window, leading)?;
     let search = visible_bounds(window, "table-search")?;
     let inspector = visible_bounds(window, "show-inspector")?;
     ensure!(
@@ -477,7 +482,7 @@ fn check_document_layout(window: &Window) -> Result<()> {
             && search.right() <= inspector.left()
             && (title.center().y - search.center().y).abs() <= px(1.)
             && (search.center().y - inspector.center().y).abs() <= px(1.),
-        "expected a single title row without overlap: {title}, {search}, {inspector}"
+        "expected a single toolbar row without overlap: {title}, {search}, {inspector}"
     );
     if window.try_find("filter-editor").is_some() {
         let editor = visible_bounds(window, "filter-editor")?;

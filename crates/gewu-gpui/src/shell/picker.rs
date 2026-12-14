@@ -77,6 +77,7 @@ impl FilePicker {
                     }
                     Ok(None) => {}
                 }
+                super::quit_if_windowless(cx);
             });
         })
     }

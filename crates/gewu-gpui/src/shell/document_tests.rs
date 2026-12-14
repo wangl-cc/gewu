@@ -2,7 +2,8 @@
 use std::{fs, path::PathBuf};
 
 use gpui_kit::{
-    App, Entity, TestAppContext, VisualTestContext, base::Root, point, px, test::TestWindowExt,
+    App, Entity, OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext, VisualTestContext,
+    base::Root, point, px, test::TestWindowExt,
 };
 
 use super::Document;
@@ -38,7 +39,19 @@ struct Session {
 
 impl Session {
     fn new() -> Self {
-        let app = TestAppContext::single();
+        Self::with_app(TestAppContext::single())
+    }
+
+    fn on(os: OperatingSystem) -> Self {
+        let mut app = TestAppContext::single();
+        app.set_platform_info(PlatformInfo {
+            os,
+            target: PlatformTarget::Native,
+        });
+        Self::with_app(app)
+    }
+
+    fn with_app(app: TestAppContext) -> Self {
         let (finder, receive) = async_channel::unbounded();
         app.update(|cx| {
             gpui_kit::init(cx);
@@ -90,7 +103,13 @@ fn document_title_search_and_inspector_share_the_top_row_in_narrow_windows() {
         w.render_frame(cx);
         assert!(w.try_find("worksheet-options").is_none());
         assert!(w.try_find("header-mode").is_none());
-        let title = w.find("document-title").bounds();
+        let title = w
+            .find(if cx.platform_info().os == OperatingSystem::Mac {
+                "document-title"
+            } else {
+                "Menu"
+            })
+            .bounds();
         let field = w.find("table-search").bounds();
         let inspector = w.find("show-inspector").bounds();
         assert!(title.right() <= field.left());

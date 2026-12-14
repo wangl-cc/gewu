@@ -9,32 +9,53 @@ use super::{Document, Session, displayed_rows, fixture};
 use crate::shell::{Documents, ImportOptions, OpenFiles, import::Load};
 
 #[test]
-fn linux_control_shortcuts_reach_the_open_and_export_prompts() {
-    use gpui_kit::{OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext};
+fn cancelling_open_quits_only_when_there_is_no_desktop_window_or_menu_bar() {
+    use std::{cell::Cell, rc::Rc};
 
-    let mut app = TestAppContext::single();
-    app.set_platform_info(PlatformInfo {
-        os: OperatingSystem::Linux,
-        target: PlatformTarget::Native,
-    });
-    let (handle, _) = app.update(|cx| {
-        crate::shell::init_session(Default::default(), cx);
-        crate::shell::open_document_with_size(fixture("multi-sheet.xlsx"), None, cx).unwrap()
-    });
-    app.run_until_parked();
-    let mut ui = VisualTestContext::from_window(handle, &app);
-    ui.update(|w, cx| {
-        w.render_frame(cx);
-        w.press("ctrl-o", cx);
-    });
-    ui.run_until_parked();
-    assert!(app.did_prompt_for_paths());
-    app.simulate_path_prompt_response(|_| None);
-    ui.run_until_parked();
-    ui.update(|w, cx| w.press("ctrl-shift-e", cx));
-    ui.run_until_parked();
-    assert!(app.did_prompt_for_new_path());
-    app.quit();
+    use gpui_kit::OperatingSystem::{Linux, Mac, Windows};
+
+    for (os, has_document, quits) in [
+        (Windows, false, true),
+        (Linux, false, true),
+        (Mac, false, false),
+        (Windows, true, false),
+    ] {
+        let session = Session::on(os);
+        if has_document {
+            session.open(vec![fixture("multi-sheet.xlsx")]);
+        }
+        let quit = Rc::new(Cell::new(false));
+        session.app.update(|cx| {
+            let quit = quit.clone();
+            cx.on_action(move |_: &crate::shell::Quit, _| quit.set(true));
+            cx.dispatch_action(&OpenFiles);
+        });
+        session.app.run_until_parked();
+        session.app.simulate_path_prompt_response(|_| None);
+        session.app.run_until_parked();
+        assert_eq!(quit.get(), quits, "{os:?}, has_document={has_document}");
+    }
+}
+
+#[test]
+fn control_shortcuts_reach_the_open_and_export_prompts() {
+    use gpui_kit::OperatingSystem;
+    for os in [OperatingSystem::Linux, OperatingSystem::Windows] {
+        let session = Session::on(os);
+        session.open(vec![fixture("multi-sheet.xlsx")]);
+        let (_, mut ui) = session.viewer(0);
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            w.press("ctrl-o", cx);
+        });
+        ui.run_until_parked();
+        assert!(session.app.did_prompt_for_paths());
+        session.app.simulate_path_prompt_response(|_| None);
+        ui.run_until_parked();
+        ui.update(|w, cx| w.press("ctrl-shift-e", cx));
+        ui.run_until_parked();
+        assert!(session.app.did_prompt_for_new_path());
+    }
 }
 
 #[test]
@@ -49,16 +70,20 @@ fn picker_finder_and_file_drop_share_window_identity() {
         Some(vec![file.clone()])
     });
     session.app.run_until_parked();
+    #[cfg(unix)]
     let folder = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
     let alias = folder.path().join("alias.xlsx");
     #[cfg(unix)]
     std::os::unix::fs::symlink(&file, &alias).unwrap();
     #[cfg(not(unix))]
-    let alias = file.clone();
+    let alias = fixture("./multi-sheet.xlsx");
     session.open(vec![alias]);
     session.app.read(|cx| assert_eq!(cx.windows().len(), 1));
     let (_, mut window) = session.viewer(0);
-    let second = fixture("unicode-sheets.xlsx");
+    let dir = tempfile::tempdir().unwrap();
+    let second = dir.path().join("测量 数据.xlsx");
+    fs::copy(fixture("unicode-sheets.xlsx"), &second).unwrap();
     window.update(|window, cx| {
         window.render_frame(cx);
         let position = point(px(50.), px(70.));
@@ -116,7 +141,7 @@ fn picker_header_choice_applies_to_eligible_files_and_parquet_offers_recovery() 
         assert!(!w.is_action_available(&ImportOptions, cx));
         assert!(w.try_find("header-mode").is_none());
         assert!(w.try_find("open-error-text").is_none());
-        #[cfg(target_os = "linux")]
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(
             w.find("reveal-failed-file").label(),
             Some("Show in File Manager")

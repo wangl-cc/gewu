@@ -34,6 +34,8 @@ Gewu reads the file at launch and reports unusable entries.
 
 ## Everywhere
 
+“None” means the command can be assigned a shortcut. “Unavailable” means the platform does not support the command and Gewu rejects a binding for it.
+
 | Command | Name | macOS | Linux and Windows |
 | --- | --- | --- | --- |
 | Open | `gewu::OpenFiles` | Command-O | Ctrl+O |
@@ -43,8 +45,8 @@ Gewu reads the file at launch and reports unusable entries.
 | Quit | `gewu::Quit` | Command-Q | Ctrl+Q |
 | Toggle Full Screen | `gewu::ToggleFullScreen` | Control-Command-F | F11 |
 | Minimize | `gewu::MinimizeWindow` | Command-M | None |
-| Hide Gewu | `gewu::HideGewu` | Command-H | None |
-| Hide Others | `gewu::HideOthers` | Command-Option-H | None |
+| Hide Gewu | `gewu::HideGewu` | Command-H | Unavailable |
+| Hide Others | `gewu::HideOthers` | Command-Option-H | Unavailable |
 
 ## Document window
 

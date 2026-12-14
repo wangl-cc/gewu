@@ -141,7 +141,11 @@ fn unreadable_first_sheet_leaves_the_workbook_catalog_available() {
     let (doc, mut ui) = session.viewer(0);
     ui.update(|w, cx| {
         w.render_frame(cx);
-        assert!(w.find("document-title").bounds().size.width > px(84.));
+        if cx.platform_info().os == gpui_kit::OperatingSystem::Mac {
+            assert!(w.find("document-title").bounds().size.width > px(84.));
+        } else {
+            assert!(w.find("File").visible());
+        }
         assert!(w.try_find("table-search").is_none());
         assert!(w.is_action_available(&ImportOptions, cx));
     });

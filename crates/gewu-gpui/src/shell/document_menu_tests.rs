@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use gpui_kit::{Action, App, OwnedMenuItem, VisualTestContext, px, test::TestWindowExt};
+use gpui_kit::{
+    Action, App, OwnedMenuItem, VisualTestContext, px,
+    test::{TestEventExt, TestQueryExt, TestWindowExt},
+};
 
 use super::{Session, displayed_rows, fixture};
 use crate::shell::{ClearRecent, Documents, GetInfo, ImportOptions};
@@ -161,5 +164,100 @@ fn settings_menu_updates_the_open_documents_display_preferences() {
         let after = Preferences::get(cx);
         assert_eq!(after.row_height, 32.);
         assert_ne!(after.show_row_numbers, before.show_row_numbers);
+    });
+}
+
+#[test]
+fn desktop_menu_opens_the_sort_editor_and_collapses_in_narrow_windows() {
+    use gpui_kit::{OperatingSystem, size};
+    for os in [OperatingSystem::Windows, OperatingSystem::Linux] {
+        let session = Session::on(os);
+        session.open(vec![fixture("multi-sheet.xlsx")]);
+        let (_, mut ui) = session.viewer(0);
+        ui.simulate_resize(size(px(1024.), px(640.)));
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.try_find("document-title").is_none());
+            assert!(w.find("desktop-menu").visible());
+            assert!(!cx.get_menus().unwrap().iter().any(|m| m.name == "Gewu"));
+            w.click("View", cx);
+        });
+        ui.run_until_parked();
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            w.press("down", cx);
+            w.press("down", cx);
+            w.press("enter", cx);
+        });
+        ui.run_until_parked();
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            assert!(w.find("add-sort").visible());
+            w.press("escape", cx);
+        });
+        ui.simulate_resize(size(px(380.), px(300.)));
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            let button = w.find("Menu").bounds();
+            assert!(button.right() <= w.find("table-search").bounds().left());
+            w.click("Menu", cx);
+        });
+        ui.run_until_parked();
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            w.press("down", cx);
+            w.press("right", cx);
+            w.press("enter", cx);
+        });
+        ui.run_until_parked();
+        assert!(session.app.did_prompt_for_paths(), "{os:?}");
+    }
+}
+
+fn click_menu_item(ui: &mut VisualTestContext, title: &'static str, item: &str) {
+    use gpui_kit::MouseButton;
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        w.click(title, cx);
+    });
+    ui.run_until_parked();
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        let target = w
+            .elements()
+            .into_iter()
+            .find(|e| e.label() == Some(item))
+            .unwrap();
+        let pos = target.bounds().center();
+        w.pointer_move(pos, None, cx);
+        w.pointer_down(pos, MouseButton::Left, cx);
+        w.pointer_up(pos, MouseButton::Left, cx);
+    });
+    ui.run_until_parked();
+}
+
+#[test]
+fn desktop_menu_targets_the_focused_field_and_offers_import_options() {
+    use gpui_kit::OperatingSystem;
+    let session = Session::on(OperatingSystem::Windows);
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (doc, mut ui) = session.viewer(0);
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        w.click("table-search", cx);
+        w.input("selected text", cx);
+    });
+    ui.run_until_parked();
+    click_menu_item(&mut ui, "Edit", "Select All");
+    click_menu_item(&mut ui, "Edit", "Copy");
+    assert_eq!(
+        session.app.read_from_clipboard().unwrap().text().as_deref(),
+        Some("selected text")
+    );
+    click_menu_item(&mut ui, "File", "Import Options…");
+    session.app.simulate_prompt_answer("Read as Data");
+    ui.run_until_parked();
+    doc.read_with(&session.app, |doc, _| {
+        assert!(!doc.import.displayed().has_header)
     });
 }

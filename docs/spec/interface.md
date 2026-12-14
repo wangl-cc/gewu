@@ -4,9 +4,11 @@ How the window behaves. [Find and filtering](search-and-filter.md) covers what F
 
 ## Workspace
 
-On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Shortcuts use Ctrl where this specification names Command and Alt where it names Option, including Ctrl-click to toggle rows. [Keyboard shortcuts](shortcuts.md) lists every shortcut on each platform and how to change them in `keymap.json`.
+On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. On Windows, Open and Export use the system file dialogs. On Linux and Windows, shortcuts use Ctrl where this specification names Command and Alt where it names Option, including Ctrl-click to toggle rows. [Keyboard shortcuts](shortcuts.md) lists every shortcut on each platform and how to change them in `keymap.json`.
 
-Get Info and the file opening error screen label the reveal action **Show in Finder** on macOS and **Show in File Manager** on Linux.
+Get Info and the file opening error screen label the reveal action **Show in Finder** on macOS and **Show in File Manager** on Linux and Windows.
+
+On Windows and Linux the native title bar shows the document name. The toolbar places File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** when the window is narrow. File includes Settings and Quit. Cancelling the initial file picker exits the app if no window is open.
 
 View > Show Chart Inspector opens the chart directly. View > Analyze Selected Column (Command-Option-I) opens the Column page for the current table column. Command-Option-R toggles source row numbers across document windows.
 
@@ -20,7 +22,7 @@ Hover over a scatter point to read its values. Click the point to select its Y-c
 
 File > Open Recent lists successfully opened documents in most-recent-first order. If Gewu cannot save a change to the list, it reports the error and keeps the last saved list. On macOS, Clear Menu removes the application’s system recent documents, including entries available to the Dock. After clearing the list, it stays empty across restarts until another document opens. Other running instances refresh their menus when they next save a change to the list or restart.
 
-High contrast in Settings defaults to Follow System and can be switched On or Off. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
+High contrast in Settings defaults to Follow System and can be switched On or Off. On Windows, Follow System reads the contrast setting when installing or refreshing the theme. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
 
 ## Status bar
 

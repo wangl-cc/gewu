@@ -35,7 +35,7 @@ pub(super) fn all(os: OperatingSystem) -> Vec<Command> {
         &["secondary-shift-l"]
     };
     let fullscreen: &[&str] = if mac { &["ctrl-cmd-f"] } else { &["f11"] };
-    vec![
+    let mut commands = vec![
         command("input::SelectAll", &input::SelectAll, GRID, &[
             "secondary-a",
         ]),
@@ -100,19 +100,14 @@ pub(super) fn all(os: OperatingSystem) -> Vec<Command> {
             None,
             if mac { &["cmd-m"] } else { &[] },
         ),
-        command(
-            "gewu::HideGewu",
-            &HideGewu,
-            None,
-            if mac { &["cmd-h"] } else { &[] },
-        ),
-        command(
-            "gewu::HideOthers",
-            &HideOthers,
-            None,
-            if mac { &["cmd-alt-h"] } else { &[] },
-        ),
-    ]
+    ];
+    if mac {
+        commands.extend([
+            command("gewu::HideGewu", &HideGewu, None, &["cmd-h"]),
+            command("gewu::HideOthers", &HideOthers, None, &["cmd-alt-h"]),
+        ]);
+    }
+    commands
 }
 
 /// Grid motion carries a direction and selection mode. Its keys are fixed.

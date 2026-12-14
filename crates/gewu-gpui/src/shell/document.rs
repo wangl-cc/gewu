@@ -571,7 +571,7 @@ impl Document {
     }
 
     fn titlebar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let bar = titlebar(self.title.clone(), window, cx);
+        let bar = titlebar(self.title.clone(), self.focus_target(cx), window, cx);
         let Some(table) = &self.table else {
             return bar;
         };
@@ -725,28 +725,26 @@ fn forward<A: Action>(
     view.on_action(move |_: &A, window, cx| table.update(cx, |table, cx| run(table, window, cx)))
 }
 
-/// The window's title row: the file name, draggable like a native title bar.
-fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
+/// The native frame already shows the file name outside macOS. Use that space for menus.
+fn titlebar(name: SharedString, focus: FocusHandle, window: &mut Window, cx: &mut App) -> Div {
     let colors = crate::theme::GewuPalette::get(cx);
-    let title = div()
-        .id("document-title")
-        .flex_1()
-        .min_w_0()
-        .h_full()
-        .flex()
-        .flex_col()
-        .justify_center()
-        .child(
-            div()
-                .truncate()
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(name),
-        );
-    #[cfg(target_os = "macos")]
-    let title = {
+    let title = if cx.platform_info().os == OperatingSystem::Mac {
         let pressed = window.use_state(cx, |_, _| false);
-        title
+        div()
+            .id("document-title")
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .child(
+                div()
+                    .truncate()
+                    .text_body()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name),
+            )
             .pl(if window.is_fullscreen() {
                 px(12.)
             } else {
@@ -769,11 +767,10 @@ fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
                     }
                 }),
             )
-    };
-    #[cfg(not(target_os = "macos"))]
-    let title = {
-        let _ = window;
-        title.pl_3()
+            .test_support()
+            .into_any_element()
+    } else {
+        super::menus::toolbar(focus, window, cx).into_any_element()
     };
     div()
         .flex_none()
@@ -786,7 +783,7 @@ fn titlebar(name: SharedString, window: &mut Window, cx: &mut App) -> Div {
         .border_b_1()
         .border_color(colors.border)
         .text_body()
-        .child(title.test_support())
+        .child(title)
 }
 
 struct WorksheetTabs {
