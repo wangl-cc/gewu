@@ -41,6 +41,11 @@ pub(crate) fn settings_path() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join(APP_DIR).join("settings.json"))
 }
 
+/// Shortcuts the person chose, beside the settings. Gewu reads it and never writes it.
+pub(crate) fn keymap_path() -> Option<PathBuf> {
+    settings_path().map(|path| path.with_file_name("keymap.json"))
+}
+
 pub(crate) fn state_path() -> Option<PathBuf> {
     #[cfg(target_os = "linux")]
     let base = if std::env::var_os("FLATPAK_ID").is_some()

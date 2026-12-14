@@ -2,14 +2,8 @@ use std::collections::HashMap;
 
 use gpui_kit::{Action, KeyBindingContextPredicate, Keystroke, OperatingSystem};
 
-use super::{Shortcut, default_for};
+use super::{DESKTOPS, Shortcut, default_for};
 use crate::shell::{HideGewu, HideOthers, MinimizeWindow};
-
-const DESKTOPS: [OperatingSystem; 3] = [
-    OperatingSystem::Mac,
-    OperatingSystem::Linux,
-    OperatingSystem::Windows,
-];
 
 /// Desktops whose primary modifier is Control. Their desktops reserve Super for themselves.
 const CONTROL_DESKTOPS: [OperatingSystem; 2] = [OperatingSystem::Linux, OperatingSystem::Windows];

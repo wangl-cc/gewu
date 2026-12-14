@@ -1,12 +1,16 @@
 //! Every key binding, collected in one place like the built-in palettes. A shortcut names its
 //! keys with `secondary-` for the platform's primary modifier: Command on macOS, Control
-//! elsewhere. [`common`] holds the shortcuts every platform shares, and [`macos`] and [`linux`]
-//! add the window and application conventions of their desktops.
-use std::rc::Rc;
+//! elsewhere. [`common`] holds the shortcuts every platform shares, [`macos`] and [`linux`] add
+//! the window and application conventions of their desktops, and [`custom`] applies the
+//! shortcuts a person chose in `keymap.json`.
+use std::{borrow::Cow, rc::Rc};
 
-use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, OperatingSystem};
+use gpui_kit::{
+    Action, App, KeyBinding, KeyBindingContextPredicate, OperatingSystem, SystemNotification,
+};
 
 mod common;
+pub(crate) mod custom;
 mod linux;
 mod macos;
 
@@ -24,10 +28,17 @@ pub(crate) mod context {
     pub(crate) const RULE: &str = "GewuRule";
 }
 
+/// The desktops Gewu has shortcut tables for.
+pub(crate) const DESKTOPS: [OperatingSystem; 3] = [
+    OperatingSystem::Mac,
+    OperatingSystem::Linux,
+    OperatingSystem::Windows,
+];
+
 /// One key binding. `context` limits it to focus inside that key context; `None` applies
 /// everywhere in the app.
 pub(crate) struct Shortcut {
-    pub keys: &'static str,
+    pub keys: Cow<'static, str>,
     pub action: Box<dyn Action>,
     pub context: Option<&'static str>,
 }
@@ -39,15 +50,16 @@ impl Shortcut {
         context: impl Into<Option<&'static str>>,
     ) -> Self {
         Self {
-            keys,
+            keys: Cow::Borrowed(keys),
             action: Box::new(action),
             context: context.into(),
         }
     }
 }
 
-/// The shortcuts of `os`. Windows and the BSDs follow the Linux conventions until they get
-/// their own table.
+/// The default shortcuts of `os`. Windows and the BSDs share the Linux table: they use Control
+/// as the primary modifier, F11 for full screen, and leave minimizing and hiding windows to the
+/// desktop.
 pub(crate) fn default_for(os: OperatingSystem) -> Vec<Shortcut> {
     let mut shortcuts = common::shortcuts();
     shortcuts.extend(match os {
@@ -57,17 +69,51 @@ pub(crate) fn default_for(os: OperatingSystem) -> Vec<Shortcut> {
     shortcuts
 }
 
-/// Bind the host platform's shortcuts.
-///
+/// Bind the host platform's default shortcuts. Tools, examples and tests use this, so they never
+/// read the person's `keymap.json`.
+pub(crate) fn init(cx: &mut App) {
+    let shortcuts = default_for(cx.platform_info().os);
+    bind(shortcuts, cx);
+}
+
+/// Bind the host platform's shortcuts with the person's `keymap.json` applied, and report the
+/// entries that could not be used.
+pub(crate) fn init_with_custom_keys(cx: &mut App) {
+    let (custom, unreadable) = custom::CustomKeys::load();
+    let mut problems: Vec<_> = unreadable.into_iter().collect();
+    problems.extend(install(&custom, cx));
+    if !problems.is_empty() {
+        let body = problems
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        cx.show_system_notification(SystemNotification {
+            tag: "keymap".into(),
+            title: "Some shortcuts in keymap.json were ignored".into(),
+            body: body.into(),
+            actions: Vec::new(),
+        });
+    }
+}
+
+/// Bind the host platform's shortcuts with `custom` applied, returning the entries it skipped.
+fn install(custom: &custom::CustomKeys, cx: &mut App) -> Vec<custom::Problem> {
+    let os = cx.platform_info().os;
+    let (shortcuts, problems) = custom.apply(os, default_for(os));
+    bind(shortcuts, cx);
+    problems
+}
+
 /// # Panics
 ///
-/// If a table holds a keystroke or context that does not parse; `tests` parses every table on
-/// every platform.
+/// If a default table holds a keystroke or context that does not parse; `tests` parses every
+/// table on every desktop, and custom keys are parsed before they reach here.
 #[allow(
     clippy::expect_used,
-    reason = "the tables are static, and the tests parse them for every desktop"
+    reason = "default tables are static and tested, and custom keys are validated first"
 )]
-pub(crate) fn init(cx: &mut App) {
+fn bind(shortcuts: Vec<Shortcut>, cx: &mut App) {
     // The component library's debug inspector claims this chord globally, including inside a grid.
     #[cfg(all(debug_assertions, target_os = "macos"))]
     cx.bind_keys([KeyBinding::new(
@@ -75,13 +121,13 @@ pub(crate) fn init(cx: &mut App) {
         gpui_kit::Unbind(gpui_kit::component::ToggleInspector.name().into()),
         None,
     )]);
-    let bindings: Vec<_> = default_for(cx.platform_info().os)
+    let bindings: Vec<_> = shortcuts
         .into_iter()
         .map(|shortcut| {
             let context = shortcut.context.map(|context| {
                 Rc::new(KeyBindingContextPredicate::parse(context).expect("key context parses"))
             });
-            KeyBinding::load(shortcut.keys, shortcut.action, context, false, None, cx)
+            KeyBinding::load(&shortcut.keys, shortcut.action, context, false, None, cx)
                 .expect("shortcut keys parse")
         })
         .collect();

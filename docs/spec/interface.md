@@ -4,7 +4,7 @@ How the window behaves. [Find and filtering](search-and-filter.md) covers what F
 
 ## Workspace
 
-On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Shortcuts use Ctrl where this specification names Command and Alt where it names Option, including Ctrl-click to toggle rows. For example, Ctrl+O opens files, Ctrl+Shift+E exports, Ctrl+F starts Find, Ctrl+Alt+F filters the selected column, Ctrl+Comma opens settings and Ctrl+Q quits. F11 toggles full screen. Clear All Filters keeps only Ctrl+Shift+L because the desktop locks the screen with Ctrl+Alt+L, and the window manager minimizes and hides windows.
+On Linux, the Flatpak opens files shared through the desktop and uses the system file chooser portal for Open and Export. Shortcuts use Ctrl where this specification names Command and Alt where it names Option, including Ctrl-click to toggle rows. [Keyboard shortcuts](shortcuts.md) lists every shortcut on each platform and how to change them in `keymap.json`.
 
 Get Info and the file opening error screen label the reveal action **Show in Finder** on macOS and **Show in File Manager** on Linux.
 
