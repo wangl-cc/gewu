@@ -128,8 +128,23 @@ jobs:
             cargo test --locked -p gewu-core --no-default-features --features "$codec"
           done
           sudo apt-get update
-          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
+          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers fonts-dejavu-core
           cargo check --locked -p gewu-gpui -p gewu-ui-capture
+      - name: Capture tables, filters and charts with software Vulkan
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked -p gewu-ui-capture
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${drivers[0]}"
+          export VK_DRIVER_FILES="${drivers[0]}"
+          cargo run --locked -p gewu-ui-capture -- --mode standard --group overview --group facets --group chart
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: Gewu-linux-visual-review
+          path: target/ui-capture
+          if-no-files-found: error
+          retention-days: 7
       - name: Test native app on macOS
         if: runner.os == 'macOS'
         run: |

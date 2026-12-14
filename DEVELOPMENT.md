@@ -26,6 +26,10 @@ cargo deny --locked check
 
 Use `cargo test --locked -p gewu-gpui` for its GPUI test-support window workflows and `cargo test --locked -p gewu-app` for the application model. On changes to a codec, run Core tests with no default features and again with only the affected feature enabled, for example `cargo test --locked -p gewu-core --no-default-features --features csv`. The [Core README](crates/gewu-core/README.md) describes engine APIs and benchmarks. Apply the repository's unstable rustfmt rules with `cargo +nightly fmt --all`. Run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>` after editing Markdown.
 
+## Visual review
+
+On macOS with Metal or on Linux in `nix develop .#ui-capture`, run `cargo run --locked -p gewu-ui-capture` and open `target/ui-capture/index.html`. The default run checks every theme and group and queues one example per scene. Add `-- --mode standard --group overview` for a quick check or `-- --baseline DIR` to review changes. The Linux Rust CI job uploads a subset as `Gewu-linux-visual-review`. See the [visual review guide](tools/ui-capture/README.md) for cross-platform reports, agent review with `visual-qa` and recording findings for a human decision.
+
 ## Linux Flatpak
 
 On x86-64 or ARM64 Linux, enter the project shell with `nix develop .#flatpak`. It provides the packaging tools. Without Nix, install Cargo, Rust, Flatpak, flatpak-builder, desktop-file-utils, AppStream and D-Bus. The host must allow unprivileged user namespaces. A desktop environment is optional for building.
@@ -44,7 +48,9 @@ flatpak install --user --bundle build/flatpak/cc.loongw.Gewu.flatpak
 flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/tests/workflow.csv" @@
 ```
 
-The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, installs it and opens a CSV inside the sandbox under Xvfb with software rendering. It checks the recent file entry that Gewu writes after loading the table. Check file forwarding, the Open and Save dialogs, and reopening exported files separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
+After installing the bundle, run `dbus-run-session -- scripts/capture-flatpak.sh build/flatpak/gewu-x11.png` in the Flatpak shell to capture the CSV fixture on a private Xvfb display. Outside Nix this additionally requires Xvfb, xauth, xdotool and ImageMagick with X11 support. The script isolates preferences and history inside the sandbox. Add the screenshot to a visual report with `--flatpak build/flatpak/gewu-x11.png`.
+
+The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, installs it and opens a CSV inside the sandbox under Xvfb with software rendering. It checks the recent file entry that Gewu writes after loading the table, checks for rendered content in the table body and uploads the window PNG as `Gewu-flatpak-x11`. Check file forwarding, the Open and Save dialogs, and reopening exported files separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
 
 ## Package and verify
 
