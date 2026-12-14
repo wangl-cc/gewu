@@ -394,6 +394,7 @@ impl Render for ScatterChart {
         let mut figure = div()
                 .id("scatter-plot")
                 .w_full().flex_none()
+                .test_support()
                 .track_focus(&self.focus)
                 .role(Role::Image)
                 .aria_label(label)
@@ -424,13 +425,11 @@ impl Render for ScatterChart {
         if let Some(text) = &readout {
             figure = figure.aria_value(text.clone());
         }
-        content
-            .child(figure.child(chart).children(ring).test_support())
-            .children(
-                self.axis_context
-                    .clone()
-                    .map(|context| div().w_full().truncate().child(context)),
-            )
+        content.child(figure.child(chart).children(ring)).children(
+            self.axis_context
+                .clone()
+                .map(|context| div().w_full().truncate().child(context)),
+        )
     }
 }
 

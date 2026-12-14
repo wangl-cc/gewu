@@ -3,10 +3,10 @@ use std::{
     sync::Arc,
 };
 
-use anyhow::{Result, bail};
+use anyhow::{Result, bail, ensure};
 use gpui_kit::{MouseButton, Pixels, PlatformTextSystem, Role, Size, px, size};
 
-use crate::session::{CaptureSession, CaptureTarget};
+use crate::{report::Frame, session::CaptureSession};
 
 pub const GROUPS: &[&str] = &[
     "overview",
@@ -28,33 +28,43 @@ pub fn run_group(
     dataset: &Path,
     text_system: Arc<dyn PlatformTextSystem>,
     output: PathBuf,
-    target: &CaptureTarget,
-) -> Result<()> {
+    theme: &str,
+) -> Result<Vec<Frame>> {
     let open = |window_size: Option<Size<Pixels>>| {
         CaptureSession::open(
             dataset,
             window_size,
             text_system.clone(),
             output.clone(),
-            target.clone(),
+            theme,
         )
     };
+    let narrow_size = Some(size(px(680.), px(580.)));
+    let mut s = open(if group == "range" { narrow_size } else { None })?;
     match group {
-        "overview" => overview(&mut open(None)?),
-        "facets" => facets(&mut open(None)?, &mut open(Some(size(px(680.), px(580.))))?),
-        "range" => range(&mut open(Some(size(px(680.), px(580.))))?),
-        "chart" => chart(&mut open(None)?),
-        "columns" => columns(&mut open(None)?),
-        "conditions" => conditions(&mut open(None)?),
-        "cell" => cell(&mut open(None)?),
-        "preferences" => preferences(&mut open(None)?),
-        "corrupt" => corrupt(&mut open(None)?),
-        "workbook" => workbook(&mut open(None)?),
-        "large" => large(&mut open(None)?),
-        "truncated" if !target.is_high_contrast() => truncated(&mut open(None)?),
-        "truncated" => Ok(()),
+        "overview" => overview(&mut s),
+        "facets" => {
+            let mut narrow = open(narrow_size)?;
+            facets(&mut s, &mut narrow)?;
+            s.frames.extend(narrow.frames);
+            Ok(())
+        }
+        "range" => range(&mut s),
+        "chart" => chart(&mut s),
+        "columns" => columns(&mut s),
+        "conditions" => conditions(&mut s),
+        "cell" => cell(&mut s),
+        "preferences" => preferences(&mut s),
+        "corrupt" => corrupt(&mut s),
+        "workbook" => workbook(&mut s),
+        "large" => large(&mut s),
+        "truncated" => truncated(&mut s),
         other => bail!("unknown scene group {other:?}"),
+    }?;
+    for frame in &mut s.frames {
+        frame.group = group.to_owned();
     }
+    Ok(s.frames)
 }
 
 fn overview(s: &mut CaptureSession) -> Result<()> {
@@ -72,42 +82,69 @@ fn overview(s: &mut CaptureSession) -> Result<()> {
     )
 }
 
+fn all_selected(s: &mut CaptureSession) -> Result<()> {
+    let all = s.require_by(
+        "all values",
+        |el| matches!(el.label(), Some("Select All" | "All Matching")),
+        Some(Role::CheckBox),
+    )?;
+    ensure!(
+        all.checked() == Some(true) && all.indeterminate() == Some(false),
+        "expected all visible values selected"
+    );
+    Ok(())
+}
+
 fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> {
     wide.click_cell("Station", 0, MouseButton::Left)?;
     wide.action("filter")?;
-    wide.capture("10-value-filter", "Select All", None, false, None, None)?;
+    wide.capture(
+        "10-value-filter",
+        "Select All",
+        None,
+        false,
+        None,
+        Some(&mut all_selected),
+    )?;
     wide.click_label("Text", Some(Role::Tab))?;
     wide.capture("11-text-filter", "Match case", None, false, None, None)?;
-    // The field sits above its checkboxes. Clicking it starts the tab order there.
-    let whole = wide.require_label("Whole value", None)?.bounds().center();
-    wide.click_point(whole - gpui_kit::point(px(0.), px(34.)), MouseButton::Left)?;
+    wide.click_field("Match text")?;
     wide.input("Green")?;
-    wide.capture("11a-field-focus", "Match case", None, true, None, None)?;
+    wide.capture_focus("11a-field-focus", "Match text")?;
     wide.key("tab")?;
-    wide.capture("11b-checkbox-focus", "Match case", None, true, None, None)?;
+    wide.capture_focus("11b-checkbox-focus", "whole")?;
     for _ in 0..3 {
         wide.key("tab")?;
     }
-    wide.capture("11c-button-focus", "Match case", None, true, None, None)?;
+    wide.capture_focus("11c-button-focus", "cancel-filter")?;
     wide.key("tab")?;
-    wide.capture("11d-primary-focus", "Match case", None, true, None, None)?;
+    wide.capture_focus("11d-primary-focus", "apply-filter")?;
     wide.click_label("Values", Some(Role::Tab))?;
-    // The search field sits above Select All. Clicking it starts the tab order there.
-    let all = wide.require_label("Select All", None)?.bounds();
-    let search = gpui_kit::point(all.left() + px(60.), all.center().y - px(34.));
-    wide.click_point(search, MouseButton::Left)?;
+    wide.click_field("Search values")?;
     wide.key("shift-tab")?;
-    wide.capture("11e-segment-focus", "Select All", None, true, None, None)?;
+    wide.capture_focus("11e-segment-focus", "Values")?;
     for _ in 0..3 {
         wide.key("tab")?;
     }
-    wide.capture("11f-row-focus", "Select All", None, true, None, None)?;
+    wide.capture_focus("11f-row-focus", ("facet", 0usize))?;
     wide.click_label("Text", Some(Role::Tab))?;
-    let whole = wide.require_label("Whole value", None)?.bounds().center();
-    wide.click_point(whole - gpui_kit::point(px(0.), px(34.)), MouseButton::Left)?;
+    wide.click_field("Match text")?;
     wide.input(" nowhere")?;
     wide.click_label("Apply", None)?;
-    wide.capture("17-no-rows", "Edit filter…", None, false, None, None)?;
+    wide.capture(
+        "17-no-rows",
+        "Edit filter…",
+        None,
+        false,
+        None,
+        Some(&mut |s| {
+            ensure!(
+                s.table_dimensions() == Some((0, 7)),
+                "expected an empty table"
+            );
+            Ok(())
+        }),
+    )?;
     wide.click_label("Clear filters", None)?;
     wide.click_cell("Oxygen", 1, MouseButton::Left)?;
     wide.action("filter")?;
@@ -116,7 +153,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
         el.label()
             .is_some_and(|label| label.starts_with("Include missing ("))
     })?;
-    wide.capture("10c-missing-focus", "Select All", None, true, None, None)?;
+    wide.capture_focus("10c-missing-focus", "include-missing")?;
 
     narrow.click_cell("Station", 0, MouseButton::Left)?;
     narrow.action("filter")?;
@@ -128,30 +165,36 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
         None,
         false,
         None,
-        None,
+        Some(&mut |s| {
+            let all = s.require_label("Select All", Some(Role::CheckBox))?;
+            ensure!(all.indeterminate() == Some(true), "missing mixed selection");
+            Ok(())
+        }),
     )?;
     // A search narrows Select All to the values it lists: checking both of them checks it.
-    let all = narrow.require_label("Select All", None)?.bounds();
-    let search = gpui_kit::point(all.left() + px(60.), all.center().y - px(34.));
     let matching = ["Greenwich, 16 rows", "Woolwich, 16 rows"];
-    narrow.click_point(search, MouseButton::Left)?;
+    narrow.click_field("Search values")?;
     narrow.input("wich")?;
     for value in matching {
         narrow.click_label(value, None)?;
     }
     narrow.capture(
         "10d-value-filter-search",
-        "Woolwich, 16 rows",
-        None,
+        "All Matching",
+        Some(Role::CheckBox),
         false,
         None,
-        None,
+        Some(&mut all_selected),
     )?;
     for value in matching {
         narrow.click_label(value, None)?;
     }
-    narrow.click_point(search, MouseButton::Left)?;
-    narrow.key("cmd-a")?;
+    narrow.click_field("Search values")?;
+    narrow.key(if cfg!(target_os = "linux") {
+        "ctrl-a"
+    } else {
+        "cmd-a"
+    })?;
     narrow.key("backspace")?;
     narrow.require_label("Select All", None)?;
     narrow.click_label("Apply", None)?;
@@ -254,14 +297,7 @@ fn range(s: &mut CaptureSession) -> Result<()> {
     ] {
         s.key(key)?;
     }
-    s.capture(
-        "14e-range-keyboard",
-        "Display options",
-        None,
-        true,
-        None,
-        None,
-    )
+    s.capture_focus("14e-range-keyboard", "range-plot")
 }
 
 fn chart(s: &mut CaptureSession) -> Result<()> {
@@ -312,7 +348,7 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
     s.capture("22a-histogram-options", "100 bins", None, true, None, None)?;
     s.key("escape")?;
     s.tab_to("Overview", |el| el.label() == Some("Overview"))?;
-    s.capture("22b-section-focus", "Overview", None, true, None, None)?;
+    s.capture_focus("22b-section-focus", ("inspect-section", 0usize))?;
     s.action("chart")?;
     // Changing pages removed the focused heading. The plot comes before the point limits.
     s.click_cell("Water temperature", 80, MouseButton::Left)?;
@@ -320,7 +356,7 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
         el.role() == Some(Role::Button) && el.label() == Some("Maximum points")
     })?;
     s.key("shift-tab")?;
-    s.capture("22c-scatter-focus", "Log Y", None, true, None, None)
+    s.capture_focus("22c-scatter-focus", "scatter-plot")
 }
 
 fn columns(s: &mut CaptureSession) -> Result<()> {
@@ -355,7 +391,7 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
     s.tab_to("Water temperature", |el| {
         el.role() == Some(Role::CheckBox) && el.label() == Some("Water temperature")
     })?;
-    s.capture("19c-columns-focus", "All Matching", None, true, None, None)?;
+    s.capture_focus("19c-columns-focus", ("toggle-column", 3usize))?;
     let mut column_menu = |session: &mut CaptureSession| -> Result<()> {
         let row = session.require_label("Water temperature", Some(Role::CheckBox))?;
         session.click_point(row.bounds().center(), MouseButton::Right)
@@ -383,7 +419,7 @@ fn columns(s: &mut CaptureSession) -> Result<()> {
     )?;
     s.click_label("Don’t ask again", None)?;
     s.key("tab")?;
-    s.capture("20a-secondary-focus", "Cancel", None, true, None, None)?;
+    s.capture_focus("20a-secondary-focus", "cancel-hide")?;
     s.click_label("Don’t ask again", None)?;
     s.click_label("Cancel", None)?;
     s.click_label("Done", None)?;
@@ -444,12 +480,12 @@ fn conditions(s: &mut CaptureSession) -> Result<()> {
     s.capture("41a-control-tooltip", "2 filters", None, true, None, None)?;
     s.key("tab")?;
     s.key("tab")?;
-    s.capture("41b-icon-focus", "2 filters", None, true, None, None)?;
+    s.capture_focus("41b-icon-focus", ("clear-filter", 0usize))?;
     s.key("escape")?;
     s.click_label("2 sorts", Some(Role::Button))?;
     s.capture("42-sort-summary", "2 sorts", None, false, None, None)?;
     s.key("tab")?;
-    s.capture("42a-sort-handle-focus", "2 sorts", None, true, None, None)?;
+    s.capture_focus("42a-sort-handle-focus", ("sort-handle", 3usize))?;
     s.key("escape")?;
     let header = s.header_bounds("Station")?;
     s.hover(gpui_kit::point(header.left() + px(20.), header.center().y))?;
@@ -489,14 +525,7 @@ fn preferences(s: &mut CaptureSession) -> Result<()> {
     s.tab_to("Increase Text size", |el| {
         el.label() == Some("Increase Text size")
     })?;
-    s.capture(
-        "29a-settings-focus",
-        "Show row numbers",
-        None,
-        true,
-        None,
-        None,
-    )
+    s.capture_focus("29a-settings-focus", ("plus", 0usize))
 }
 
 fn corrupt(s: &mut CaptureSession) -> Result<()> {
@@ -512,14 +541,7 @@ fn corrupt(s: &mut CaptureSession) -> Result<()> {
     // The click left focus on the disclosure. Moving away and back shows it.
     s.key("tab")?;
     s.key("shift-tab")?;
-    s.capture(
-        "30c-disclosure-focus",
-        "Technical details",
-        None,
-        true,
-        None,
-        None,
-    )?;
+    s.capture_focus("30c-disclosure-focus", "open-error-details")?;
     s.capture_pending("30d-opening", "Retry")
 }
 
@@ -527,14 +549,7 @@ fn workbook(s: &mut CaptureSession) -> Result<()> {
     s.tab_to("worksheet", |el| {
         el.role() == Some(Role::Tab) && el.label() == Some("First")
     })?;
-    s.capture(
-        "50-worksheet-focus",
-        "First",
-        Some(Role::Tab),
-        true,
-        None,
-        None,
-    )
+    s.capture_focus("50-worksheet-focus", ("sheet", 0usize))
 }
 
 fn large(s: &mut CaptureSession) -> Result<()> {

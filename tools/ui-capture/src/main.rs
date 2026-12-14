@@ -1,171 +1,225 @@
-#[cfg(target_os = "macos")]
 mod demo;
-#[cfg(target_os = "macos")]
+mod diff;
+mod report;
 mod scenes;
-#[cfg(target_os = "macos")]
 mod session;
 
-#[cfg(not(target_os = "macos"))]
-fn main() -> anyhow::Result<()> {
-    anyhow::bail!("This capture host needs macOS and Metal.")
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use anyhow::{Context as _, Result, ensure};
+use clap::{ArgMatches, arg, value_parser};
+use gewu_gpui::capture;
+
+use crate::report::{Report, ReviewMode};
+
+fn cli() -> clap::Command {
+    clap::Command::new("gewu-ui-capture")
+        .about("Capture every theme and scene, or assemble existing reports for offline review")
+        .arg(
+            arg!(--output <DIR> "Report directory (default target/ui-capture)")
+                .value_parser(value_parser!(PathBuf)),
+        )
+        .arg(
+            arg!(--theme <ID> ... "Select a theme (repeatable)").value_parser(capture::theme_ids()),
+        )
+        .arg(
+            arg!(--mode <MODE> "Select a light/dark pair")
+                .value_parser(["standard", "high-contrast"])
+                .conflicts_with("theme"),
+        )
+        .arg(
+            arg!(--group <GROUP> ... "Select a scene group (repeatable)")
+                .value_parser(scenes::GROUPS.to_vec()),
+        )
+        .arg(
+            arg!(--sample <FILE> "Existing gewu-data-gen 2M-row Parquet")
+                .value_parser(value_parser!(PathBuf)),
+        )
+        .arg(
+            arg!(--report <DIR> ... "Import a report instead of rendering (repeatable)")
+                .value_parser(value_parser!(PathBuf))
+                .conflicts_with_all(["theme", "mode", "group", "sample"]),
+        )
+        .arg(
+            arg!(--flatpak <PNG> "Include a Flatpak X11 screenshot")
+                .value_parser(value_parser!(PathBuf)),
+        )
+        .arg(
+            arg!(--baseline <DIR> "Compare with an earlier report")
+                .value_parser(value_parser!(PathBuf)),
+        )
+        .arg(
+            arg!(--review <MODE> "Full selects representative scenes, incremental requires --baseline")
+                .value_parser(["full", "incremental"]).conflicts_with("demo"),
+        )
+        .arg(
+            arg!(--findings <JSON> "Attach reviewer findings to an existing --output without recapturing")
+                .value_parser(value_parser!(PathBuf))
+                .requires("output")
+                .conflicts_with_all(["report","theme","mode","group","sample","flatpak","baseline","demo","review"]),
+        )
+        .arg(
+            arg!(--demo "Record README animations instead of a report")
+                .conflicts_with_all(["group", "mode", "sample", "report", "flatpak", "baseline"]),
+        )
+        .arg(
+            arg!(--width <PX> "Width for --demo (default 1280)")
+                .value_parser(value_parser!(u32).range(1..))
+                .requires("demo"),
+        )
 }
 
-#[cfg(target_os = "macos")]
-fn main() -> anyhow::Result<()> {
-    use std::{
-        env, fs,
-        path::{Path, PathBuf},
-        process::Command,
-    };
-
-    use anyhow::{Context as _, bail};
-    use gewu_gpui::capture;
-
-    use crate::{
-        scenes::{GROUPS, run_group},
-        session::{CaptureTarget, Mode},
-    };
-
+fn main() -> Result<()> {
+    let args = cli().get_matches();
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir
         .parent()
         .and_then(Path::parent)
         .context("locate workspace root")?;
-    let target_dir = env::var_os("CARGO_TARGET_DIR")
+    let target = env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| repo_root.join("target"));
-
-    let mut sample: Option<PathBuf> = None;
-    let mut output = target_dir.join("ui-capture");
-    let mut modes = Vec::new();
-    let mut themes = Vec::new();
-    let mut groups = Vec::new();
-    let mut demo_only = false;
-    let mut demo_width: u32 = 1280;
-
-    let mut args = env::args().skip(1);
-    while let Some(arg) = args.next() {
-        match arg.as_str() {
-            "--demo" => demo_only = true,
-            "--width" => {
-                let w = args.next().context("--width expects a pixel width")?;
-                demo_width = w.parse().context("invalid --width")?;
-                if demo_width == 0 {
-                    bail!("--width must be positive");
-                }
-            }
-            "--sample" => {
-                let p = args.next().context("--sample expects a file path")?;
-                sample = Some(fs::canonicalize(&p).unwrap_or_else(|_| PathBuf::from(p)));
-            }
-            "--output" => {
-                let p = args.next().context("--output expects a directory path")?;
-                let dir = PathBuf::from(p);
-                output = if dir.is_absolute() {
-                    dir
-                } else {
-                    env::current_dir()?.join(dir)
-                };
-            }
-            "--mode" => match args.next().as_deref() {
-                Some("standard") => modes = vec![Mode::Standard],
-                Some("high-contrast") => modes = vec![Mode::HighContrast],
-                Some(other) => {
-                    bail!("unknown --mode {other:?} (expected standard or high-contrast)")
-                }
-                None => bail!("--mode expects standard or high-contrast"),
-            },
-            "--theme" => {
-                let id = args.next().context("--theme expects a built-in theme id")?;
-                if capture::theme_appearance(&id).is_none() {
-                    bail!(
-                        "unknown --theme {id:?} (valid: {})",
-                        capture::theme_ids().join(", ")
-                    );
-                }
-                themes.push(id);
-            }
-            "--group" => {
-                let g = args.next().context("--group expects a scene group name")?;
-                if !GROUPS.contains(&g.as_str()) {
-                    bail!("unknown --group {g:?} (valid: {})", GROUPS.join(", "));
-                }
-                groups.push(g);
-            }
-            "-h" | "--help" => {
-                println!(
-                    "Usage: cargo run --locked -p gewu-ui-capture -- [options]\n  \
-                     --sample FILE    Use an existing gewu-data-gen 2M-row Parquet\n  \
-                     --output DIR     Set the screenshot destination\n  \
-                     --mode MODE      Capture one mode (standard or high-contrast)\n  \
-                     --theme ID       Repeat to capture specific themes ({})\n  \
-                     --group GROUP    Repeat to select scene groups ({})\n  \
-                     --demo           Record animated PNG (APNG) README demos\n  \
-                     --width PX       Target width for --demo (default 1280)",
-                    capture::theme_ids().join(", "),
-                    GROUPS.join(", ")
-                );
-                return Ok(());
-            }
-            other => bail!("unknown argument {other:?} (pass --help for usage)"),
-        }
+    let output = args
+        .get_one::<PathBuf>("output")
+        .cloned()
+        .unwrap_or_else(|| target.join("ui-capture"));
+    if let Some(notes) = args.get_one::<PathBuf>("findings") {
+        return report::attach_findings(&output, notes);
     }
-
-    if !modes.is_empty() && !themes.is_empty() {
-        bail!("--mode and --theme cannot be combined");
-    }
-    if modes.is_empty() {
-        modes = vec![Mode::Standard, Mode::HighContrast];
-    }
-    if groups.is_empty() {
-        groups = GROUPS.iter().map(|g| (*g).to_owned()).collect();
-    }
-
-    let work = target_dir.join("ui-capture-work");
-    fs::create_dir_all(&work)?;
-    let large_sample = if groups.iter().any(|g| g == "large") {
-        let path = sample.unwrap_or_else(|| work.join("sample.parquet"));
-        if !path.is_file() {
-            let status = Command::new("cargo")
-                .args(["run", "--locked", "-p", "gewu-data-gen", "--"])
-                .arg(&path)
-                .arg("2000000")
-                .current_dir(repo_root)
-                .status()?;
-            if !status.success() {
-                bail!("could not generate large fixture");
-            }
-        }
-        Some(path)
-    } else {
-        None
-    };
-
     let harbor = manifest_dir.join("fixtures/Harbor observations.csv");
-    let workbook = repo_root.join("crates/gewu-gpui/tests/fixtures/multi-sheet.xlsx");
+    if args.get_flag("demo") {
+        return demo::record_demo(
+            &harbor,
+            gpui_kit::platform::current_platform(true).text_system(),
+            &output,
+            args.get_one::<u32>("width").copied().unwrap_or(1280),
+            &selected(&args, "theme"),
+        );
+    }
+    fs::create_dir_all(&output)?;
+    let output = output.canonicalize()?;
+    let input = |root: &PathBuf| -> Result<PathBuf> {
+        let path = root
+            .canonicalize()
+            .with_context(|| format!("open {}", root.display()))?;
+        ensure!(
+            path != output,
+            "choose an output separate from the input reports"
+        );
+        Ok(path)
+    };
+    let baseline = args.get_one::<PathBuf>("baseline").map(input).transpose()?;
+    let mode = match args.get_one::<String>("review").map(String::as_str) {
+        Some("full") => ReviewMode::Full,
+        Some("incremental") if baseline.is_none() => {
+            anyhow::bail!("incremental review requires --baseline")
+        }
+        _ if baseline.is_some() => ReviewMode::Incremental,
+        _ => ReviewMode::Full,
+    };
+    // A failed scene or invalid input must not overwrite the last successful run.
+    let stage = tempfile::tempdir_in(&output)?;
+    let mut report = Report::default();
+    if let Some(roots) = args.get_many::<PathBuf>("report") {
+        for root in roots {
+            report
+                .import(&input(root)?, stage.path())
+                .with_context(|| format!("import {}", root.display()))?;
+        }
+    } else {
+        let workbook = repo_root.join("crates/gewu-gpui/tests/fixtures/multi-sheet.xlsx");
+        capture_scenes(
+            &args,
+            &mut report,
+            stage.path(),
+            &target.join("ui-capture-work"),
+            &harbor,
+            &workbook,
+        )?;
+    }
+    if let Some(png) = args.get_one::<PathBuf>("flatpak") {
+        report.flatpak(png, stage.path())?;
+    }
+    if let Some(root) = baseline {
+        report.compare(&root, stage.path(), !args.contains_id("report"))?;
+    }
+    report.publish(stage.path(), &output, mode)
+}
+
+fn selected(args: &ArgMatches, key: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    for value in args.get_many::<String>(key).into_iter().flatten() {
+        if !values.contains(value) {
+            values.push(value.clone());
+        }
+    }
+    values
+}
+
+fn capture_scenes(
+    args: &ArgMatches,
+    report: &mut Report,
+    output: &Path,
+    work: &Path,
+    harbor: &Path,
+    workbook: &Path,
+) -> Result<()> {
+    ensure!(
+        cfg!(any(target_os = "macos", target_os = "linux")),
+        "capture requires macOS or Linux"
+    );
+    let mut themes = selected(args, "theme");
+    if let Some(mode) = args.get_one::<String>("mode") {
+        let family = if mode == "standard" { "default" } else { mode };
+        themes = vec![format!("{family}-light"), format!("{family}-dark")];
+    } else if themes.is_empty() {
+        themes = capture::theme_ids()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+    }
+    let mut groups = selected(args, "group");
+    if groups.is_empty() {
+        groups = scenes::GROUPS.iter().map(|g| (*g).to_owned()).collect();
+    }
+
+    fs::create_dir_all(work)?;
+    let large = match args.get_one::<PathBuf>("sample") {
+        Some(path) => path.canonicalize().context("open --sample")?,
+        None => work.join("sample.parquet"),
+    };
+    if groups.iter().any(|g| g == "large") && !large.is_file() {
+        let status = Command::new("cargo")
+            .args(["run", "--locked", "-p", "gewu-data-gen", "--"])
+            .arg(&large)
+            .arg("2000000")
+            .status()?;
+        ensure!(status.success(), "could not generate large fixture");
+    }
     let corrupt = work.join("Damaged observations.parquet");
     fs::write(&corrupt, b"Incomplete example data")?;
     let text_system = gpui_kit::platform::current_platform(true).text_system();
-
-    if demo_only {
-        return demo::record_demo(&harbor, text_system, &output, demo_width, &themes);
-    }
-
-    let targets: Vec<CaptureTarget> = if themes.is_empty() {
-        modes.into_iter().map(CaptureTarget::Mode).collect()
-    } else {
-        themes.into_iter().map(CaptureTarget::Theme).collect()
-    };
-
-    for target in &targets {
+    for theme in &themes {
         for group in &groups {
             let dataset = match group.as_str() {
-                "corrupt" => corrupt.as_path(),
-                "workbook" => workbook.as_path(),
-                "large" => large_sample.as_deref().context("missing large sample")?,
-                _ => harbor.as_path(),
+                "corrupt" => &corrupt,
+                "workbook" => workbook,
+                "large" => &large,
+                _ => harbor,
             };
-            run_group(group, dataset, text_system.clone(), output.clone(), target)?;
+            let frames = scenes::run_group(
+                group,
+                dataset,
+                text_system.clone(),
+                output.to_path_buf(),
+                theme,
+            )
+            .with_context(|| format!("capture {group} in {theme}"))?;
+            report.frames.extend(frames);
         }
     }
     Ok(())

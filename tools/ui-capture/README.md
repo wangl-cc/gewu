@@ -1,85 +1,84 @@
 # Gewu visual review
 
-The fifty-one scenes below cover the Default and high-contrast palettes on macOS at 2× Retina resolution. By default, captures are written under `target/ui-capture/`. In a fresh checkout, [run the capture driver](#reproduce) to generate the 104 Default matrix images, fifty views of scenes 10c, 11a–11f, 14b–14e, 19c, 20a, 22–22c, 29a, 30c, 30d, 41a, 41b, 42a, 43 and 50 in an active window, 102 high-contrast images and two truncated-match views.
-
-| Scene | Default 2× | High contrast 2× |
-| --- | --- | --- |
-| 01 · Document, selection and inspector tabs | [Light](../../target/ui-capture/standard/light-active-2x/01-document.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/01-document.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/01-document.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/01-document.png) |
-| 03 · 104 substring matches across two columns | [Light](../../target/ui-capture/standard/light-active-2x/03-find-substring.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/03-find-substring.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/03-find-substring.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/03-find-substring.png) |
-| 31b · All 2,000,000 city values match | [Light](../../target/ui-capture/standard/light-active-2x/31b-wide-find.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/31b-wide-find.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/31b-wide-find.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/31b-wide-find.png) |
-| 10 · Apply button and checked values | [Light](../../target/ui-capture/standard/light-active-2x/10-value-filter.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/10-value-filter.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/10-value-filter.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/10-value-filter.png) |
-| 10b · Some values selected | [Light](../../target/ui-capture/standard/light-active-2x/10b-value-filter-mixed.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/10b-value-filter-mixed.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/10b-value-filter-mixed.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/10b-value-filter-mixed.png) |
-| 10c · Keyboard focus on Include missing | [Light](../../target/ui-capture/standard/light-active-2x/10c-missing-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/10c-missing-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/10c-missing-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/10c-missing-focus.png) |
-| 10d · Searched values with every match selected | [Light](../../target/ui-capture/standard/light-active-2x/10d-value-filter-search.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/10d-value-filter-search.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/10d-value-filter-search.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/10d-value-filter-search.png) |
-| 11 · Text filter | [Light](../../target/ui-capture/standard/light-active-2x/11-text-filter.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11-text-filter.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11-text-filter.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11-text-filter.png) |
-| 11a · A focused field | [Light](../../target/ui-capture/standard/light-active-2x/11a-field-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11a-field-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11a-field-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11a-field-focus.png) |
-| 11b · Keyboard focus on a checkbox | [Light](../../target/ui-capture/standard/light-active-2x/11b-checkbox-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11b-checkbox-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11b-checkbox-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11b-checkbox-focus.png) |
-| 11c · Keyboard focus on a button | [Light](../../target/ui-capture/standard/light-active-2x/11c-button-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11c-button-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11c-button-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11c-button-focus.png) |
-| 11d · Keyboard focus on the primary button | [Light](../../target/ui-capture/standard/light-active-2x/11d-primary-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11d-primary-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11d-primary-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11d-primary-focus.png) |
-| 11e · Keyboard focus on a segmented control | [Light](../../target/ui-capture/standard/light-active-2x/11e-segment-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11e-segment-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11e-segment-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11e-segment-focus.png) |
-| 11f · Keyboard focus on a list row | [Light](../../target/ui-capture/standard/light-active-2x/11f-row-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/11f-row-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/11f-row-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/11f-row-focus.png) |
-| 17 · Filters that match no rows | [Light](../../target/ui-capture/standard/light-active-2x/17-no-rows.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/17-no-rows.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/17-no-rows.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/17-no-rows.png) |
-| 40 · Two filters and two sorts in the status bar | [Light](../../target/ui-capture/standard/light-active-2x/40-conditions.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/40-conditions.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/40-conditions.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/40-conditions.png) |
-| 41 · Filter summary | [Light](../../target/ui-capture/standard/light-active-2x/41-filter-summary.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/41-filter-summary.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/41-filter-summary.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/41-filter-summary.png) |
-| 41a · A tooltip on a control | [Light](../../target/ui-capture/standard/light-active-2x/41a-control-tooltip.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/41a-control-tooltip.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/41a-control-tooltip.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/41a-control-tooltip.png) |
-| 41b · Keyboard focus on an icon button | [Light](../../target/ui-capture/standard/light-active-2x/41b-icon-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/41b-icon-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/41b-icon-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/41b-icon-focus.png) |
-| 42 · Sort summary | [Light](../../target/ui-capture/standard/light-active-2x/42-sort-summary.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/42-sort-summary.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/42-sort-summary.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/42-sort-summary.png) |
-| 42a · Keyboard focus on a sort handle | [Light](../../target/ui-capture/standard/light-active-2x/42a-sort-handle-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/42a-sort-handle-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/42a-sort-handle-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/42a-sort-handle-focus.png) |
-| 43 · A tooltip on a filtered header | [Light](../../target/ui-capture/standard/light-active-2x/43-header-tooltip.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/43-header-tooltip.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/43-header-tooltip.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/43-header-tooltip.png) |
-| 50 · Keyboard focus on worksheet tabs | [Light](../../target/ui-capture/standard/light-active-2x/50-worksheet-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/50-worksheet-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/50-worksheet-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/50-worksheet-focus.png) |
-| 20 · Hide a sorted column | [Light](../../target/ui-capture/standard/light-active-2x/20-hide-confirmation.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/20-hide-confirmation.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/20-hide-confirmation.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/20-hide-confirmation.png) |
-| 20a · Keyboard focus on a secondary button | [Light](../../target/ui-capture/standard/light-active-2x/20a-secondary-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/20a-secondary-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/20a-secondary-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/20a-secondary-focus.png) |
-| 21a · Sort from the menu before any sort is active | [Light](../../target/ui-capture/standard/light-active-2x/21a-sort-empty.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/21a-sort-empty.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/21a-sort-empty.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/21a-sort-empty.png) |
-| 21 · Sort first by Source, then by Water temperature | [Light](../../target/ui-capture/standard/light-active-2x/21-sort.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/21-sort.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/21-sort.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/21-sort.png) |
-| 29 · Row height and high contrast choices | [Light](../../target/ui-capture/standard/light-active-2x/29-settings.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/29-settings.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/29-settings.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/29-settings.png) |
-| 29a · Keyboard focus in Settings | [Light](../../target/ui-capture/standard/light-active-2x/29a-settings-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/29a-settings-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/29a-settings-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/29a-settings-focus.png) |
-| Log Y off · Linear Y axis | [Light](../../target/ui-capture/standard/light-active-2x/log-y-off.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/log-y-off.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/log-y-off.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/log-y-off.png) |
-| Log Y on · Logarithmic Y axis | [Light](../../target/ui-capture/standard/light-active-2x/log-y-on.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/log-y-on.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/log-y-on.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/log-y-on.png) |
-| 22 · Scatter point limits | [Light](../../target/ui-capture/standard/light-active-2x/22-scatter-limits.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/22-scatter-limits.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/22-scatter-limits.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/22-scatter-limits.png) |
-| 22a · Histogram options | [Light](../../target/ui-capture/standard/light-active-2x/22a-histogram-options.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/22a-histogram-options.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/22a-histogram-options.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/22a-histogram-options.png) |
-| 22b · Keyboard focus on an Inspector heading | [Light](../../target/ui-capture/standard/light-active-2x/22b-section-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/22b-section-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/22b-section-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/22b-section-focus.png) |
-| 22c · Keyboard focus on the scatter plot | [Light](../../target/ui-capture/standard/light-active-2x/22c-scatter-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/22c-scatter-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/22c-scatter-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/22c-scatter-focus.png) |
-| 18 · Column header context menu | [Light](../../target/ui-capture/standard/light-active-2x/18-header-menu.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/18-header-menu.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/18-header-menu.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/18-header-menu.png) |
-| 23 · Cell context menu | [Light](../../target/ui-capture/standard/light-active-2x/23-cell-menu.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/23-cell-menu.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/23-cell-menu.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/23-cell-menu.png) |
-| 19b · Column list with a column-name query | [Light](../../target/ui-capture/standard/light-active-2x/19b-visible-columns.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/19b-visible-columns.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/19b-visible-columns.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/19b-visible-columns.png) |
-| 19c · Keyboard focus in the column list | [Light](../../target/ui-capture/standard/light-active-2x/19c-columns-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/19c-columns-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/19c-columns-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/19c-columns-focus.png) |
-| 19d · A column's context menu | [Light](../../target/ui-capture/standard/light-active-2x/19d-column-menu.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/19d-column-menu.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/19d-column-menu.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/19d-column-menu.png) |
-| 16b · Active Station filter at 680 pt | [Light](../../target/ui-capture/standard/light-active-2x/16b-filter-summary.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/16b-filter-summary.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/16b-filter-summary.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/16b-filter-summary.png) |
-| 24 · Full cell value and Copy | [Light](../../target/ui-capture/standard/light-active-2x/24-cell-preview.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/24-cell-preview.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/24-cell-preview.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/24-cell-preview.png) |
-| 30b · Expanded Parquet diagnostic | [Light](../../target/ui-capture/standard/light-active-2x/30b-open-error.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/30b-open-error.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/30b-open-error.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/30b-open-error.png) |
-| 30c · Keyboard focus on a disclosure | [Light](../../target/ui-capture/standard/light-active-2x/30c-disclosure-focus.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/30c-disclosure-focus.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/30c-disclosure-focus.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/30c-disclosure-focus.png) |
-| 30d · Opening a file | [Light](../../target/ui-capture/standard/light-active-2x/30d-opening.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/30d-opening.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/30d-opening.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/30d-opening.png) |
-| 14 · Brushed histogram and range inputs at 680 pt | [Light](../../target/ui-capture/standard/light-active-2x/14-range-filter.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14-range-filter.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14-range-filter.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14-range-filter.png) |
-| 14a · Range filter without a selection | [Light](../../target/ui-capture/standard/light-active-2x/14a-range-filter-unbrushed.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14a-range-filter-unbrushed.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14a-range-filter-unbrushed.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14a-range-filter-unbrushed.png) |
-| 14b · Pointer on a range handle | [Light](../../target/ui-capture/standard/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14b-range-handle-hover.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14b-range-handle-hover.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14b-range-handle-hover.png) |
-| 14c · A single selected bin | [Light](../../target/ui-capture/standard/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14c-range-single-bin.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14c-range-single-bin.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14c-range-single-bin.png) |
-| 14d · Range display options | [Light](../../target/ui-capture/standard/light-active-2x/14d-range-options.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14d-range-options.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14d-range-options.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14d-range-options.png) |
-| 14e · Choosing bins with the keyboard | [Light](../../target/ui-capture/standard/light-active-2x/14e-range-keyboard.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/14e-range-keyboard.png) | [Light](../../target/ui-capture/high-contrast/light-active-2x/14e-range-keyboard.png) · [Dark](../../target/ui-capture/high-contrast/dark-active-2x/14e-range-keyboard.png) |
-
-The truncated-match pair narrows Remarks to 76 pt and searches for `transect`. Rows 1, 7 and 13 display “Mornin…” with the amber span confined to the ellipsis. Row 1 also has the current-match outline. [Light](../../target/ui-capture/standard/light-active-2x/03b-truncated-ellipsis.png) · [Dark](../../target/ui-capture/standard/dark-active-2x/03b-truncated-ellipsis.png)
-
-## Window states
-
-| Default 2× | Active | Inactive |
-| --- | --- | --- |
-| Light | [Open](../../target/ui-capture/standard/light-active-2x/) | [Open](../../target/ui-capture/standard/light-inactive-2x/) |
-| Dark | [Open](../../target/ui-capture/standard/dark-active-2x/) | [Open](../../target/ui-capture/standard/dark-inactive-2x/) |
-
-Scenes 18 and 23 show the menu in the active window. When focus moves to an auxiliary inactive window, Gewu dismisses the menu, and the corresponding inactive screenshots verify that transition.
-
-## Reproduce
-
-On macOS with Metal and the repository toolchain available, run the following from the checkout.
+Run the following from the workspace root. On macOS, use Xcode with the Metal toolchain and allow access to a Metal device. On Linux, enter `nix develop .#ui-capture` first. This shell selects Mesa's Lavapipe software Vulkan driver and supplies DejaVu fonts. No display server, GPU or desktop session is required on Linux.
 
 ```sh
 cargo run --locked -p gewu-ui-capture
 ```
 
-The tool uses GPUI's public `HeadlessAppContext`, Apple text system, bundled icons and Metal renderer with no GPUI patch or custom `Platform` wrapper, and writes 2× Retina screenshots to `target/ui-capture/`. Controls are driven via `gpui-kit`'s `TestWindowExt` and `TestQueryExt` (`find`, `elements`) and light/dark palettes are installed via `capture::set_appearance`. The review process uses session-local document history and preferences. For high contrast, it opens Settings and selects On before capturing the document; if system-wide Increase Contrast is already on, the standard run selects Off in this isolated session.
+Open `target/ui-capture/index.html` in a browser. It shows findings first, then a compact queue grouped by scene. The default full review selects one example per scene, preferring active windows and rotating through available themes and platforms. This samples the matrix and can miss issues specific to a variant. Open `gallery.html` for all images. Keep the directory together to use the report offline. Use a fresh output directory to avoid retaining unused images or replacing a previous review.
 
-The small fixture contains 96 estuary observations. The runner writes a deliberately incomplete Parquet file for the open-error scene, and runs the repository's seeded generator (`gewu-data-gen`) to create the two-million-row Parquet when needed. An existing file from `gewu-data-gen` can be supplied with `--sample`. Use `--output` to save a comparison run elsewhere, and `--group` to repeat specific scenes.
+The capture command runs deterministic checks and prepares images. Ask an agent with image support to use the [visual-qa skill](../../.agents/skills/visual-qa/SKILL.md) for the visual pass, or inspect the queue yourself. Neither capture nor CI calls a model or approves changes. A human decides which findings to act on and when to adopt a new baseline.
+
+## Review a change
+
+For a quick pass, capture the same subset before and after making a change. The baseline and output must be separate directories.
 
 ```sh
-cargo run --locked -p gewu-ui-capture -- --mode standard --group truncated --output /tmp/gewu-ellipsis
-cargo run --locked -p gewu-ui-capture -- --mode high-contrast --group range --output /tmp/gewu-range
+cargo run --locked -p gewu-ui-capture -- --mode standard --group overview --group chart --output target/before
+cargo run --locked -p gewu-ui-capture -- --mode standard --group overview --group chart --output target/after --baseline target/before
 ```
+
+With `--baseline`, the default is `--review incremental`. It skips unchanged frames, lists additions and removals and pairs changed regions with their previous appearance. Widespread changes and resizes show both complete frames. Identical pairs within a scene share one entry. Expand a scene to inspect the evidence. Use `--review full` to sample every current scene even when the pixels match.
+
+Frames match by platform, scene, theme and window state. The comparison checks decoded pixels and backing scale. Keep fonts, rendering drivers and scaling consistent across runs. A live capture compares only the platform, theme and group combinations it captured. When comparing imported reports, supply the complete current set because absent frames count as removals.
+
+In the gallery, use the scene selector or ← and → to navigate. Filter by platform, theme or window activation. Pair images by theme, platform, window state or revision. Click a screenshot to inspect it, switch between fit and 1:1, use the arrow keys to step through images and press Escape to return.
+
+To assemble a report from two machines, copy both report directories to one machine and run the following. This step needs no renderer. Each input must contribute distinct frames. Add `--flatpak build/flatpak/gewu-x11.png` to include the [packaged application capture](../../DEVELOPMENT.md#linux-flatpak).
+
+```sh
+cargo run --locked -p gewu-ui-capture -- --report target/macos --report target/linux --output target/combined
+```
+
+For automated review, read `items[].variants[]` in `review.json`. Each variant includes its frame metadata, any paired `regions` under `review/` and paths of identical `duplicates`. The complete `frames` array in `manifest.json` records `platform`, `group`, `scene`, `theme`, `appearance`, `active`, `scale`, pixel `width` and `height`, and the relative PNG `path`. A comparison adds a `status` of `added`, `removed`, `changed` or `unchanged`, and a relative `baseline` path when available. A removed frame points to its previous image. Importing a comparison uses its current frames only.
+
+## Record a review
+
+List only the manifest paths actually inspected, including any extra variants checked outside the queue. Use `issue` for visible defects and `question` for decisions. An optional `crop` gives the left, top, width and height in original image pixels. A review with no findings uses an empty `findings` array. For example, save the following as `target/notes.json` after inspecting this frame.
+
+```json
+{
+  "inspected": ["screenshots/linux/default-dark/active/30c-disclosure-focus.png"],
+  "findings": [{
+    "frame": "screenshots/linux/default-dark/active/30c-disclosure-focus.png",
+    "kind": "issue",
+    "title": "Linux error screen refers to Finder",
+    "detail": "Opening a damaged Parquet file shows Show in Finder beside Retry. Use platform-appropriate wording.",
+    "crop": [826, 700, 900, 242]
+  }]
+}
+```
+
+```sh
+cargo run --locked -p gewu-ui-capture -- --output target/ui-capture --findings target/notes.json
+```
+
+This replaces the existing report's review notes in `review.json` and `index.html`. Each finding must cite an inspected frame. A fresh capture or import starts with no notes. The baseline is never updated.
+
+## Capture options
+
+By default the tool runs every scene group in every built-in theme. Use `--mode standard` for Default light and dark, `--mode high-contrast` for the high-contrast pair or repeat `--theme` to choose individual palettes. Run with `--help` to list the available identifiers. The tool also supports recording README animations with `--demo` and an optional `--width`.
+
+```sh
+cargo run --locked -p gewu-ui-capture -- --group range --theme catppuccin-latte --theme catppuccin-mocha
+```
+
+| Group | States to inspect |
+| --- | --- |
+| overview | Selection, Inspector tabs, Find highlights and current match |
+| facets | Text and value filters, mixed selection, keyboard focus, no rows, narrow summary |
+| range | Brushed and unbrushed histograms, handle hover, single bin and keyboard selection |
+| chart | Linear and logarithmic axes, selected scatter point, point limits and histogram options |
+| columns | Sorting, column search, menus and hide confirmation |
+| conditions | Filter and sort summaries, tooltips and reorder handles |
+| cell | Context menu and full value preview |
+| preferences | Settings and keyboard focus |
+| corrupt | Open error, disclosure and retry in progress |
+| workbook | Worksheet tab focus |
+| large | Find across two million matching rows |
+| truncated | Find highlight on a clipped ellipsis |
+
+The [scenes](src/scenes.rs) drive the same document view as the app through GPUI's headless context, with session-local preferences and history. They check the expected controls, installed palette, window state and image size. Targeted assertions cover keyboard focus, title bar and filter control placement, mixed and applied selection, empty results and retry state. Visual review still needs to check the rendered focus ring, readability and composition. Most groups use the 96-row [CSV fixture](fixtures/Harbor%20observations.csv). The large group generates a seeded Parquet file under `target/ui-capture-work/` on first use. Pass `--sample FILE` to reuse an existing two-million-row file from `gewu-data-gen`.
+
+High-contrast themes and transient interactions capture only the active window. Other scenes include an inactive view where applicable. For example, the header and cell menus must disappear on deactivation. Headless images show the GPUI content. Verify native title bars, desktop integration and platform dialogs separately on the target desktop.

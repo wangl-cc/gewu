@@ -6,11 +6,11 @@ use std::{
 };
 
 use anyhow::Result;
-use gpui_kit::{MouseButton, PlatformTextSystem, base::ThemeAppearance, px, size};
+use gpui_kit::{MouseButton, PlatformTextSystem, px, size};
 use image::{RgbaImage, imageops::FilterType};
 use png::{BitDepth, BlendOp, ColorType, Compression, DisposeOp, Encoder, Filter};
 
-use crate::session::{CaptureSession, CaptureTarget, Mode};
+use crate::session::CaptureSession;
 
 pub fn record_demo(
     dataset: &Path,
@@ -21,43 +21,26 @@ pub fn record_demo(
 ) -> Result<()> {
     fs::create_dir_all(output_dir)?;
 
-    let runs: Vec<(String, CaptureTarget, ThemeAppearance)> = if themes.is_empty() {
+    let runs = if themes.is_empty() {
         vec![
-            (
-                "demo-light.png".to_owned(),
-                CaptureTarget::Mode(Mode::Standard),
-                ThemeAppearance::Light,
-            ),
-            (
-                "demo-dark.png".to_owned(),
-                CaptureTarget::Mode(Mode::Standard),
-                ThemeAppearance::Dark,
-            ),
+            ("demo-light.png".to_owned(), "default-light"),
+            ("demo-dark.png".to_owned(), "default-dark"),
         ]
     } else {
         themes
             .iter()
-            .map(|id| {
-                let appearance =
-                    gewu_gpui::capture::theme_appearance(id).unwrap_or(ThemeAppearance::Light);
-                (
-                    format!("demo-{id}.png"),
-                    CaptureTarget::Theme(id.clone()),
-                    appearance,
-                )
-            })
+            .map(|id| (format!("demo-{id}.png"), id.as_str()))
             .collect()
     };
 
-    for (name, target, appearance) in runs {
+    for (name, theme) in runs {
         let mut s = CaptureSession::open(
             dataset,
             Some(size(px(1024.), px(640.))),
             text_system.clone(),
             output_dir.to_path_buf(),
-            target,
+            theme,
         )?;
-        s.set_theme(appearance)?;
 
         let mut frames: Vec<(RgbaImage, u16)> = Vec::new();
         let mut push = |s: &mut CaptureSession, delay_ms: u16| -> Result<()> {

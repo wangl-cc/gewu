@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gewu · Visual QA</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#1b2631,#e4e9ef);
+  --dim: light-dark(#566675,#aebbc9);
+  --line: light-dark(#dce2e7,#374452);
+  --accent: light-dark(#006955,#7fe3c6);
+  --paper: light-dark(#fff,#1b222b);
+  --wash: light-dark(#f5f7f9,#14191f);
+  background:var(--wash); color:var(--ink); font:15px/1.5 system-ui,sans-serif;
+}
+* {box-sizing:border-box}
+body {max-width:1080px; padding:0 20px 60px; margin:auto}
+header,nav,.line,summary {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+header {justify-content:space-between; border-bottom:1px solid var(--line); padding:18px 0}
+nav,small,footer {font-size:13px}
+a {color:var(--accent); text-underline-offset:3px}
+a:hover {text-decoration-thickness:2px}
+h1 {font-size:clamp(24px,4vw,36px); letter-spacing:-.04em; margin:30px 0 0}
+h2 {font-size:18px; margin:0}
+p {margin:6px 0 16px}
+#counts,small,footer {color:var(--dim)}
+article,section {background:var(--paper); border:1px solid var(--line); border-radius:12px; margin:14px 0}
+article {padding:20px; display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,35%); gap:20px}
+strong {color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.07em}
+.issue {color:light-dark(#ac410e,#ffb78e)}
+figure {margin:0; min-width:0}
+img {display:block; max-width:100%; height:auto; border:1px solid var(--line); border-radius:6px; cursor:zoom-in}
+figcaption {margin:5px 0; font-size:13px; color:var(--dim); overflow-wrap:anywhere}
+summary {padding:12px 16px; font-weight:550; cursor:pointer}
+summary::-webkit-details-marker {display:none}
+summary::before {content:'›'; color:var(--dim); font-size:19px}
+details[open]>summary::before {transform:rotate(90deg)}
+summary small {margin-left:auto; font-weight:400}
+details[open]>summary {border-bottom:1px solid var(--line)}
+details+details {border-top:1px solid var(--line)}
+details details {margin:0 16px}
+details details summary {font-weight:400; font-size:14px; padding:9px 0}
+.variant {padding:12px 0 20px; margin:0 12px}
+.variant+.variant {border-top:1px dashed var(--line)}
+.line {margin-bottom:12px}
+.pair {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:10px 0}
+.variant>figure {max-width:760px}
+footer {margin-top:18px}
+@media(max-width:650px){article,.pair {grid-template-columns:1fr} body {padding:0 10px 32px} article {gap:6px;padding:14px}}
+</style>
+<header><b>Gewu / Visual QA</b><nav><a href="review.json">Review JSON</a><a href="gallery.html">All screenshots ↗</a></nav></header>
+<h1></h1><p id="counts"></p>
+<main></main>
+<section aria-label="Scenes"></section>
+<footer>Open a scene to inspect its evidence. Select any image for the original pixels. Reviewing a report never changes the baseline.</footer>
+<script>
+const {mode, total, unchanged, items, audit} = __REVIEW__;
+const delta = mode === 'incremental';
+const main = document.querySelector('main');
+const names = {macos:'macOS', linux:'Linux', frappe:'Frappé', x11:'X11'};
+const label = s => s.split('-').map(w => names[w] || w[0]?.toUpperCase()+w.slice(1)).join(' ');
+function add(parent, tag, text) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function link(parent, path, text) {
+  const a = add(parent, 'a', text);
+  a.href = path;
+  return a;
+}
+function picture(parent, path, caption, crop) {
+  const box = add(parent, 'figure');
+  const anchor = link(box,path);
+  const img = add(anchor, 'img');
+  img.alt = caption;
+  img.loading = 'lazy';
+  if (crop) {
+    const [x,y,w,h] = crop;
+    Object.assign(anchor.style, {display:'block',position:'relative',overflow:'hidden',aspectRatio:w+'/'+h,borderRadius:'6px'});
+    img.onload = () => Object.assign(img.style, {
+      position:'absolute', maxWidth:'none', width:(100*img.naturalWidth/w)+'%',
+      left:(-100*x/w)+'%', top:(-100*y/h)+'%', border:0, borderRadius:0
+    });
+  }
+  img.src = path;
+  add(box, 'figcaption', caption);
+}
+const count = (n,noun) => n.toLocaleString()+' '+noun+(n === 1 ? '' : 's');
+const variants = items.flatMap(item => item.variants);
+const reviewed = new Set(audit?.inspected);
+const inspected = variants.filter(v => reviewed.has(v.path)).length;
+document.querySelector('h1').textContent = audit ? count(audit.findings.length,'finding')+' for review'
+  : delta ? count(items.length,'scene')+' with changes' : 'Full visual review';
+document.querySelector('#counts').textContent = [
+  count(total,'frame'),
+  delta ? count(unchanged,'unchanged frame') : count(items.length,'representative scene'),
+  audit ? count(reviewed.size,'frame')+' inspected' : items.length ? 'Awaiting visual review' : 'No differences'
+].join('  ·  ');
+if (audit) {
+  for (const f of audit.findings) {
+    const entry = add(main,'article'), copy = add(entry,'div');
+    add(copy,'strong',label(f.kind)).className=f.kind;
+    add(copy,'h2',f.title);
+    add(copy,'p',f.detail);
+    const [scene, state, theme, os] = f.frame.split('/').reverse();
+    const code = scene.replace(/\.png$/, '');
+    link(copy, 'gallery.html#'+encodeURIComponent(code), 'Compare all variants ↗');
+    picture(entry, f.frame,[label(os), label(theme), label(state), label(code)].join(' · '), f.crop);
+  }
+  add(main,'p',inspected+' of '+count(variants.length,'queued frame')+' inspected. Findings are advisory.');
+}
+function show(parent, v) {
+  const block = add(parent,'div');
+  block.className='variant';
+  const line=add(block,'div');
+  line.className='line';
+  if (v.status) add(line,'strong',label(v.status));
+  add(line,'span',[label(v.platform),label(v.theme),v.active?'Active':'Inactive'].join(' · '));
+  if (v.duplicates.length) add(line,'small','+'+count(v.duplicates.length,'identical variant'));
+  link(line,'gallery.html#'+encodeURIComponent(v.scene),'All variants ↗');
+  if (v.status !== 'changed') return picture(block,v.path,v.status === 'removed' ? 'Removed' : 'Current');
+  link(line,v.baseline,'Full before');
+  link(line,v.path,'Full after');
+  const regions = v.regions || [{before:v.baseline,after:v.path}];
+  for (const r of regions) {
+    const pair=add(block,'div');
+    pair.className='pair';
+    picture(pair,r.before,'Before');
+    picture(pair,r.after,r.width ? 'After · '+r.width+' × '+r.height+' at '+r.x+', '+r.y : 'After');
+  }
+}
+const groups = new Map();
+for (const item of items) {
+  if (!groups.has(item.group)) groups.set(item.group, []);
+  groups.get(item.group).push(item);
+}
+for (const [group, entries] of groups) {
+  const row = add(document.querySelector('section'),'details');
+  const head = add(row,'summary',label(group));
+  add(head,'small',count(entries.length,'scene'));
+  for (const item of entries) {
+    const scene = add(row,'details');
+    const summary = add(scene,'summary',label(item.scene));
+    add(summary,'small',item.variants.every(v => reviewed.has(v.path)) ? 'Inspected' : count(item.variants.length,'frame'));
+    scene.ontoggle = () => {
+      if (scene.open && scene.childElementCount === 1) item.variants.forEach(v=>show(scene,v));
+    };
+    if (entries.length === 1) scene.open = true;
+  }
+  if (groups.size === 1 && !audit) row.open = true;
+}
+</script>
+</html>

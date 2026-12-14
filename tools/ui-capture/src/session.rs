@@ -6,11 +6,11 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use gewu_gpui::capture::{self, DocumentSession};
 use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Bounds, Context, HeadlessAppContext, MouseButton, Pixels,
-    PlatformTextSystem, Point, Render, Role, Size, Window,
+    AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, MouseButton,
+    Pixels, PlatformTextSystem, Point, Render, Role, Size, Window,
     base::ThemeAppearance,
     div, point, px, size,
     test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _},
@@ -20,55 +20,13 @@ use image::{
     codecs::png::{CompressionType, FilterType, PngEncoder},
 };
 
+use crate::report::Frame;
+
 struct IdleWindow;
 
 impl Render for IdleWindow {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui_kit::IntoElement {
         div()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Mode {
-    Standard,
-    HighContrast,
-}
-
-impl Mode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Standard => "standard",
-            Self::HighContrast => "high-contrast",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CaptureTarget {
-    Mode(Mode),
-    Theme(String),
-}
-
-impl CaptureTarget {
-    pub fn default_appearance(&self) -> ThemeAppearance {
-        match self {
-            Self::Mode(_) => ThemeAppearance::Light,
-            Self::Theme(id) => capture::theme_appearance(id).unwrap_or(ThemeAppearance::Light),
-        }
-    }
-
-    pub fn is_high_contrast(&self) -> bool {
-        match self {
-            Self::Mode(mode) => *mode == Mode::HighContrast,
-            Self::Theme(id) => id.starts_with("high-contrast-"),
-        }
-    }
-
-    pub fn dir_name(&self) -> &str {
-        match self {
-            Self::Mode(mode) => mode.as_str(),
-            Self::Theme(id) => id.as_str(),
-        }
     }
 }
 
@@ -84,7 +42,9 @@ pub struct CaptureSession {
     idle: AnyWindowHandle,
     active_handle: AnyWindowHandle,
     settings: Option<AnyWindowHandle>,
-    target: CaptureTarget,
+    theme: String,
+    appearance: ThemeAppearance,
+    pub frames: Vec<Frame>,
     output: PathBuf,
 }
 
@@ -94,7 +54,7 @@ impl CaptureSession {
         window_size: Option<Size<Pixels>>,
         text_system: Arc<dyn PlatformTextSystem>,
         output: PathBuf,
-        target: CaptureTarget,
+        theme: &str,
     ) -> Result<Self> {
         let mut app = HeadlessAppContext::with_platform(
             text_system,
@@ -106,7 +66,7 @@ impl CaptureSession {
             .into();
         let doc = app
             .update(|cx| capture::open_document(dataset.to_path_buf(), window_size, cx))
-            .context("open document window (requires macOS graphics access)")?;
+            .context("open document window")?;
         let active_handle = doc.window;
 
         let mut session = Self {
@@ -115,35 +75,15 @@ impl CaptureSession {
             idle,
             active_handle,
             settings: None,
-            target,
+            theme: theme.to_owned(),
+            appearance: capture::theme_appearance(theme).context("unknown theme")?,
+            frames: Vec::new(),
             output,
         };
-        let initial_appearance = session.target.default_appearance();
-        session.set_output(initial_appearance, true)?;
-
-        match &session.target {
-            CaptureTarget::Mode(mode) => {
-                let mode = *mode;
-                let palette = session.update_active(|_, cx| capture::palette_mode(cx))?;
-                if mode == Mode::HighContrast || palette != Some("standard") {
-                    session.open_settings()?;
-                    let choice = if mode == Mode::HighContrast {
-                        "On"
-                    } else {
-                        "Off"
-                    };
-                    session.click_label(choice, Some(Role::RadioButton))?;
-                    session.focus_document()?;
-                }
-            }
-            CaptureTarget::Theme(id) => {
-                let id = id.clone();
-                if !session.app.update(|cx| capture::select_theme(&id, cx)) {
-                    bail!("unknown theme {id:?}");
-                }
-                session.settle()?;
-            }
+        if !session.app.update(|cx| capture::select_theme(theme, cx)) {
+            bail!("unknown theme {theme:?}");
         }
+        session.set_output(true)?;
         Ok(session)
     }
 
@@ -194,6 +134,11 @@ impl CaptureSession {
     pub fn click_label(&mut self, label: &str, role: Option<Role>) -> Result<()> {
         let center = self.require_label(label, role)?.bounds().center();
         self.click_point(center, MouseButton::Left)
+    }
+
+    pub fn click_field(&mut self, id: &'static str) -> Result<()> {
+        let bounds = self.update_active(|w, _| visible_bounds(w, id))??;
+        self.click_point(bounds.center(), MouseButton::Left)
     }
 
     pub fn click_point(&mut self, pos: Point<Pixels>, button: MouseButton) -> Result<()> {
@@ -298,16 +243,7 @@ impl CaptureSession {
             }
         };
         self.active_handle = handle;
-        self.set_output(self.target.default_appearance(), true)
-    }
-
-    pub fn focus_document(&mut self) -> Result<()> {
-        self.active_handle = self.doc.window;
-        self.set_output(self.target.default_appearance(), true)
-    }
-
-    pub fn set_theme(&mut self, appearance: ThemeAppearance) -> Result<()> {
-        self.set_output(appearance, true)
+        self.set_output(true)
     }
 
     pub fn snapshot(&mut self) -> Result<image::RgbaImage> {
@@ -354,36 +290,13 @@ impl CaptureSession {
         mut menu: Option<MenuOpener<'_>>,
         mut verify: Option<FrameVerifier<'_>>,
     ) -> Result<()> {
-        let states: Vec<(ThemeAppearance, bool)> = match &self.target {
-            CaptureTarget::Mode(mode) => {
-                if *mode == Mode::HighContrast || active_only {
-                    vec![
-                        (ThemeAppearance::Light, true),
-                        (ThemeAppearance::Dark, true),
-                    ]
-                } else {
-                    vec![
-                        (ThemeAppearance::Light, true),
-                        (ThemeAppearance::Light, false),
-                        (ThemeAppearance::Dark, true),
-                        (ThemeAppearance::Dark, false),
-                    ]
-                }
+        for active in [true, false] {
+            if !active && (active_only || self.theme.starts_with("high-contrast-")) {
+                break;
             }
-            CaptureTarget::Theme(_) => {
-                let appearance = self.target.default_appearance();
-                if self.target.is_high_contrast() || active_only {
-                    vec![(appearance, true)]
-                } else {
-                    vec![(appearance, true), (appearance, false)]
-                }
-            }
-        };
-
-        for (appearance, active) in states {
             let matches_name =
                 |el: &ElementSnapshot| el.label() == Some(label) || el.value() == Some(label);
-            self.set_output(appearance, active)?;
+            self.set_output(active)?;
             if let Some(open_menu) = menu.as_deref_mut()
                 && active
                 && self.find_by(matches_name, role)?.is_none()
@@ -397,70 +310,18 @@ impl CaptureSession {
                 }
                 "menu dismissed".to_owned()
             } else {
-                self.require_label(label, role)?;
+                let target = self.require_label(label, role)?;
+                ensure!(target.visible(), "{code}: {label:?} is not visible");
                 label.to_owned()
             };
 
-            let (palette_mode, installed_id, is_active, scale, viewport) =
-                self.update_active(|w, cx| {
-                    (
-                        capture::palette_mode(cx),
-                        capture::installed_theme_id(cx),
-                        w.is_window_active(),
-                        w.scale_factor(),
-                        w.viewport_size(),
-                    )
-                })?;
-            let palette_ok = match &self.target {
-                CaptureTarget::Mode(mode) => palette_mode == Some(mode.as_str()),
-                CaptureTarget::Theme(id) => installed_id == Some(id.as_str()),
-            };
-            if !palette_ok {
-                bail!(
-                    "unexpected installed palette {installed_id:?} for {:?}",
-                    self.target
-                );
-            }
-            if is_active != active {
-                bail!("unexpected active state {is_active} (expected {active})");
-            }
-
-            let app_name = match appearance {
-                ThemeAppearance::Light => "light",
-                ThemeAppearance::Dark => "dark",
-            };
-            let focus_name = if active { "active" } else { "inactive" };
-            let path = self.image_path(app_name, focus_name, code);
-            let image = self.app.capture_screenshot(self.active_handle)?;
-            let expected = (
-                (viewport.width.as_f32() * scale).round() as u32,
-                (viewport.height.as_f32() * scale).round() as u32,
-            );
-            if (image.width(), image.height()) != expected {
-                bail!(
-                    "unexpected dimensions {}x{} for {} (expected {}x{})",
-                    image.width(),
-                    image.height(),
-                    path.display(),
-                    expected.0,
-                    expected.1
-                );
-            }
-
-            write_png(&image, &path)?;
-
             if let Some(check) = verify.as_deref_mut() {
-                check(self)?;
+                check(self).with_context(|| format!("check {code} (active: {active})"))?;
             }
-            println!(
-                "{code}\t{app_name}\t{focus_name}\t{}\t{}\t{}\t{target_label}",
-                scale as u32,
-                image.width(),
-                image.height()
-            );
+            self.save_frame(code, active, &target_label)?;
         }
 
-        self.set_output(self.target.default_appearance(), true)?;
+        self.set_output(true)?;
         if let Some(open_menu) = menu
             && self
                 .find_by(
@@ -474,40 +335,92 @@ impl CaptureSession {
         Ok(())
     }
 
+    /// Check the actual focused control on the frame we save, after any refocusing
+    /// or appearance changes. An input's editor owns focus inside its field frame.
+    pub fn capture_focus(&mut self, code: &str, id: impl Into<ElementId>) -> Result<()> {
+        self.set_output(true)?;
+        let id = id.into();
+        let target = self
+            .update_active(|w, _| w.try_find(id.clone()))?
+            .with_context(|| format!("{code}: missing {id:?}"))?;
+        let focused = if let Some(focused) = target.focused() {
+            focused && self.update_active(|w, _| w.last_input_was_keyboard())?
+        } else {
+            self.elements()?.iter().any(|el| {
+                el.path().starts_with(target.path()) && el.visible() && el.focused() == Some(true)
+            })
+        };
+        ensure!(
+            target.visible() && focused,
+            "{code}: expected visible keyboard focus on {id:?}"
+        );
+        self.save_frame(code, true, target.label().unwrap_or("focused field"))
+    }
+
     /// Captures the frame right after clicking `label`, before the work that starts runs.
     pub fn capture_pending(&mut self, code: &str, label: &str) -> Result<()> {
-        let appearances = match &self.target {
-            CaptureTarget::Mode(_) => vec![ThemeAppearance::Light, ThemeAppearance::Dark],
-            CaptureTarget::Theme(_) => vec![self.target.default_appearance()],
-        };
-        for appearance in appearances {
-            self.set_output(appearance, true)?;
-            let at = self.require_label(label, None)?.bounds().center();
-            self.update_active(|w, cx| {
-                w.pointer_move(at, None, cx);
-                w.pointer_down(at, MouseButton::Left, cx);
-                w.pointer_up(at, MouseButton::Left, cx);
-                w.render_frame(cx);
-            })?;
-            let app_name = match appearance {
-                ThemeAppearance::Light => "light",
-                ThemeAppearance::Dark => "dark",
-            };
-            let image = self.app.capture_screenshot(self.active_handle)?;
-            write_png(&image, &self.image_path(app_name, "active", code))?;
-            println!("{code}\t{app_name}\tactive");
+        self.set_output(true)?;
+        let at = self.require_label(label, None)?.bounds().center();
+        self.update_active(|w, cx| {
+            w.pointer_move(at, None, cx);
+            w.pointer_down(at, MouseButton::Left, cx);
+            w.pointer_up(at, MouseButton::Left, cx);
+            w.render_frame(cx);
+        })?;
+        ensure!(
+            self.find_by(|el| el.label() == Some(label), None)?
+                .is_none(),
+            "{code}: {label:?} still present after retry"
+        );
+        self.save_frame(code, true, "opening")
+    }
+
+    fn save_frame(&mut self, code: &str, active: bool, label: &str) -> Result<()> {
+        if self.active_handle == self.doc.window && self.table_dimensions().is_some() {
+            self.update_active(|w, _| check_document_layout(w))?
+                .with_context(|| format!("check layout of {code} (active: {active})"))?;
         }
-        self.set_output(self.target.default_appearance(), true)
+        let (installed, focused, scale, viewport) = self.update_active(|w, cx| {
+            (
+                capture::installed_theme_id(cx),
+                w.is_window_active(),
+                w.scale_factor(),
+                w.viewport_size(),
+            )
+        })?;
+        if installed != Some(&self.theme) || focused != active {
+            bail!("unexpected frame for {code}: theme {installed:?}, active {focused}");
+        }
+        let image = self.snapshot()?;
+        let expected = (
+            (viewport.width.as_f32() * scale).round() as u32,
+            (viewport.height.as_f32() * scale).round() as u32,
+        );
+        if image.dimensions() != expected {
+            bail!(
+                "unexpected dimensions for {code}: {:?}, expected {expected:?}",
+                image.dimensions()
+            );
+        }
+        let appearance = match self.appearance {
+            ThemeAppearance::Light => "light",
+            ThemeAppearance::Dark => "dark",
+        };
+        let frame = Frame::headless(
+            code,
+            &self.theme,
+            appearance,
+            active,
+            scale,
+            image.dimensions(),
+        );
+        write_png(&image, &self.output.join(&frame.path))?;
+        println!("{}\t{label}", frame.path);
+        self.frames.push(frame);
+        Ok(())
     }
 
-    fn image_path(&self, appearance: &str, focus: &str, code: &str) -> PathBuf {
-        self.output
-            .join(self.target.dir_name())
-            .join(format!("{appearance}-{focus}-2x"))
-            .join(format!("{code}.png"))
-    }
-
-    fn set_output(&mut self, appearance: ThemeAppearance, active: bool) -> Result<()> {
+    fn set_output(&mut self, active: bool) -> Result<()> {
         let target = if active {
             self.active_handle
         } else {
@@ -517,7 +430,7 @@ impl CaptureSession {
             .update_window(target, |_, w, _| w.activate_window())?;
         self.app.run_until_parked();
         self.app
-            .update(|cx| capture::set_appearance(appearance, cx));
+            .update(|cx| capture::set_appearance(self.appearance, cx));
         self.settle()
     }
 
@@ -542,12 +455,50 @@ impl CaptureSession {
     }
 }
 
+fn visible_bounds(window: &Window, id: &'static str) -> Result<Bounds<Pixels>> {
+    let el = window
+        .try_find(id)
+        .with_context(|| format!("missing {id}"))?;
+    let bounds = el.bounds();
+    let viewport = Bounds::new(Point::default(), window.viewport_size());
+    ensure!(
+        el.visible() && !bounds.is_empty() && bounds.is_contained_within(&viewport),
+        "{id} at {bounds} is not fully inside {viewport}"
+    );
+    Ok(bounds)
+}
+
+fn check_document_layout(window: &Window) -> Result<()> {
+    let title = visible_bounds(window, "document-title")?;
+    let search = visible_bounds(window, "table-search")?;
+    let inspector = visible_bounds(window, "show-inspector")?;
+    ensure!(
+        title.right() <= search.left()
+            && search.right() <= inspector.left()
+            && (title.center().y - search.center().y).abs() <= px(1.)
+            && (search.center().y - inspector.center().y).abs() <= px(1.),
+        "expected a single title row without overlap: {title}, {search}, {inspector}"
+    );
+    if window.try_find("filter-editor").is_some() {
+        let editor = visible_bounds(window, "filter-editor")?;
+        let cancel = visible_bounds(window, "cancel-filter")?;
+        let apply = visible_bounds(window, "apply-filter")?;
+        ensure!(
+            cancel.is_contained_within(&editor)
+                && apply.is_contained_within(&editor)
+                && cancel.right() <= apply.left(),
+            "filter buttons overlap or escape {editor}: {cancel}, {apply}"
+        );
+    }
+    Ok(())
+}
+
 fn write_png(image: &image::RgbaImage, path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let writer = BufWriter::new(fs::File::create(path)?);
-    PngEncoder::new_with_quality(writer, CompressionType::Best, FilterType::Adaptive).write_image(
+    PngEncoder::new_with_quality(writer, CompressionType::Fast, FilterType::Up).write_image(
         image.as_raw(),
         image.width(),
         image.height(),

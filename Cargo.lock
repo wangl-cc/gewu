@@ -2508,10 +2508,14 @@ name = "gewu-ui-capture"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "gewu-gpui",
  "gpui-kit",
  "image",
  "png 0.18.1",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

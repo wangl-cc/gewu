@@ -98,19 +98,6 @@ pub fn set_appearance(appearance: ThemeAppearance, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Reports whether the currently installed palette matches `"standard"` or `"high-contrast"`.
-pub fn palette_mode(cx: &App) -> Option<&'static str> {
-    let appearance = gpui_kit::base::Theme::global(cx).appearance;
-    let installed = GewuPalette::get(cx);
-    if installed == Theme::default_for(appearance).palette {
-        Some("standard")
-    } else if installed == Theme::high_contrast_for(appearance).palette {
-        Some("high-contrast")
-    } else {
-        None
-    }
-}
-
 /// Returns the clickable logical point inside cell `(column, row)` of the active table.
 pub fn cell_point(
     session: &DocumentSession,
