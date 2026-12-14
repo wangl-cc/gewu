@@ -156,17 +156,28 @@ pub(super) fn bin_fraction(h: &Histogram, i: usize) -> (f32, f32) {
     }
 }
 
+fn histogram_tick(label: String) -> impl IntoElement {
+    use gpui_kit::base::TestTextExt;
+    let text = SharedString::from(label);
+    text.clone().test_text(text)
+}
+
 pub(super) fn histogram_axis(h: &Histogram) -> Div {
     let mut axis = div().flex().flex_col().gap_1().text_secondary();
     if let (Some(a), Some(b)) = (&h.min_label, &h.max_label) {
         let endpoints = labels::endpoints(a, b);
+        let lower = histogram_tick(histogram_label(&endpoints.lower));
+        // Integer plot edges span min..max+1. Compare the exact labels before compaction.
+        if a == b {
+            return axis.items_center().child(lower).children(endpoints.context);
+        }
         axis = axis.child(
             div()
                 .relative()
                 .flex()
                 .justify_between()
-                .child(histogram_label(&endpoints.lower))
-                .child(histogram_label(&endpoints.upper))
+                .child(lower)
+                .child(histogram_tick(histogram_label(&endpoints.upper)))
                 .children(middle_tick(h, a, b).map(|(at, text)| {
                     div()
                         .absolute()
@@ -175,7 +186,7 @@ pub(super) fn histogram_axis(h: &Histogram) -> Div {
                         .w(px(88.))
                         .text_center()
                         .truncate()
-                        .child(text)
+                        .child(histogram_tick(text))
                 })),
         );
         if let Some(context) = endpoints.context {

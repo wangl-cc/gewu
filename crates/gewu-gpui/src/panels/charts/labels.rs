@@ -108,7 +108,7 @@ pub(super) fn endpoints(lower: &str, upper: &str) -> Endpoints {
         let mut context = Vec::new();
         if a.date == b.date && !a.time.is_empty() {
             context.push(a.date)
-        } else if a.date[..4] == b.date[..4] {
+        } else if a.date != b.date && a.date[..4] == b.date[..4] {
             context.push(&a.date[..4])
         }
         if a.zone == b.zone && !a.zone.is_empty() {

@@ -6,6 +6,27 @@ use super::{Session, fixture};
 use crate::shell::{Documents, ImportOptions, import::Load};
 
 #[test]
+fn single_value_distribution_centers_one_tick_under_the_bar() {
+    let session = Session::new();
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (_, mut ui) = session.viewer(0);
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        let bar = w.find(("inspector-histogram-bin", 0usize)).bounds();
+        let ticks: Vec<_> = gpui_kit::base::test_support::texts(w)
+            .into_iter()
+            .filter(|text| {
+                text.text() == "0"
+                    && text.bounds().top() >= bar.bottom()
+                    && text.bounds().left() >= bar.left()
+            })
+            .collect();
+        assert_eq!(ticks.len(), 1);
+        assert!((ticks[0].bounds().center().x - bar.center().x).abs() <= px(1.));
+    });
+}
+
+#[test]
 fn sheet_switches_keep_the_shown_table_on_failure_or_cancellation() {
     let session = Session::new();
     session.open(vec![fixture("multi-sheet.xlsx")]);

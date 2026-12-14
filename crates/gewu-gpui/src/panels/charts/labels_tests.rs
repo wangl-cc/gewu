@@ -1,4 +1,12 @@
 use super::*;
+
+#[test]
+fn single_date_keeps_its_year_only_in_the_tick() {
+    let date = endpoints("2026-12-14", "2026-12-14");
+    assert_eq!(date.lower, "2026-12-14");
+    assert_eq!(date.context, None);
+}
+
 #[test]
 fn original_numeric_precision_and_differing_offsets_survive_compaction() {
     assert_eq!(compact("9007199254740993"), "9.007…e15");
