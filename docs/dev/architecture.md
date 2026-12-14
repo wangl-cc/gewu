@@ -10,7 +10,7 @@ Gewu decodes an opened table into immutable Arrow arrays. Filters select source 
 
 ## Reviewing a change
 
-Follow one operation from the model to its UI and tests. The links point to the current implementation so that a review of the native migration can skip intermediate file moves and the retired Swift bridge.
+Follow one operation from the model to its UI and tests.
 
 | Review area | Start here | Check against |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Follow one operation from the model to its UI and tests. The links point to the 
 
 ## Windows and platform
 
-The [shell](../../crates/gewu-gpui/src/shell/mod.rs) opens and registers document windows for the app, UI capture and benchmarks. Callers can supply bounds and wrap the document for measurement. The [keymap](../../crates/gewu-gpui/src/keymap/mod.rs) holds every key binding and key context: shared shortcuts name the primary modifier as `secondary-`, and per-platform tables add desktop conventions. Its tests parse each table for macOS, Linux and Windows and check that Control desktops reach every command without Super. The [platform defaults](../../crates/gewu-gpui/src/platform/mod.rs) keep the macOS title and document controls in one row.
+The [shell](../../crates/gewu-gpui/src/shell/mod.rs) opens and registers document windows for the app, UI capture and benchmarks. Callers can supply bounds and wrap the document for measurement. The [keymap](../../crates/gewu-gpui/src/keymap/mod.rs) holds every key binding and key context: shared shortcuts name the primary modifier as `secondary-`, and per-platform tables add desktop conventions. The [platform defaults](../../crates/gewu-gpui/src/platform/mod.rs) keep the macOS title and document controls in one row.
 
 The `gewu-gpui` crate lives under `crates/gewu-gpui` and isolates its small macOS AppKit/Foundation FFI surface (`platform::macos`) under `#![deny(unsafe_code, clippy::undocumented_unsafe_blocks)]`, handling the native open panel and its selection delegate, the export save panel with its format menu, pasteboard writes, system display contrast observation, and AppKit recent-document notifications. `platform` also stores `settings.json` and `state.json` and runs the bundled update helper; the update menu, checks and window belong to the shell. The open panel shows header options for eligible selections and passes the paths and header choice back to the window layer. `gewu-app` forbids unsafe Rust, while `crates/gewu-update` verifies and installs signed macOS releases via native macOS frameworks.
 
@@ -50,7 +50,7 @@ The [table query handler](../../crates/gewu-gpui/src/table/query.rs) suspends Fi
 
 ## Copy, charts and drawing
 
-An export captures the displayed view and column order at initiation. [Table copy](../../crates/gewu-gpui/src/table/copy.rs) also captures the selected row ranges. The [clipboard](../../crates/gewu-gpui/src/platform/clipboard.rs) tracks the latest request across windows. Superseding a copy or dropping its request prevents a queued writer from registering or cancels an active writer. A completed copy must still check the pasteboard for intervening writes before publishing.
+An export captures the displayed view and column order at initiation. [Table copy](../../crates/gewu-gpui/src/table/copy.rs) also captures the selected row ranges. The [clipboard](../../crates/gewu-gpui/src/platform/clipboard.rs) tracks the latest request across windows. Superseding a copy or dropping its request prevents a queued writer from registering or cancels an active writer. On macOS a completed copy also compares the pasteboard change count, so it does not overwrite text another application wrote meanwhile; other platforms only order Gewu's own copy requests.
 
 The Inspector retains the marked scatter point by column ID and source row across chart rebuilds. The table resolves a scatter point’s source row against the current ordered view and converts its stable column ID through the visible column order. Display styling and unit conversion for a chart belong to its consumer.
 

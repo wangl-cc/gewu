@@ -4,7 +4,7 @@ The Rust data engine for [gewu](../../README.md), a read-only table viewer. Core
 
 Behavior references: [data types](../../docs/spec/data-types.md), [Find and filtering](../../docs/spec/search-and-filter.md), and [file formats](../../docs/spec/file-formats.md). This document covers engine ownership, APIs and implementation.
 
-For builds, tests and formatting, follow the [Rust development guide](../../DEVELOPMENT.md#rust-core).
+For builds, tests and formatting, follow the [Rust development guide](../../DEVELOPMENT.md#test-and-lint).
 
 ## Dataset and immutable views
 
@@ -27,7 +27,7 @@ The whole input is decoded into memory. Query execution reads native Arrow array
 
 ## Query execution
 
-Columns are identified by opaque `ColumnId` handles (obtained from `Dataset::info().columns[*].id` or `Dataset::column_id(name)`). `Dataset::filter` accepts `&[ColumnFilter]` with at most one `Filter` per `ColumnId`, while `FilteredView::sort` accepts `&[ColumnSort]` whose slice order defines sort priority. Duplicate or unknown `ColumnId`s are rejected via `ColumnError`. Visible column order and hiding live in the caller, so reordering or toggling unconditioned columns performs no row computation. `Filter` describes filter conditions; see the [operation reference](../../docs/spec/search-and-filter.md#filter-operations) and [type semantics](../../docs/spec/data-types.md) for their behavior. Cross-column text filtering is not a view operation; cell Find is separate.
+Columns are identified by opaque `ColumnId` handles (obtained from `Dataset::info().columns[*].id` or `Dataset::column_id(name)`). `Dataset::filter` accepts `&[ColumnFilter]` with at most one `Filter` per `ColumnId`, while `FilteredView::sort` accepts `&[ColumnSort]` whose slice order defines sort priority. Duplicate or unknown `ColumnId`s are rejected via `ColumnError`. Visible column order and hiding live in the caller, so reordering or toggling unconditioned columns performs no row computation. `Filter` describes filter conditions; see the [operation reference](../../docs/spec/search-and-filter.md#conditions) and [type semantics](../../docs/spec/data-types.md) for their behavior. Cross-column text filtering is not a view operation; cell Find is separate.
 
 `Filter` carries one `FilterCondition` and an orthogonal null policy. Range and exact values arrive as text and are bound once against the column's Arrow type. `Bound` remains internal to execution and histogram construction. Public histogram endpoints are `RangeBound { value, label, coordinate }` projections; submit their lossless `value` text directly to a filter. Display labels and approximate plot coordinates must not be used as filter inputs.
 
@@ -126,7 +126,7 @@ Each operation owns its type support and execution rules by matching Arrow `Data
 | [view/find.rs](src/view/find.rs) | Cell Find snapshot capture on `OrderedView`. |
 | [view/export.rs](src/view/export.rs) | Export validation, nested-column checks and snapshot capture on `OrderedView`. |
 | [query/](src/query) ([query/mod.rs](src/query/mod.rs), [query/filter.rs](src/query/filter.rs)) | `ColumnFilter`, `ColumnSort` and explicit `Filter` inputs. |
-| [find.rs](src/find.rs) | Captured Find sessions, directional pages and highlights. |
+| [find](src/find/mod.rs) | Captured Find sessions, directional pages and highlights. |
 | [column/](src/column) ([id.rs](src/column/id.rs), [metadata.rs](src/column/metadata.rs), [error.rs](src/column/error.rs)) | Opaque `ColumnId`, `ColumnInfo` capabilities, native predicates and compact dictionaries. |
 | [column/predicate/](src/column/predicate) | Column-bound filter and Find predicate compilation. |
 | [types/](src/types) | Arrow structure helpers and display-type projection. |

@@ -1,16 +1,12 @@
 # Gewu GPUI table
 
-Open a dataset in a native Rust window. Run from the repository root on macOS.
+Open a dataset in a native Rust window. Run from the repository root.
 
 ```sh
 cargo run --release --locked -p gewu-gpui -- path/to/table.parquet
 ```
 
-Click a cell and press **Command-Option-Shift-L** to keep rows with its exact value, including null. Filters on different columns are combined. **Command-Shift-L** clears all filters. **Command-Option-F** opens the column filter editor. Click a column header to cycle ascending, descending and original order. You can keep scrolling and copying the displayed view while a new view is being computed.
-
-Use **Command-F** to find text across visible columns in displayed order, **Return** or **Command-G** for the next match, and **Shift-Return** or **Command-Shift-G** for the previous match. **Escape** returns focus to the table. Drag or extend a selection with Shift and use **Command-C** to copy its rows as TSV.
-
-In the Chart Inspector, hovering shows the sampled values. Clicking a point scrolls the table to its source record in the current sort and selects the Y-column cell.
+The [interface specification](../../docs/spec/interface.md) describes the window, its menus and shortcuts. The [keymap](src/keymap/mod.rs) binds them for each platform.
 
 ## Check the window workflows
 
@@ -50,4 +46,4 @@ To sample process resources under the same workload, run the example through the
 python3 crates/gewu-gpui/examples/scroll/resources.py target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 1280 800
 ```
 
-Use `--no-default-features` on the Cargo build command to repeat with the GPUI Pre backend. The [acceptance checklist](../../docs/dev/native-acceptance.md) tracks machine-specific release measurements.
+Use `--no-default-features` on the Cargo build command to repeat with the GPUI Pre backend. The [acceptance checklist](../../docs/dev/native-acceptance.md) holds the release targets and the latest measurements.

@@ -20,6 +20,8 @@ Hover over a scatter point to read its values. Click the point to select its Y-c
 
 File > Open Recent lists successfully opened documents in most-recent-first order. If Gewu cannot save a change to the list, it reports the error and keeps the last saved list. On macOS, Clear Menu removes the application’s system recent documents, including entries available to the Dock. After clearing the list, it stays empty across restarts until another document opens. Other running instances refresh their menus when they next save a change to the list or restart.
 
+High contrast in Settings defaults to Follow System and can be switched On or Off. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
+
 ## Status bar
 
 When filters are active, the status bar shows the result and source row counts, plus clickable counts of filters and sorts. The filter summary lists each column with its condition: clicking one scrolls to the column and opens its filter editor under the header, and filters can be cleared one at a time or all together. The sort summary edits the rules in place. A summary closes with its last condition. While a query is pending, the counts, table headers and filter summary describe the displayed result. The sort editor shows the latest requested rules and marks them “Sort changes pending” while they differ from the applied rules.
@@ -55,8 +57,6 @@ Inspector distributions keep configurable bin counts in their display menu. Hove
 Chart display options are separate from the range being edited. When a column contains missing values or an active missing-value condition, the Text, Range and Current selection editors offer three missing-value policies: exclude, include, or only missing. Date and time bounds matching a histogram edge show its calendar or clock label, including when the editor reopens. A long floating-point bound set by brushing can show a shorter approximation marked with ≈. Focus the field to see and edit the exact bound. Applying the draft uses the exact text. Integer, decimal and temporal bounds retain their native precision.
 
 ## Cells, copying and export
-
-High contrast in Settings defaults to Follow System and can be switched On or Off. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
 
 Row height defaults to 28 points, with 24- and 32-point choices in Settings. Initial column widths sample up to 128 rows and range from 76 to 320 points. The initial width also accounts for column names and header indicators. Double-click a header divider to fit values around the current scroll position. Manually resized columns keep their width when reordered or hidden.
 

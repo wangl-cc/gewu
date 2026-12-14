@@ -13,7 +13,7 @@ Open downloaded data, explore its values and distributions, and find the rows th
 
 ## Features
 
-- Browse, sort, find and filter your data in a native Mac interface.
+- Browse, sort, find and filter your data in a native desktop interface on macOS, with a Linux preview.
 - Keep a column's statistics and distribution in view while filtering other columns, or explore a sampled scatter plot.
 - Switch between XLSX worksheets in the same window.
 - Read Parquet, CSV, TSV and XLSX files, including nested Parquet data.
