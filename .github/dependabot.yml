@@ -1,15 +1,5 @@
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      arrow:
-        patterns:
-          - arrow
-          - arrow-*
-          - parquet
   - package-ecosystem: github-actions
     directory: /
     schedule:
