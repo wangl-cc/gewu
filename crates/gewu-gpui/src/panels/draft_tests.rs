@@ -46,7 +46,7 @@ fn selecting_some_values_leaves_the_others_and_missing_values_as_they_were() {
     let mut draft = Draft::default();
     let facet = facet(&["alpha", "alpine", "beta"]);
     draft.set_facet(Some(facet.clone()));
-    draft.select_values(&[0, 1], false);
+    draft.select_values(&facet, &[0, 1], false);
     assert_eq!(
         draft.filter(FilterFields::default()),
         Some(Filter::exact(
@@ -56,13 +56,13 @@ fn selecting_some_values_leaves_the_others_and_missing_values_as_they_were() {
         ))
     );
     draft.select_all(false);
-    draft.select_values(&[1], true);
+    draft.select_values(&facet, &[1], true);
     assert_eq!(
         draft.filter(FilterFields::default()),
         Some(Filter::exact(vec!["alpine".into()], false, false))
     );
     draft.toggle(&facet, 2);
-    draft.select_values(&[1, 2], false);
+    draft.select_values(&facet, &[1, 2], false);
     assert_eq!(
         draft.filter(FilterFields::default()),
         Some(Filter::exact(Vec::new(), false, false))
@@ -179,6 +179,7 @@ fn replacing_the_facet_rebinds_checks_and_preserves_off_list_selections() {
     let reordered = facet(&["b", "a"]);
     draft.set_facet(Some(reordered.clone()));
     draft.toggle(&first, 0);
+    draft.select_values(&first, &[0], true);
     assert!(!draft.value_checked(0));
     assert!(draft.value_checked(1));
     assert_eq!(draft.filter(fields).as_ref(), Some(&applied));

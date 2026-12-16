@@ -1,4 +1,6 @@
 //! Bounded display labels are independent of the full values used for searching and selection.
+use std::rc::Rc;
+
 use base::{CheckboxState, TestSupportExt};
 use gpui_kit::prelude::FluentBuilder;
 
@@ -8,10 +10,12 @@ use crate::ui::{checkbox_row, compact, style::RoleStyles};
 /// The value list scrolls beyond this height, so the editor keeps its buttons in view.
 const LIST_HEIGHT: Pixels = px(210.);
 
-pub(super) struct ChoiceRow {
-    label: SharedString,
-    accessible: SharedString,
-    count: SharedString,
+/// Replacing the search drops its pending task and invalidates actions
+/// from the previous set of matches, even on the same facet.
+#[derive(Default)]
+pub(super) struct ChoiceSearch {
+    matches: Rc<[usize]>,
+    task: Option<Task<()>>,
 }
 
 impl FilterEditor {
@@ -23,35 +27,21 @@ impl FilterEditor {
         {
             return;
         }
-        self.rows = facet
-            .values
-            .iter()
-            .flatten()
-            .map(|choice| {
-                let label = crate::ui::preview::value_preview(&choice.label);
-                ChoiceRow {
-                    accessible: format!("{label}, {}", crate::counted(choice.count, "row")).into(),
-                    label,
-                    count: crate::ui::messages::format_count(choice.count).into(),
-                }
-            })
-            .collect();
         self.draft.set_facet(Some(facet));
         self.search_choices(cx);
     }
 
     pub(super) fn search_choices(&mut self, cx: &mut Context<Self>) {
-        self.search_task = None;
-        self.matches.clear();
+        self.search = ChoiceSearch::default();
         let Some(facet) = self.draft.facet().cloned() else {
             return;
         };
         let query = self.value_search.read(cx).value();
         if query.is_empty() {
-            self.matches.extend(0..self.rows.len());
+            self.search.matches = (0..self.draft.rows().len()).collect();
             return;
         }
-        self.search_task = Some(cx.spawn(async move |this, cx| {
+        self.search.task = Some(cx.spawn(async move |this, cx| {
             let matches = cx
                 .background_spawn(async move {
                     let pattern = regex::RegexBuilder::new(&regex::escape(&query))
@@ -71,11 +61,11 @@ impl FilterEditor {
                             };
                             matches.then_some(i)
                         })
-                        .collect()
+                        .collect::<Vec<_>>()
                 })
                 .await;
             let _ = this.update(cx, |editor, cx| {
-                editor.matches = matches;
+                editor.search.matches = matches.into();
                 cx.notify();
             });
         }));
@@ -95,8 +85,8 @@ impl FilterEditor {
             .overflow_y_scroll()
             .flex()
             .flex_col();
-        for &index in &self.matches {
-            let choice = &self.rows[index];
+        for &index in self.search.matches.iter() {
+            let choice = &self.draft.rows()[index];
             let checked = self.draft.value_checked(index);
             let source = facet.clone();
             let toggle = cx.listener(move |editor, _: &ClickEvent, _, cx| {
@@ -125,31 +115,39 @@ impl FilterEditor {
             (
                 crate::ui::messages::ALL_MATCHING,
                 crate::ui::aggregate_state(
-                    self.matches.iter().map(|&i| self.draft.value_checked(i)),
+                    self.search
+                        .matches
+                        .iter()
+                        .map(|&i| self.draft.value_checked(i)),
                 ),
-                self.matches.is_empty(),
+                self.search.matches.is_empty(),
             )
         } else {
             let missing = self.draft.missing != MissingPolicy::Exclude;
             (
                 "Select All",
                 crate::ui::aggregate_state(
-                    (0..self.rows.len())
+                    (0..self.draft.rows().len())
                         .map(|i| self.draft.value_checked(i))
                         .chain(show_missing.then_some(missing)),
                 ),
-                self.rows.is_empty() && !show_missing,
+                self.draft.rows().is_empty() && !show_missing,
             )
         };
         let selected = state != CheckboxState::Checked;
+        let source = facet.clone();
+        let matches = self.search.matches.clone();
         let select_all = crate::ui::checkbox_state(
             "all-values",
             label,
             state,
             cx,
             cx.listener(move |editor, _, _, cx| {
+                if !Rc::ptr_eq(&matches, &editor.search.matches) {
+                    return;
+                }
                 if searching {
-                    editor.draft.select_values(&editor.matches, selected);
+                    editor.draft.select_values(&source, &matches, selected);
                 } else {
                     editor.draft.select_all(selected);
                 }

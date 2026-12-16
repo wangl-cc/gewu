@@ -3,6 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use gewu_core::{ColumnCapabilities, Filter, FilterChoices, FilterCondition, TextMatch};
+use gpui_kit::SharedString;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
@@ -54,6 +55,15 @@ pub(super) struct FilterFields<'a> {
     pub high: &'a str,
 }
 
+/// Display labels and membership are derived together from a single facet.
+/// The source retains full literals for searching and applying selections.
+pub(super) struct ChoiceRow {
+    pub label: SharedString,
+    pub accessible: SharedString,
+    pub count: SharedString,
+    listed: bool,
+}
+
 /// Exact selections may contain values currently absent from the facet.
 pub(super) struct Draft {
     pub mode: Mode,
@@ -61,8 +71,7 @@ pub(super) struct Draft {
     excluded: bool,
     values: BTreeSet<String>,
     facet: Option<Arc<FilterChoices>>,
-    // Membership in `values` indexed by the current facet. Paint never compares full literals.
-    listed: Vec<bool>,
+    rows: Vec<ChoiceRow>,
     pub comparison: TextMatch,
     pub case_sensitive: bool,
 }
@@ -74,7 +83,7 @@ impl Default for Draft {
             missing: MissingPolicy::Include,
             excluded: true,
             facet: None,
-            listed: Vec::new(),
+            rows: Vec::new(),
             values: BTreeSet::new(),
             comparison: TextMatch::Contains,
             case_sensitive: false,
@@ -166,12 +175,20 @@ impl Draft {
     }
 
     pub fn set_facet(&mut self, facet: Option<Arc<FilterChoices>>) {
-        self.listed = facet
+        self.rows = facet
             .as_ref()
             .and_then(|f| f.values.as_ref())
             .into_iter()
             .flatten()
-            .map(|v| self.values.contains(&v.value))
+            .map(|choice| {
+                let label = crate::ui::preview::value_preview(&choice.label);
+                ChoiceRow {
+                    accessible: format!("{label}, {}", crate::counted(choice.count, "row")).into(),
+                    label,
+                    count: crate::ui::messages::format_count(choice.count).into(),
+                    listed: self.values.contains(&choice.value),
+                }
+            })
             .collect();
         self.facet = facet;
     }
@@ -180,19 +197,28 @@ impl Draft {
         crate::ui::preview::exact_description(self.values.iter(), self.excluded)
     }
 
+    pub fn rows(&self) -> &[ChoiceRow] {
+        &self.rows
+    }
+
     pub fn value_checked(&self, index: usize) -> bool {
-        self.missing != MissingPolicy::Only && (self.listed[index] != self.excluded)
+        self.missing != MissingPolicy::Only && (self.rows[index].listed != self.excluded)
     }
 
     pub fn reset(&mut self) {
-        let facet = self.facet.take();
-        *self = Self::default();
-        self.set_facet(facet);
+        self.clear_values();
+        *self = Self {
+            facet: self.facet.take(),
+            rows: std::mem::take(&mut self.rows),
+            ..Self::default()
+        };
     }
 
     fn clear_values(&mut self) {
         self.values.clear();
-        self.listed.fill(false);
+        for row in &mut self.rows {
+            row.listed = false;
+        }
     }
 
     pub fn toggle_include_missing(&mut self) {
@@ -208,11 +234,13 @@ impl Draft {
 
     /// Checks or unchecks the listed values at `indices` and leaves the other values and the
     /// missing-value choice as they are.
-    pub fn select_values(&mut self, indices: &[usize], selected: bool) {
-        let Some(facet) = self.facet.clone() else {
-            return;
-        };
-        let Some(choices) = facet.values.as_ref() else {
+    pub fn select_values(
+        &mut self,
+        source: &Arc<FilterChoices>,
+        indices: &[usize],
+        selected: bool,
+    ) {
+        let Some(choices) = self.current_choices(source) else {
             return;
         };
         self.mode = Mode::Values;
@@ -225,7 +253,7 @@ impl Draft {
             } else {
                 self.values.remove(value);
             }
-            self.listed[index] = listed;
+            self.rows[index].listed = listed;
         }
     }
 
@@ -238,18 +266,24 @@ impl Draft {
         }
     }
 
+    // A row or All Matching click can arrive after a new facet has replaced the list.
+    fn current_choices<'a>(
+        &self,
+        source: &'a Arc<FilterChoices>,
+    ) -> Option<&'a [gewu_core::ValueChoice]> {
+        self.facet()
+            .filter(|current| Arc::ptr_eq(current, source))?;
+        source.values.as_deref()
+    }
+
     pub fn toggle(&mut self, source: &Arc<FilterChoices>, index: usize) {
-        // A click from the previous facet can arrive after its rows have been replaced.
-        let Some(choices) = source.values.as_ref().filter(|_| {
-            self.facet()
-                .is_some_and(|current| Arc::ptr_eq(current, source))
-        }) else {
+        let Some(choices) = self.current_choices(source) else {
             return;
         };
         let value = &choices[index].value;
         self.mode = Mode::Values;
         self.begin_value_edit();
-        self.listed[index] = if self.values.remove(value) {
+        self.rows[index].listed = if self.values.remove(value) {
             false
         } else {
             self.values.insert(value.clone())

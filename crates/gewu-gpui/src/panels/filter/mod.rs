@@ -5,7 +5,7 @@ mod render;
 
 use std::sync::Arc;
 
-use choices::ChoiceRow;
+use choices::ChoiceSearch;
 use gewu_app::AppliedView;
 use gewu_core::{ColumnId, ColumnInfo, Filter, FilterChoices, RangeHistogram, TextMatch};
 use gpui_kit::{
@@ -95,9 +95,7 @@ pub(crate) struct FilterEditor {
     snapshot: AppliedView,
     column: ColumnInfo,
     draft: Draft,
-    rows: Vec<ChoiceRow>,
-    matches: Vec<usize>,
-    search_task: Option<Task<()>>,
+    search: ChoiceSearch,
     load: Load,
     drag: Option<Brush>,
     /// The histogram is one stop in the tab order. The keyboard moves between its bins.
@@ -168,9 +166,7 @@ impl FilterEditor {
             snapshot,
             column,
             draft,
-            rows: Vec::new(),
-            matches: Vec::new(),
-            search_task: None,
+            search: ChoiceSearch::default(),
             load: Load::Ready { preview: None },
             display: charts::HistogramDisplay::default(),
             drag: None,
@@ -211,9 +207,7 @@ impl FilterEditor {
         self.snapshot = snapshot;
         if changed {
             self.draft.set_facet(None);
-            self.rows.clear();
-            self.matches.clear();
-            self.search_task = None;
+            self.search = ChoiceSearch::default();
             self.load(cx);
             cx.notify();
         }
