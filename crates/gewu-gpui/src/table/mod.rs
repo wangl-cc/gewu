@@ -29,6 +29,7 @@ use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
 use copy::CopyFailure;
 use data::{TableData, TableQuery};
+use find::FindEvent;
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
 use layout::Layout;
@@ -70,7 +71,7 @@ pub(crate) struct TableView {
     scrollbar_timer: Option<Task<()>>,
     pub(crate) focus: FocusHandle,
     find: Entity<crate::table::find::FindController>,
-    _find_reveal: Subscription,
+    _find_events: Subscription,
     _find_changed: Subscription,
     notice: Option<Notice>,
     controls: controls::Controls,
@@ -162,14 +163,21 @@ impl TableView {
         let find = cx.new(|cx| {
             crate::table::find::FindController::new(data.view().clone(), scope, window, cx)
         });
-        let reveal = cx.subscribe(&find, |table, _, hit: &gewu_core::CellMatch, cx| {
-            let layout = table.layout(cx);
-            if let Some(cell) = table.data.display_cell(hit.display_row, hit.column) {
-                table.set_selection(Some(Selection::single(cell)), cx);
-                table.reveal(cell, &layout);
-                cx.notify();
-            }
-        });
+        let find_events = cx.subscribe_in(
+            &find,
+            window,
+            |table, _, event: &FindEvent, window, cx| match event {
+                FindEvent::Reveal(hit) => {
+                    if let Some(cell) = table.data.display_cell(hit.display_row, hit.column) {
+                        let layout = table.layout(cx);
+                        table.set_selection(Some(Selection::single(cell)), cx);
+                        table.reveal(cell, &layout);
+                        cx.notify();
+                    }
+                }
+                FindEvent::Clear => table.clear_find(window, cx),
+            },
+        );
         let changed = cx.observe(&find, |_, _, cx| cx.notify());
         Self {
             prefs,
@@ -187,7 +195,7 @@ impl TableView {
             focus: cx.focus_handle(),
             find,
             _find_changed: changed,
-            _find_reveal: reveal,
+            _find_events: find_events,
             notice: None,
             controls: controls::Controls::default(),
             query_task: None,
@@ -248,9 +256,14 @@ impl TableView {
         if !self.find.read(cx).is_open() {
             return false;
         }
+        self.clear_find(window, cx);
+        true
+    }
+
+    fn clear_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss_panels(cx);
         self.find.update(cx, |find, cx| find.close(window, cx));
         window.focus(&self.focus, cx);
-        true
     }
 
     pub(crate) fn snapshot(&self) -> gewu_app::AppliedView {

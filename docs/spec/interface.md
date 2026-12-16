@@ -35,7 +35,7 @@ Drag a header title to move the column without changing the sort, filters or act
 
 Find focuses the fixed-width search field and selects its contents. Return and Shift-Return navigate forward and backward, even while the count shows an ellipsis. The field then shows the current position and total (for example, `3/12`), no matches or an error. The accessibility description identifies the source row and column of the match.
 
-The current result stays marked as the table selection moves. A match hidden by truncation highlights the ellipsis. Find leaves the Inspector page in place. Use the inline clear button or [dismiss command](shortcuts.md#document-window) to clear Find and return focus to the grid.
+The current result stays marked as the table selection moves. A match hidden by truncation highlights the ellipsis. Find leaves the Inspector page in place. The inline clear button clears Find and returns focus to the grid, closing any open table popover. The [dismiss command](shortcuts.md#document-window) closes the innermost overlay first and clears Find once no overlay remains.
 
 ## Filter editors
 

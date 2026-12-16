@@ -31,7 +31,12 @@ pub(crate) struct FindController {
     reading: Option<Task<()>>,
 }
 
-impl EventEmitter<CellMatch> for FindController {}
+pub(super) enum FindEvent {
+    Reveal(CellMatch),
+    Clear,
+}
+
+impl EventEmitter<FindEvent> for FindController {}
 
 impl FindController {
     pub(crate) fn new(
@@ -150,7 +155,7 @@ impl FindController {
 
     fn run(&mut self, work: FindWork, cx: &mut Context<Self>) {
         if let Some(hit) = work.reveal {
-            cx.emit(hit);
+            cx.emit(FindEvent::Reveal(hit));
         }
         if let Some(job) = work.step {
             self.navigation = Some(cx.spawn(async move |this, cx| {
@@ -324,9 +329,7 @@ impl Render for FindController {
                     gpui_kit::assets::IconName::X,
                     cx,
                 )
-                .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(base::actions::Cancel), cx)
-                }),
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Clear))),
             );
         }
         field.test_support()

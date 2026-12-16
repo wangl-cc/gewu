@@ -9,6 +9,31 @@ use crate::table::{
 };
 
 #[test]
+fn clear_search_targets_find_even_with_a_filter_popover_open() {
+    for key in ["space", "enter"] {
+        let mut w = workflow();
+        w.click(w.cell(0, 0), Modifiers::default());
+        w.keys("secondary-f");
+        w.type_in_find("a");
+        w.keys("secondary-alt-f");
+        crate::ui_fixture::tab_to(&mut w.ui, "close-find");
+        w.ui.update(|window, cx| {
+            assert!(window.find("filter-editor").visible());
+            window.press(key, cx);
+        });
+        w.settle();
+        w.ui.update(|window, cx| {
+            let table = w.table.read(cx);
+            let find = table.find_bar().read(cx);
+            assert!(find.text(cx).is_empty());
+            assert!(!find.is_open());
+            assert!(window.try_find("filter-editor").is_none());
+            assert!(table.focus.is_focused(window));
+        });
+    }
+}
+
+#[test]
 fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
     use std::{cell::Cell as Counter, rc::Rc};
 
