@@ -7,7 +7,10 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use gewu_gpui::capture::{self, DocumentSession};
+use gewu_gpui::{
+    capture::{self, DocumentSession},
+    examples::scatter_data_bounds,
+};
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, MouseButton,
     Pixels, PlatformTextSystem, Point, Render, Role, Size, Window,
@@ -260,25 +263,18 @@ impl CaptureSession {
         y_max: f32,
         log_y: bool,
     ) -> Result<Point<Pixels>> {
-        let bounds = self.update_active(|w, _| w.find("scatter-plot").bounds())?;
-        let (x0, y0, x1, y1) = (
-            bounds.left().as_f32(),
-            bounds.top().as_f32(),
-            bounds.right().as_f32(),
-            bounds.bottom().as_f32(),
-        );
-        let fraction = if log_y {
+        let canvas = self.update_active(|w, _| w.find("scatter-plot").bounds())?;
+        let data = scatter_data_bounds(canvas);
+        let x = index as f32 / (total - 1) as f32;
+        let y = if log_y {
             (y_value / y_min).ln() / (y_max / y_min).ln()
         } else {
             (y_value - y_min) / (y_max - y_min)
         };
-        let draw_w = x1 - x0 - 58.0;
-        let draw_h = y1 - y0 - 33.0;
-        let pad_x = (draw_w * 0.045).max(6.0);
-        let pad_y = (draw_h * 0.045).max(6.0);
-        let x = x0 + 50.0 + pad_x + (draw_w - 2.0 * pad_x) * (index as f32) / ((total - 1) as f32);
-        let y = y0 + 8.0 + pad_y + (draw_h - 2.0 * pad_y) * (1.0 - fraction);
-        Ok(gpui_kit::point(px(x), px(y)))
+        Ok(point(
+            data.left() + data.size.width * x,
+            data.bottom() - data.size.height * y,
+        ))
     }
 
     pub fn capture(
