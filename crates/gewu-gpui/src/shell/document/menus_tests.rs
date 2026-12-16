@@ -185,6 +185,15 @@ fn desktop_menu_opens_the_sort_editor_and_collapses_in_narrow_windows() {
         ui.run_until_parked();
         ui.update(|w, cx| {
             w.render_frame(cx);
+            let mut menu = w.within("popup-menu");
+            assert_eq!(
+                menu.find(0usize).bounds().size.height,
+                crate::theme::metrics::MENU_ROW_HEIGHT
+            );
+            assert_eq!(
+                menu.within(0usize).find("menu-content").value(),
+                Some("Columns…")
+            );
             w.press("down", cx);
             w.press("down", cx);
             w.press("enter", cx);

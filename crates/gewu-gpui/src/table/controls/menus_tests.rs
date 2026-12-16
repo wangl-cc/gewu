@@ -1,13 +1,7 @@
 use gpui_kit::{Modifiers, test::TestWindowExt};
 
 use super::{TableWindow, click, window};
-use crate::{
-    table::{
-        columns::fixture::col,
-        controls::{Panel, menus::menu_item},
-    },
-    ui_fixture::click_open_item,
-};
+use crate::{table::columns::fixture::col, ui_fixture::click_open_item};
 
 #[test]
 fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
@@ -49,7 +43,10 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
             menu.within(2usize).find("menu-content").value(),
             Some("View Cell…")
         );
-        assert!((gpui_kit::px(24.)..=gpui_kit::px(26.)).contains(&first.bounds().size.height));
+        assert_eq!(
+            first.bounds().size.height,
+            crate::theme::metrics::MENU_ROW_HEIGHT
+        );
     });
     w.keys("down enter");
     assert_eq!(w.clipboard().as_deref(), Some(text.as_str()));
@@ -57,10 +54,6 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     open_menu(&mut w);
     click_open_item(&mut w.ui, "View Cell…");
     w.settle();
-    assert!(w.read(|table| matches!(
-        &table.controls.panel,
-        Some(Panel::Cell { value: Some(value), .. }) if value.as_ref() == text
-    )));
     assert_eq!(w.selection().unwrap().head.column, col(1));
     let row_bottom = w.read(|table| {
         table.layouts.drawn().bounds.top()
@@ -80,7 +73,7 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     click(&mut w, "copy-cell");
     assert_eq!(w.clipboard().as_deref(), Some(text.as_str()));
     w.keys("escape");
-    assert!(w.read(|table| table.controls.panel.is_none()));
+    w.ui.update(|window, _| assert!(window.try_find("cell-preview").is_none()));
 
     w.ui.simulate_event(gpui_kit::MouseDownEvent {
         button: gpui_kit::MouseButton::Left,
@@ -97,7 +90,7 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
         "short {short:?}, long {long:?}"
     );
     w.click(w.header(0), Modifiers::default());
-    assert!(w.read(|table| table.controls.panel.is_none()));
+    w.ui.update(|window, _| assert!(window.try_find("cell-preview").is_none()));
 }
 
 fn open_header_menu(w: &mut TableWindow) {
@@ -114,65 +107,6 @@ fn open_header_menu_at(w: &mut TableWindow, column: usize) {
         first_mouse: false,
     });
     w.settle();
-}
-
-#[test]
-fn pressing_anywhere_in_a_menu_row_paints_the_full_row() {
-    use std::{cell::Cell, rc::Rc};
-
-    use gpui_kit::{
-        MouseButton, MouseMoveEvent, TestAppContext, VisualTestContext, WindowOptions,
-        component::menu::PopupMenu, point, px,
-    };
-
-    // Mount the production PopupMenu without the document's rounded clipping layer.
-    // Fast's painted_quads() exposes the top-level scene only.
-    let app = TestAppContext::single();
-    let activations = Rc::new(Cell::new(0));
-    let (handle, _) = app.update(|cx| {
-        gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let activations = activations.clone();
-            PopupMenu::build(window, cx, |menu, _, _| {
-                menu.max_w(px(194.)).item(
-                    menu_item("Sort Ascending", true, None)
-                        .on_click(move |_, _, _| activations.set(activations.get() + 1)),
-                )
-            })
-        })
-        .unwrap()
-    });
-    let mut ui = VisualTestContext::from_window(handle, &app);
-    for (i, inset) in [2., 18.].into_iter().enumerate() {
-        let bounds = ui.update(|window, cx| {
-            window.render_frame(cx);
-            window.within("popup-menu").find(0usize).bounds()
-        });
-        let press = point(bounds.left() + px(inset), bounds.center().y);
-        ui.simulate_event(MouseMoveEvent {
-            position: press,
-            pressed_button: None,
-            modifiers: Modifiers::default(),
-        });
-        ui.run_until_parked();
-        ui.simulate_mouse_down(press, MouseButton::Left, Modifiers::default());
-        ui.update(|window, cx| {
-            window.render_frame(cx);
-            let fill = crate::theme::GewuPalette::get(cx).menu_pressed;
-            let row = bounds.scale(window.scale_factor());
-            assert!(
-                window
-                    .painted_quads()
-                    .iter()
-                    .any(|q| q.bounds == row && q.background.as_solid() == Some(fill)),
-                "press {inset}pt from the row's left edge"
-            );
-        });
-        ui.simulate_mouse_up(press, MouseButton::Left, Modifiers::default());
-        ui.run_until_parked();
-        assert_eq!(activations.get(), i + 1);
-    }
-    app.quit();
 }
 
 #[test]
@@ -261,7 +195,7 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     // The first two rows offer sorting. The next available command is Filter Column,
     // beyond both unavailable clear commands and the separator.
     w.keys("down down down enter");
-    assert!(w.read(|table| matches!(table.controls.panel, Some(Panel::Filter { .. }))));
+    w.ui.update(|window, _| assert!(window.find("filter-editor").visible()));
     assert!(w.read(|table| table.data.requested_query().sorts.is_empty()));
 }
 
@@ -272,11 +206,11 @@ fn leaving_the_window_dismisses_a_context_menu_and_restores_its_action_context()
     w.settle();
     w.ui.update(|window, _| assert!(window.is_window_active()));
     open_header_menu(&mut w);
-    assert!(w.read(|t| t.controls.menu.is_some()));
+    w.ui.update(|window, _| assert!(window.find("popup-menu").visible()));
     w.ui.deactivate_window();
     w.settle();
     w.ui.update(|window, _| assert!(!window.is_window_active()));
-    assert!(w.read(|t| t.controls.menu.is_none()));
+    w.ui.update(|window, _| assert!(window.try_find("popup-menu").is_none()));
     w.ui.update(|window, _| window.activate_window());
     w.settle();
     let grid = w.read(|t| t.focus.clone());

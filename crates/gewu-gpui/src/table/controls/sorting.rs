@@ -132,12 +132,11 @@ impl TableView {
                             [("Move Up", -1, at > 0), ("Move Down", 1, at + 1 < len)]
                         {
                             let table = weak.clone();
-                            menu =
-                                menu.item(super::menus::menu_item(label, enabled, None).on_click(
-                                    move |_, _, cx| {
-                                        let _ = table.update(cx, |t, cx| t.move_sort(id, step, cx));
-                                    },
-                                ));
+                            menu = menu.item(crate::ui::menu::item(label, enabled, None).on_click(
+                                move |_, _, cx| {
+                                    let _ = table.update(cx, |t, cx| t.move_sort(id, step, cx));
+                                },
+                            ));
                         }
                         menu
                     });

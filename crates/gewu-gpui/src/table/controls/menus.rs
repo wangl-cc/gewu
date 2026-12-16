@@ -1,14 +1,6 @@
 //! The grid's context menus and the cell detail popover.
 
-use gpui_kit::{
-    base::{self, TestSupportExt},
-    component::{
-        kbd::Kbd,
-        menu::{PopupMenu, PopupMenuItem},
-    },
-    prelude::FluentBuilder,
-    *,
-};
+use gpui_kit::{base, component::menu::PopupMenu, prelude::FluentBuilder, *};
 
 use super::{Cell, Panel, Selection, TableView, button};
 use crate::{
@@ -18,11 +10,9 @@ use crate::{
     },
     table::{HEADER_HEIGHT, grid::GridHit, sort::SortEdit},
     theme::metrics,
-    ui::{container, style::RoleStyles},
+    ui::{container, menu},
 };
 
-/// The component library's menu row, whose hover fill this row's pressed fill must match.
-const ROW_HEIGHT: Pixels = px(26.);
 const MIN_WIDTH: Pixels = px(194.);
 
 /// The cell popover fits its value between these.
@@ -48,52 +38,6 @@ impl OpenMenu {
         .with_priority(base::POPUP_PRIORITY + 1)
         .into_any_element()
     }
-}
-
-/// PopupMenu owns keyboard selection, dismissal and click dispatch. AccessKit names a
-/// MenuItem from its Label child's value.
-pub(super) fn menu_item(
-    label: &'static str,
-    enabled: bool,
-    shortcut: Option<Kbd>,
-) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, cx| {
-        let palette = crate::theme::GewuPalette::get(cx);
-        // ElementItem inserts 0.5rem of horizontal padding around custom content.
-        // Extend the press target across that padding, keeping the label's normal inset.
-        div()
-            .id("menu-content")
-            .role(Role::Label)
-            .aria_value(label)
-            .test_support()
-            .flex_1()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .mx_neg_2()
-            .px_2()
-            .h(ROW_HEIGHT)
-            .rounded_control()
-            .text_body()
-            // GPUI registers the row's hitbox for its cursor; active styling alone
-            // does not register one. Native menus keep the arrow over their items.
-            .cursor_default()
-            .when(enabled, |row| {
-                row.active(move |s| s.bg(palette.menu_pressed))
-            })
-            .when(!enabled, |row| row.opacity(crate::theme::DISABLED_OPACITY))
-            .child(label)
-            .children(shortcut.clone().map(|key| {
-                key.p_0()
-                    .flex_nowrap()
-                    .border_0()
-                    .bg(Background::default())
-                    .text_body()
-                    .text_color(palette.muted_foreground)
-            }))
-    })
-    .disabled(!enabled)
 }
 
 impl TableView {
@@ -131,11 +75,8 @@ impl TableView {
                         action: Box<dyn Action>,
                         enabled: bool,
                         shortcut: Option<&dyn Action>| {
-                let shortcut = shortcut.and_then(|action| {
-                    Kbd::binding_for_action_in(action, &focus, window)
-                        .or_else(|| Kbd::global_binding_for_action(action, window))
-                });
-                menu_item(label, enabled, shortcut).action(action)
+                let shortcut = shortcut.and_then(|action| menu::shortcut(action, &focus, window));
+                menu::item(label, enabled, shortcut).action(action)
             };
             let column = column_id;
             let menu = menu.min_w(MIN_WIDTH).action_context(focus.clone());

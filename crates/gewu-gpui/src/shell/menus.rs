@@ -1,7 +1,7 @@
 //! One command list for the macOS menu bar and the in-window desktop menus.
 use gpui_kit::{
     base::{TestSupportExt, input},
-    component::menu::{DropdownMenu, PopupMenu, PopupMenuItem},
+    component::menu::{DropdownMenu, PopupMenu},
     *,
 };
 
@@ -149,7 +149,7 @@ pub(super) fn toolbar(
             );
             let pressed = target.clone();
             let dismissed = target.clone();
-            ui::ghost_button(label.clone(), label.clone(), false, false, cx)
+            let trigger = ui::ghost_button(label.clone(), label.clone(), false, false, cx)
                 .h_control()
                 .px_2()
                 .rounded_control()
@@ -184,7 +184,8 @@ pub(super) fn toolbar(
                     if !open {
                         dismissed.update(cx, |state, _| *state = None);
                     }
-                })
+                });
+            ui::menu::sized(trigger)
         }))
 }
 
@@ -200,7 +201,7 @@ fn populate(
             OwnedMenuItem::Separator => popup.separator(),
             OwnedMenuItem::SystemMenu(_) => continue,
             OwnedMenuItem::Submenu(menu) if menu.disabled => {
-                popup.item(PopupMenuItem::new(menu.name.clone()).disabled(true))
+                popup.item(ui::menu::item(menu.name.clone(), false, None))
             }
             OwnedMenuItem::Submenu(menu) => {
                 let items = menu.items.clone();
@@ -219,11 +220,11 @@ fn populate(
                 let enabled = !disabled
                     && (window.is_action_available_in(&**action, focus)
                         || cx.is_action_available(&**action));
+                let shortcut = ui::menu::shortcut(action.as_ref(), focus, window);
                 popup.item(
-                    PopupMenuItem::new(name.clone())
+                    ui::menu::item(name.clone(), enabled, shortcut)
                         .action(action.boxed_clone())
-                        .checked(*checked)
-                        .disabled(!enabled),
+                        .checked(*checked),
                 )
             }
         };

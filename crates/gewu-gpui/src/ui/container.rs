@@ -124,5 +124,5 @@ pub(crate) fn footer() -> Div {
 pub(crate) fn menu(menu: impl IntoElement, window: &Window, cx: &App) -> Div {
     super::elevated(div(), window, cx)
         .overflow_hidden()
-        .child(menu)
+        .child(super::menu::sized(menu))
 }

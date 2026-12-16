@@ -7,6 +7,7 @@ pub(crate) mod errors;
 pub(crate) mod focus;
 mod icons;
 pub(crate) mod marks;
+pub(crate) mod menu;
 pub(crate) mod messages;
 mod segment;
 pub(crate) mod style;

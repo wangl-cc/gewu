@@ -314,7 +314,7 @@ impl TableView {
                 let target = target.filter(|&target| target != position);
                 let table = weak.clone();
                 menu = menu.item(
-                    super::menus::menu_item(label, target.is_some(), None).on_click(
+                    crate::ui::menu::item(label, target.is_some(), None).on_click(
                         move |_, _, cx| {
                             let Some(target) = target else {
                                 return;
