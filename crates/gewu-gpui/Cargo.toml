@@ -1,8 +1,9 @@
 [package]
 name = "gewu-gpui"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
-license = "GPL-3.0-or-later"
+license.workspace = true
+repository.workspace = true
 publish = false
 description = "Native GPUI table over gewu-core"
 
