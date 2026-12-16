@@ -8,6 +8,9 @@ use thiserror::Error;
 
 use crate::{AnalysisError, ColumnError, ExportError, FileError, FilterError, FindError};
 
+/// The cause of an engine operation's failure.
+/// Column and filter errors keep their own variants even during analysis.
+/// I/O errors stay with the file or export operation that attempted the I/O.
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]

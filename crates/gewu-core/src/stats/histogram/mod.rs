@@ -19,7 +19,9 @@ use crate::{
     stats::{Result, scan::for_each_valid},
 };
 
-/// Distribution of a numeric column for statistics and filter charts.
+/// Distribution of a numeric or temporal column.
+/// Bins exclude nulls and NaNs. Obtain those counts from
+/// [`crate::FilteredView::count_nulls`] and [`crate::NumericStatistics::nan_count`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Histogram {
     /// Binning coordinate space. Log10 axes contain log10(value); labels and
@@ -61,8 +63,11 @@ pub struct RangeHistogram {
 /// Display and filter input projections of an exact native endpoint.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeBound {
+    /// Lossless input to [`crate::Filter::range`].
     pub value: String,
+    /// Human-readable endpoint, which may be rounded.
     pub label: String,
+    /// Approximate position in the column's native units.
     pub coordinate: f64,
 }
 
@@ -76,6 +81,7 @@ impl From<Bound> for RangeBound {
     }
 }
 
+/// Inclusive bounds for one bin. A missing endpoint leaves that side unbounded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeBounds {
     pub min: Option<RangeBound>,

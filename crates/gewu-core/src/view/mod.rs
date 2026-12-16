@@ -92,6 +92,9 @@ impl FilteredView {
     }
 
     /// Sort this view's rows independently, leaving `self` unchanged.
+    /// Earlier keys take priority. Nulls come last in either direction and
+    /// rows tied on every key keep source order. Unknown or repeated columns
+    /// return a [`crate::ColumnError`].
     /// Empty sort keys return [`Self::unsorted`] sharing the same row selection.
     pub fn sort(&self, sorts: &[ColumnSort]) -> Result<Arc<OrderedView>> {
         let mut seen = HashSet::with_capacity(sorts.len());

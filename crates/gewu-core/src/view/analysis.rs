@@ -9,7 +9,15 @@ use crate::{
 };
 
 impl FilteredView {
-    /// Bounded scatter sample over this immutable view.
+    /// Sample finite coordinate pairs deterministically by source row.
+    /// With no X column, X is the zero-based source row and must use a linear scale.
+    /// A logarithmic axis requires [`crate::ColumnCapabilities::logarithmic`]
+    /// and excludes nonpositive coordinates. Points retain their original units.
+    ///
+    /// Request 1 through [`crate::MAX_SCATTER_POINTS`] points. An invalid limit,
+    /// unsupported type or incompatible scale returns an analysis error.
+    /// If [`crate::ScatterResult::eligible_rows`] exceeds the returned point count,
+    /// the sample may omit outliers.
     pub fn scatter(
         &self,
         x_column: Option<ColumnId>,
@@ -37,18 +45,23 @@ impl FilteredView {
         Ok(stats::count_nulls(self.col(column)?))
     }
 
-    /// Native numeric statistics over the requested view. Execute off the UI thread.
+    /// Compute statistics over the filtered rows. The median uses native values
+    /// and temporary storage proportional to the selected row count. Mean and
+    /// standard deviation are floating-point estimates.
     pub fn statistics(&self, column: ColumnId) -> Result<NumericStatistics> {
         Ok(self.with_analysis_view(column, stats::analyze_statistics)?)
     }
 
-    /// Numeric distribution; bins must be positive and the scale supported by the column.
+    /// Count values in 1 through [`crate::MAX_HISTOGRAM_BINS`] requested bins.
+    /// An invalid count, unsupported type or incompatible scale returns an error.
+    /// For selectable bins, use [`Self::distribution_with_ranges`].
     pub fn distribution(&self, column: ColumnId, bins: u32, scale: AxisScale) -> Result<Histogram> {
         self.compute_distribution(column, bins, scale)
     }
 
-    /// Distribution over the same filtered rows, with native inclusive bin boundaries
-    /// for an inspector. The requested bin count is independent of the filter editor.
+    /// Like [`Self::distribution`], with exact inclusive bounds for each bin.
+    /// All filters apply. To ignore this column's filter while editing it, use
+    /// [`Self::filter_distribution`].
     pub fn distribution_with_ranges(
         &self,
         column: ColumnId,
@@ -74,12 +87,17 @@ impl FilteredView {
         })?)
     }
 
-    /// Estimated non-null cardinality and recounted candidate frequencies.
+    /// Estimate non-null cardinality and recount candidate frequencies.
+    /// Compact dictionaries give exact counts. Otherwise the candidate list
+    /// may omit frequent values and hash collisions can merge groups.
+    /// Use [`Self::filter_choices`] when a complete list is required.
     pub fn values(&self, column: ColumnId) -> Result<ValueSummary> {
         Ok(self.with_analysis_view(column, stats::analyze_values)?)
     }
 
-    /// Length statistics and a linear histogram; bins must be positive.
+    /// Length statistics and a linear histogram in the column's length unit.
+    /// Request 1 through [`crate::MAX_HISTOGRAM_BINS`] bins. Other counts
+    /// return [`crate::AnalysisError::InvalidBinCount`].
     pub fn lengths(&self, column: ColumnId, bins: u32) -> Result<LengthSummary> {
         Ok(self.with_analysis_view(column, |view| {
             let bins = validate_bins(

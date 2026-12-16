@@ -70,7 +70,9 @@ impl ColumnHighlight {
 }
 
 /// A literal matcher over a captured view and ordered column scope.
-/// Typed column predicates are compiled and used by each page or highlight request.
+/// Page, count and highlight requests evaluate typed predicates in display order.
+/// Use cursors from this snapshot only. Starting again without a cursor lets
+/// the caller wrap at either end.
 ///
 /// The snapshot shares Arrow buffers and row IDs with its document.
 pub struct Find {
@@ -129,19 +131,24 @@ impl Find {
     }
 
     /// Return at most `limit` matches strictly after `after`, in display order.
-    /// None starts before the first cell; an empty page marks the end.
+    /// Start with `None` and continue with the last match until the page is empty.
+    /// Request 1 through [`MAX_FIND_PAGE_SIZE`] matches. Other limits return
+    /// [`FindError::InvalidPageSize`].
     pub fn next(&self, after: Option<&CellMatch>, limit: u32) -> Result<Vec<CellMatch>> {
         self.scan(after, limit, Direction::Forward)
     }
 
     /// Return at most `limit` matches strictly before `before`, in display order.
-    /// None starts after the last cell; use the first match as the next cursor.
+    /// Start with `None` and continue with the first match until the page is empty.
+    /// The same [page limit](Self::next) applies in both directions.
     pub fn previous(&self, before: Option<&CellMatch>, limit: u32) -> Result<Vec<CellMatch>> {
         self.scan(before, limit, Direction::Backward)
     }
 
     /// Count matches across this snapshot and through a given cell, in one pass with
-    /// bounded scratch space. Returns None if the caller cancels between row batches.
+    /// bounded scratch space. The cell must be in scope but need not match.
+    /// Each matching cell contributes once, including the supplied cell if it matches.
+    /// Cancellation between batches returns `Ok(None)` without a partial count.
     pub fn counts_at(
         &self,
         cell: CellMatch,
@@ -173,7 +180,8 @@ impl Find {
 
     /// Evaluate only the requested columns, such as those on screen, over a
     /// bounded block of display rows. Every column must belong to the captured
-    /// scope; the block is clipped to the available rows.
+    /// scope. Request 1 through [`MAX_FIND_HIGHLIGHT_ROWS`] rows. The result
+    /// is clipped to the available rows after validating the requested count.
     pub fn highlight(
         &self,
         columns: &[ColumnId],

@@ -8,7 +8,10 @@ use crate::{ColumnId, Find, Result};
 impl OrderedView {
     /// Capture a view, query and ordered visible-column scope for cell Find.
     /// Preparation is cheap and does not scan rows. The returned session remains
-    /// valid after later view changes.
+    /// valid after later view changes. Matches follow display row order, then
+    /// the supplied column order. An empty scope has no matches.
+    ///
+    /// Rejects unknown or repeated columns and queries empty after trimming.
     pub fn find(&self, query: &str, columns: &[ColumnId]) -> Result<Find> {
         let mut seen = BTreeSet::new();
         let columns = columns

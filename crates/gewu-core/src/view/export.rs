@@ -10,12 +10,16 @@ impl OrderedView {
     /// copying cells or row indices. The job stays valid when the current view
     /// changes. Nested columns are checked when writing, where
     /// [`crate::ExportOptions::nested_as_text`] decides whether they are allowed.
+    ///
+    /// Rejects a disabled format, an empty projection, and unknown or repeated columns.
     pub fn export(&self, columns: &[ColumnId], format: FileType) -> Result<Export> {
         self.export_with_rows(self.rows.clone(), columns, format)
     }
 
     /// Capture the display rows in `ranges`, in order, for export. Ranges are
-    /// clipped to the available rows; overlapping ranges repeat their rows.
+    /// clipped to the available rows. Overlapping ranges repeat their rows.
+    /// Stores one index per exported row. The same column and format
+    /// requirements as [`Self::export`] apply.
     pub fn export_rows(
         &self,
         ranges: &[std::ops::Range<u64>],

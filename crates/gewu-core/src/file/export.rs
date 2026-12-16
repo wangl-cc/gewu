@@ -75,6 +75,9 @@ impl Export {
         }
     }
 
+    /// Request cancellation from any thread. A file write that observes
+    /// cancellation before committing leaves the destination unchanged.
+    /// Cancellation after the commit has no effect.
     pub fn cancel(&self) {
         let committed = self.committed.lock().unwrap();
         if !*committed {

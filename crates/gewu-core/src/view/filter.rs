@@ -48,6 +48,11 @@ impl FilteredView {
     /// The values an editor for `column`'s filter can offer: those in rows
     /// passing every filter except `column`'s own, so its alternatives stay
     /// visible. See [`Self::facet`].
+    ///
+    /// Only values with a positive count appear. [`FilterChoices::values`] is
+    /// `None` when a complete bounded list is unavailable. The null count
+    /// remains available in either case. Submit [`ValueChoice::value`] as
+    /// filter input and use [`ValueChoice::label`] for display.
     pub fn filter_choices(&self, column: ColumnId) -> Result<FilterChoices> {
         let data = self.column(column)?;
         let mask = self.selection.facet_mask(column);
@@ -63,7 +68,12 @@ impl FilteredView {
     }
 
     /// A range editor's histogram for `column`, over the same rows as
-    /// [`Self::filter_choices`].
+    /// [`Self::filter_choices`]. Request 1 through [`crate::MAX_FILTER_HISTOGRAM_BINS`]
+    /// bins. Other counts return [`crate::AnalysisError::InvalidBinCount`].
+    ///
+    /// A linear domain without usable finite bounds returns `Ok(None)`.
+    /// A supported logarithmic column with no positive finite values returns
+    /// an empty histogram with omission counts.
     pub fn filter_distribution(
         &self,
         column: ColumnId,

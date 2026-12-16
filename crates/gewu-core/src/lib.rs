@@ -1,8 +1,19 @@
-//! Data engine for gewu, a read-only table viewer.
+//! In-memory table queries over immutable Arrow data.
 //!
-//! Callers share immutable [`Dataset`], [`FilteredView`] and [`OrderedView`] values across
-//! threads, own their query conditions and choose which result to display. Sorting and filtering
-//! never move data; they only produce a new list of row numbers.
+//! Open a [`Dataset`] and wrap it in [`std::sync::Arc`]. [`Dataset::filter`] selects
+//! source rows for analysis. [`FilteredView::sort`] orders them for formatting,
+//! [cell search](OrderedView::find) and [export](OrderedView::export). Each view
+//! retains its data independently of the lifetime of the previous view.
+//!
+//! Callers own the active query and the visible column order. Opening, filtering,
+//! sorting and analysis run synchronously. For long operations, run the work on a
+//! worker thread and check that the request is still current before publishing.
+//! [`Find::counts_at`] supports cooperative cancellation between batches.
+//! [`Export::cancel`] can stop a write before the destination is replaced.
+//!
+//! The default features are `parquet`, `csv` (including TSV) and `xlsx`.
+//! [`FileType`] covers every format in all builds. Using a disabled codec
+//! returns [`FileError::FormatDisabled`].
 
 mod col_view;
 mod column;

@@ -14,7 +14,9 @@ use crate::{
 
 mod filter;
 
-/// An immutable tabular dataset loaded into memory.
+/// An immutable table loaded into memory, with column caches shared by its views.
+/// Each open decodes a new table, or the selected worksheet for XLSX.
+/// Tables larger than [`u32::MAX`] rows fail with [`FileError::DatasetRows`].
 pub struct Dataset {
     source_path: PathBuf,
     schema: SchemaRef,
@@ -31,6 +33,7 @@ impl Dataset {
         crate::FilteredView::all(self.clone())
     }
 
+    /// Read nested field metadata from the schema without scanning rows.
     pub fn column_structure(&self, column: ColumnId) -> Result<Vec<crate::AnalysisField>> {
         Ok(crate::stats::analysis::structure(
             self.column(column)?.array().data_type(),
@@ -128,7 +131,7 @@ impl Dataset {
             .collect()
     }
 
-    /// Identifier of the column with this name.
+    /// First column in schema order with this exact name, or `None` if absent.
     pub fn column_id(&self, name: &str) -> Option<ColumnId> {
         self.schema
             .fields()
