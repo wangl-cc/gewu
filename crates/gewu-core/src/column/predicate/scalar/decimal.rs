@@ -6,7 +6,7 @@ use arrow::{
 };
 
 use crate::execution::{
-    predicate::{collect_bits, with_nulls, Predicate},
+    predicate::{Predicate, collect_bits, with_nulls},
     selection::RowSelection,
 };
 pub(in crate::column) use crate::scalar::decimal::{Endpoint, Literal};

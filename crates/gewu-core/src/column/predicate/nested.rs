@@ -4,12 +4,12 @@
 use std::ops::Range;
 
 use arrow::{
-    array::{downcast_dictionary_array, Array, ArrayRef, AsArray, OffsetSizeTrait},
+    array::{Array, ArrayRef, AsArray, OffsetSizeTrait, downcast_dictionary_array},
     datatypes::{ArrowNativeType, DataType},
 };
 
-use super::{compile_find, Result};
-use crate::execution::predicate::{Predicate, CHUNK};
+use super::{Result, compile_find};
+use crate::execution::predicate::{CHUNK, Predicate};
 
 pub(super) fn search<'a>(
     array: &'a ArrayRef,

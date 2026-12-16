@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use arrow::{
     array::{
-        BooleanArray, DictionaryArray, Float64Array, Int64Array, Int8Array, ListArray, StringArray,
+        BooleanArray, DictionaryArray, Float64Array, Int8Array, Int64Array, ListArray, StringArray,
         StringViewArray, UInt32Array,
     },
-    compute::{lexsort_to_indices, take, SortColumn},
-    datatypes::{Int32Type, Int8Type},
+    compute::{SortColumn, lexsort_to_indices, take},
+    datatypes::{Int8Type, Int32Type},
 };
 
 use super::*;

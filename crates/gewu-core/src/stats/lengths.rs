@@ -8,9 +8,9 @@ use arrow::{
 };
 
 use crate::{
-    col_view::{ColView, Selection},
-    stats::{scan::for_each_valid_index, Result},
     Histogram,
+    col_view::{ColView, Selection},
+    stats::{Result, scan::for_each_valid_index},
 };
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,7 +1,8 @@
 use std::{
     sync::{
+        Arc, Barrier,
         atomic::{AtomicUsize, Ordering},
-        mpsc, Arc, Barrier,
+        mpsc,
     },
     thread,
     time::Duration,

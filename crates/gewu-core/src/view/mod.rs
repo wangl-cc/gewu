@@ -5,11 +5,11 @@ use std::{collections::HashSet, sync::Arc};
 use arrow::array::ArrayRef;
 
 use crate::{
+    ColumnId, ColumnSort, Dataset, Result,
     col_view::ColView,
     column::Column,
-    execution::sort::{codes_match_arrow_order, sort_source_rows, SortKey},
+    execution::sort::{SortKey, codes_match_arrow_order, sort_source_rows},
     row_ids::RowIds,
-    ColumnId, ColumnSort, Dataset, Result,
 };
 
 mod analysis;

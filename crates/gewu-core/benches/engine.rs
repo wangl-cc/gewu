@@ -9,7 +9,7 @@
 
 use std::{hint::black_box, path::PathBuf, time::Duration};
 
-use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Filter};
 
 fn bench_file() -> PathBuf {

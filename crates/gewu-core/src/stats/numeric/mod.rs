@@ -3,7 +3,7 @@
 //! are converted. No widened column or numeric cache is built.
 
 use arrow::{
-    array::{downcast_integer_array, Array, ArrayRef, ArrowNativeTypeOp, AsArray, PrimitiveArray},
+    array::{Array, ArrayRef, ArrowNativeTypeOp, AsArray, PrimitiveArray, downcast_integer_array},
     compute::single_decimal_to_float_lossy,
     datatypes::*,
 };
@@ -11,7 +11,7 @@ use num_traits::ToPrimitive;
 
 use crate::{
     col_view::Selection,
-    stats::{scan::for_each_valid, Result},
+    stats::{Result, scan::for_each_valid},
 };
 
 #[derive(Debug, Clone, PartialEq)]

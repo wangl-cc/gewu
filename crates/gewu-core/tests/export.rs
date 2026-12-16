@@ -14,7 +14,7 @@ use gewu_core::{
     ColumnFilter, ColumnId, ColumnSort, Error, ExportOptions, FileType, Filter, OrderedView,
     ParquetCompression,
 };
-use parquet::arrow::{arrow_reader::ParquetRecordBatchReaderBuilder, ArrowWriter};
+use parquet::arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder};
 use tempfile::TempDir;
 
 fn sample() -> (TempDir, Arc<gewu_core::Dataset>) {
@@ -154,11 +154,12 @@ fn flat_formats_reject_nested_columns_but_parquet_preserves_native_values() {
             })) if columns == [c2]
         ));
         assert!(!destination.exists());
-        assert!(doc
-            .export(&[c0], format)
-            .unwrap()
-            .write(&destination)
-            .is_ok());
+        assert!(
+            doc.export(&[c0], format)
+                .unwrap()
+                .write(&destination)
+                .is_ok()
+        );
     }
     let path = directory.path().join("native.parquet");
     doc.export(&[c0, c1, c2, c3], FileType::Parquet)
@@ -246,12 +247,14 @@ fn parquet_roundtrip_preserves_types_nulls_and_captured_view() {
     let path = directory.path().join("result.parquet");
     export.write(&path).unwrap();
     let builder = ParquetRecordBatchReaderBuilder::try_new(fs::File::open(&path).unwrap()).unwrap();
-    assert!(builder
-        .metadata()
-        .row_groups()
-        .iter()
-        .flat_map(|group| group.columns())
-        .all(|column| { matches!(column.compression(), parquet::basic::Compression::ZSTD(_)) }));
+    assert!(
+        builder
+            .metadata()
+            .row_groups()
+            .iter()
+            .flat_map(|group| group.columns())
+            .all(|column| { matches!(column.compression(), parquet::basic::Compression::ZSTD(_)) })
+    );
     let mut reader = builder.build().unwrap();
     let batch = reader.next().unwrap().unwrap();
     assert_eq!(batch.num_rows(), 4);
@@ -403,17 +406,21 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
         Err(Error::Export(gewu_core::ExportError::Io(_)))
     ));
     assert!(target_directory.is_dir());
-    assert!(fs::read_dir(directory.path()).unwrap().all(|entry| !entry
-        .unwrap()
-        .file_name()
-        .to_string_lossy()
-        .starts_with(".gewu-export-")));
+    assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".gewu-export-")
+    }));
     // Successful export can replace a destination once, after all rows exist.
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     export.write(&path).unwrap();
-    assert!(fs::read_to_string(&path)
-        .unwrap()
-        .starts_with("id\r\n3\r\n1\r\n"));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .starts_with("id\r\n3\r\n1\r\n")
+    );
     assert!(matches!(
         export.write(&path),
         Err(Error::Column(_) | Error::Export(_))
@@ -586,9 +593,11 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
             limit: 8
         }))
     ));
-    assert!(ordered
-        .export(&[id], FileType::Parquet)
-        .unwrap()
-        .write_to_memory(&ExportOptions::default(), 1024)
-        .is_err());
+    assert!(
+        ordered
+            .export(&[id], FileType::Parquet)
+            .unwrap()
+            .write_to_memory(&ExportOptions::default(), 1024)
+            .is_err()
+    );
 }

@@ -8,7 +8,7 @@ use arrow::{
 use crate::{
     column::predicate::Result,
     execution::{
-        predicate::{collect_bits, with_nulls, Predicate},
+        predicate::{Predicate, collect_bits, with_nulls},
         selection::RowSelection,
     },
 };

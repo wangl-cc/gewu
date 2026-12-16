@@ -7,9 +7,9 @@ use std::{fs::File, sync::Arc};
 
 use arrow::{
     array::{
-        downcast_integer_array, Array, ArrayRef, AsArray, BooleanArray, DurationMillisecondArray,
-        Float64Array, Int64Array, NullArray, RecordBatch, RecordBatchOptions, StringArray,
-        TimestampMillisecondArray,
+        Array, ArrayRef, AsArray, BooleanArray, DurationMillisecondArray, Float64Array, Int64Array,
+        NullArray, RecordBatch, RecordBatchOptions, StringArray, TimestampMillisecondArray,
+        downcast_integer_array,
     },
     datatypes::{DataType, Field, Float16Type, Float32Type, Float64Type, Schema},
     util::display::{ArrayFormatter, FormatOptions},
@@ -23,8 +23,8 @@ const MAX_DATA_ROWS: usize = 1_048_575;
 const MAX_COLUMNS: usize = 16_384;
 
 use super::{
+    CHUNK_ROWS, ExportData, LoadedFile, WriteProgress,
     error::{ReadError, WriteError},
-    ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
 };
 use crate::{FileMetadata, OpenOptions, Result};
 

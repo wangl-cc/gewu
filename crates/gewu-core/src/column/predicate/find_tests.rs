@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use arrow::{
-    array::{new_null_array, Int32Array, StringArray, StructArray},
+    array::{Int32Array, StringArray, StructArray, new_null_array},
     datatypes::{Field, Fields},
 };
 

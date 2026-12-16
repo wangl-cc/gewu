@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use arrow::{
-    array::{ArrayRef, DictionaryArray, Int64Array, Int8Array, NullArray, StringArray},
+    array::{ArrayRef, DictionaryArray, Int8Array, Int64Array, NullArray, StringArray},
     datatypes::Int8Type,
 };
 
@@ -72,10 +72,12 @@ fn cell_filter_uses_display_order_and_lossless_temporal_values() {
             [source_row]
         );
     }
-    assert!(sorted
-        .exact_filter_for_cell(time, crate::ViewRow(3))
-        .unwrap()
-        .is_none());
+    assert!(
+        sorted
+            .exact_filter_for_cell(time, crate::ViewRow(3))
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

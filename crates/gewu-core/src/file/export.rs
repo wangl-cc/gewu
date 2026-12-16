@@ -4,8 +4,8 @@
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
         Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
@@ -16,7 +16,7 @@ use arrow::{
 
 use super::{ExportData, WriteProgress};
 use crate::{
-    row_ids::RowIds, ColumnId, ExportError, ExportOptions, FileType, IoError, IoOperation, Result,
+    ColumnId, ExportError, ExportOptions, FileType, IoError, IoOperation, Result, row_ids::RowIds,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

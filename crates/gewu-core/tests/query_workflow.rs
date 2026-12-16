@@ -11,13 +11,9 @@ fn batch_queries_preserve_source_codes_composition_and_highlights() {
     let len = 140_000;
     let numbers: ArrayRef = Arc::new(Int32Array::from_iter_values(0..len));
     let groups: ArrayRef = Arc::new(Int32Array::from_iter_values((0..len).map(|i| i % 3)));
-    let text: ArrayRef = Arc::new(StringArray::from_iter_values((0..len).map(|i| {
-        if i % 2 == 0 {
-            "keep"
-        } else {
-            "skip"
-        }
-    })));
+    let text: ArrayRef = Arc::new(StringArray::from_iter_values(
+        (0..len).map(|i| if i % 2 == 0 { "keep" } else { "skip" }),
+    ));
     let batch =
         RecordBatch::try_from_iter(vec![("id", numbers), ("group", groups), ("text", text)])
             .unwrap();
@@ -79,13 +75,9 @@ fn batch_queries_preserve_source_codes_composition_and_highlights() {
 fn query_spec_reorders_predicates_by_cost_and_shares_dataset() {
     let len = 50_000;
     let numbers: ArrayRef = Arc::new(Int32Array::from_iter_values(0..len));
-    let text: ArrayRef = Arc::new(StringArray::from_iter_values((0..len).map(|i| {
-        if i % 5 == 0 {
-            "match_target"
-        } else {
-            "other"
-        }
-    })));
+    let text: ArrayRef = Arc::new(StringArray::from_iter_values(
+        (0..len).map(|i| if i % 5 == 0 { "match_target" } else { "other" }),
+    ));
     let batch = RecordBatch::try_from_iter(vec![("id", numbers), ("text", text)]).unwrap();
     let file = tempfile::NamedTempFile::new().unwrap();
     let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();

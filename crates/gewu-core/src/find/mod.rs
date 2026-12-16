@@ -13,8 +13,8 @@ pub use error::FindError;
 use regex::RegexBuilder;
 
 use crate::{
-    column::predicate::compile_find, execution::predicate::Predicate, row_ids::RowIds, ColumnId,
-    ViewRow,
+    ColumnId, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
+    row_ids::RowIds,
 };
 
 type Result<T> = std::result::Result<T, FindError>;

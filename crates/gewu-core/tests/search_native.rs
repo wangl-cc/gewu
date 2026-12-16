@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use arrow::{
     array::{
-        ArrayRef, Float32Array, Int16Array, Int32Array, Int64Array, Int8Array, RecordBatch,
-        StringArray, UInt16Array, UInt32Array, UInt64Array, UInt8Array,
+        ArrayRef, Float32Array, Int8Array, Int16Array, Int32Array, Int64Array, RecordBatch,
+        StringArray, UInt8Array, UInt16Array, UInt32Array, UInt64Array,
     },
     compute::cast,
     datatypes::{DataType, TimeUnit},

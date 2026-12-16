@@ -26,8 +26,8 @@ pub use column::{
 pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
-    xlsx_sheet_names, CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError,
-    FileMetadata, FileOperation, FileType, OpenOptions, ParquetCompression,
+    CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError, FileMetadata,
+    FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
 };
 pub use find::{
     CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight,
@@ -37,8 +37,8 @@ pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, TextMatch};
 pub use scalar::BoundError;
 pub use stats::{
     AnalysisCapabilities, AnalysisError, AnalysisField, AnalysisOperation, AxisScale, Histogram,
-    LengthSummary, LengthUnit, NumericStatistics, RangeBound, RangeBounds, RangeHistogram,
-    ScatterAxisKind, ScatterPoint, ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
-    MAX_FILTER_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS, MAX_SCATTER_POINTS,
+    LengthSummary, LengthUnit, MAX_FILTER_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS, MAX_SCATTER_POINTS,
+    NumericStatistics, RangeBound, RangeBounds, RangeHistogram, ScatterAxisKind, ScatterPoint,
+    ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
 };
 pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRow, ViewRow};

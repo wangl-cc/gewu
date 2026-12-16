@@ -10,14 +10,14 @@ use std::{
     ops::Range,
     rc::Rc,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use gewu_core::{
     CellMatch, ColumnHighlight, ColumnId, Error, Find, FindCounts, FindError, FindHighlight,
-    OrderedView, ViewRow, MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE,
+    MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE, OrderedView, ViewRow,
 };
 
 /// Rows per highlight cache block. Reads cover whole blocks so that scrolling within a block

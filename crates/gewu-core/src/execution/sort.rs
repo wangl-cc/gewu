@@ -21,11 +21,11 @@ use std::{cmp::Ordering, ops::Range};
 
 use arrow::{
     array::{
-        downcast_primitive_array, make_comparator, Array, ArrayRef, AsArray, GenericByteArray,
-        GenericByteViewArray, PrimitiveArray, UInt32Array,
+        Array, ArrayRef, AsArray, GenericByteArray, GenericByteViewArray, PrimitiveArray,
+        UInt32Array, downcast_primitive_array, make_comparator,
     },
     buffer::NullBuffer,
-    compute::{take, SortOptions},
+    compute::{SortOptions, take},
     datatypes::{ArrowNativeTypeOp, ArrowPrimitiveType, ByteArrayType, ByteViewType, DataType},
     error::ArrowError,
     row::{RowConverter, SortField},

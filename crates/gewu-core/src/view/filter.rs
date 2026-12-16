@@ -4,9 +4,10 @@ use arrow::buffer::BooleanBuffer;
 
 use super::{FilteredView, OrderedView};
 use crate::{
+    ColumnFilter, ColumnId, Filter, FilterError, FilterKind, RangeHistogram, Result,
     col_view::ColView,
-    column::{predicate, value_text, Dictionary, FilterChoices, ValueChoice},
-    stats, ColumnFilter, ColumnId, Filter, FilterError, FilterKind, RangeHistogram, Result,
+    column::{Dictionary, FilterChoices, ValueChoice, predicate, value_text},
+    stats,
 };
 
 impl OrderedView {
@@ -50,10 +51,10 @@ impl FilteredView {
     pub fn filter_choices(&self, column: ColumnId) -> Result<FilterChoices> {
         let data = self.column(column)?;
         let mask = self.selection.facet_mask(column);
-        if predicate::supports_equals(data.array().data_type()) {
-            if let Some(dictionary) = data.dictionary()? {
-                return dictionary_choices(dictionary, mask.as_ref());
-            }
+        if predicate::supports_equals(data.array().data_type())
+            && let Some(dictionary) = data.dictionary()?
+        {
+            return dictionary_choices(dictionary, mask.as_ref());
         }
         Ok(FilterChoices {
             values: None,

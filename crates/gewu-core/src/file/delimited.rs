@@ -13,9 +13,8 @@ use arrow::{
 };
 
 use super::{
-    collect_batches,
+    CHUNK_ROWS, ExportData, LoadedFile, WriteProgress, collect_batches,
     error::{ReadError, WriteError},
-    ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
 };
 use crate::{FileMetadata, OpenOptions, Result};
 

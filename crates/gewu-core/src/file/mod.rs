@@ -15,7 +15,7 @@ use arrow::{
 
 #[cfg(any(feature = "parquet", feature = "csv"))]
 use crate::row_ids::RowWindow;
-use crate::{row_ids::RowSlice, Result};
+use crate::{Result, row_ids::RowSlice};
 
 #[cfg(feature = "csv")]
 pub(crate) mod delimited;
@@ -425,7 +425,7 @@ pub(crate) fn write_delimited_to_memory(
             return Err(crate::InternalError::Invariant(format!(
                 "{other} exports cannot be written to memory"
             ))
-            .into())
+            .into());
         }
     };
     #[cfg(not(feature = "csv"))]

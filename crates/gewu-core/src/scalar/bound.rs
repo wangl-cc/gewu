@@ -7,7 +7,7 @@ use std::{cmp::Ordering, sync::Arc};
 use arrow::{
     array::{ArrayRef, Int32Array, Int64Array},
     compute::cast,
-    datatypes::{i256, DataType},
+    datatypes::{DataType, i256},
 };
 use num_traits::ToPrimitive;
 
@@ -80,25 +80,25 @@ impl Bound {
     /// Invalid inputs, NaN and unsupported types return an error.
     pub(crate) fn parse(data_type: &DataType, text: &str) -> Result<Self> {
         let text = text.trim();
-        if let Some(ticks) = text.strip_prefix('@') {
-            if matches!(
+        if let Some(ticks) = text.strip_prefix('@')
+            && matches!(
                 data_type,
                 DataType::Date32
                     | DataType::Date64
                     | DataType::Time32(_)
                     | DataType::Time64(_)
                     | DataType::Timestamp(..)
-            ) {
-                let value = ticks
-                    .parse::<i64>()
-                    .map_err(|_| invalid_text(data_type, text))?;
-                return Ok(Self::new(BoundData {
-                    data_type: data_type.clone(),
-                    value: Value::Temporal(value),
-                    display: text.into(),
-                    axis: value as f64,
-                }));
-            }
+            )
+        {
+            let value = ticks
+                .parse::<i64>()
+                .map_err(|_| invalid_text(data_type, text))?;
+            return Ok(Self::new(BoundData {
+                data_type: data_type.clone(),
+                value: Value::Temporal(value),
+                display: text.into(),
+                axis: value as f64,
+            }));
         }
         match data_type {
             DataType::Int8

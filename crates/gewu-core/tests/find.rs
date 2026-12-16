@@ -5,7 +5,7 @@ use std::sync::Arc;
 use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, RecordBatch, StringArray};
 use gewu_core::{
     CellMatch, ColumnFilter, ColumnHighlight, ColumnId, ColumnSort, Error, Filter, FindCounts,
-    OrderedView, ViewRow, MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE,
+    MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE, OrderedView, ViewRow,
 };
 use parquet::arrow::ArrowWriter;
 
@@ -30,11 +30,12 @@ fn text_match_ranges_use_the_sessions_literal_unicode_matching() {
     let (_file, doc) = document(vec![("text", Arc::new(StringArray::from(vec![text])))]);
     let col = ColumnId::from_raw(0);
     let find = doc.find(" k. ", &[col]).unwrap();
-    assert!(find
-        .highlight(&[col], gewu_core::ViewRow(0), 1)
-        .unwrap()
-        .columns[0]
-        .matches(0));
+    assert!(
+        find.highlight(&[col], gewu_core::ViewRow(0), 1)
+            .unwrap()
+            .columns[0]
+            .matches(0)
+    );
     let ranges = find.text_match_ranges(text, text.len()).collect::<Vec<_>>();
     assert_eq!(ranges, [0..4, 6..8, 11..13]);
     assert_eq!(find.text_match_ranges(text, 3).next(), Some(0..3));
@@ -115,9 +116,10 @@ fn public_pages_continue_beyond_one_hundred_thousand_in_both_directions() {
         if page.is_empty() {
             break;
         }
-        assert!(page
-            .windows(2)
-            .all(|pair| pair[0].display_row < pair[1].display_row));
+        assert!(
+            page.windows(2)
+                .all(|pair| pair[0].display_row < pair[1].display_row)
+        );
         for hit in page.iter().rev() {
             assert_eq!(hit, &CellMatch {
                 display_row: ViewRow(expected),

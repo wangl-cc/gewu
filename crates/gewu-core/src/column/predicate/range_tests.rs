@@ -5,7 +5,7 @@ use arrow::{
         Decimal128Array, Decimal256Array, Float32Array, Float64Array, Int8Array,
         TimestampNanosecondArray, TimestampSecondArray, UInt8Array,
     },
-    datatypes::{i256, DataType, TimeUnit},
+    datatypes::{DataType, TimeUnit, i256},
 };
 
 use super::*;

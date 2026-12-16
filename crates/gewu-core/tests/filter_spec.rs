@@ -37,12 +37,13 @@ fn capabilities_are_static_and_choices_follow_the_other_filters() {
     assert_eq!(original.iter().map(|v| v.count).collect::<Vec<_>>(), [
         200, 200, 200
     ]);
-    assert!(doc
-        .unfiltered()
-        .filter_choices(c1)
-        .unwrap()
-        .values
-        .is_none());
+    assert!(
+        doc.unfiltered()
+            .filter_choices(c1)
+            .unwrap()
+            .values
+            .is_none()
+    );
     assert!(doc.column_infos()[1].capabilities.range);
     assert!(doc.column_infos()[1].capabilities.exact);
     assert!(doc.column_infos()[2].capabilities.text_match);
@@ -175,13 +176,14 @@ fn bounded_choices_and_empty_columns_have_explicit_results() {
         "value",
         Arc::new(Int32Array::from(Vec::<i32>::new())),
     )]);
-    assert!(doc
-        .unfiltered()
-        .filter_choices(c0)
-        .unwrap()
-        .values
-        .unwrap()
-        .is_empty());
+    assert!(
+        doc.unfiltered()
+            .filter_choices(c0)
+            .unwrap()
+            .values
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -193,12 +195,13 @@ fn high_cardinality_exact_text_filters_do_not_require_a_value_index() {
         )),
     )]);
     let c0 = ColumnId::from_raw(0);
-    assert!(doc
-        .unfiltered()
-        .filter_choices(c0)
-        .unwrap()
-        .values
-        .is_none());
+    assert!(
+        doc.unfiltered()
+            .filter_choices(c0)
+            .unwrap()
+            .values
+            .is_none()
+    );
     let view = doc
         .filter(&[ColumnFilter {
             column: c0,
@@ -336,12 +339,13 @@ fn exact_selection_keeps_null_policy_without_a_bounded_dictionary() {
         Arc::new(Int32Array::from_iter((0..300).map(Some).chain([None]))),
     )]);
     let c0 = ColumnId::from_raw(0);
-    assert!(doc
-        .unfiltered()
-        .filter_choices(c0)
-        .unwrap()
-        .values
-        .is_none());
+    assert!(
+        doc.unfiltered()
+            .filter_choices(c0)
+            .unwrap()
+            .values
+            .is_none()
+    );
     for (exclude, include_nulls, count) in [
         (false, false, 2),
         (false, true, 3),

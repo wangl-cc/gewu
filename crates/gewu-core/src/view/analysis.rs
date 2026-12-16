@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 
 use super::FilteredView;
 use crate::{
-    col_view::ColView, stats, AxisScale, ColumnId, Histogram, LengthSummary, NumericStatistics,
-    Result, ValueSummary,
+    AxisScale, ColumnId, Histogram, LengthSummary, NumericStatistics, Result, ValueSummary,
+    col_view::ColView, stats,
 };
 
 impl FilteredView {

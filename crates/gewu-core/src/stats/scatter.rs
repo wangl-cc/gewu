@@ -6,7 +6,7 @@ use std::collections::BinaryHeap;
 
 use arrow::{array::ArrayRef, datatypes::DataType};
 
-use super::{numeric::Numeric, AxisScale};
+use super::{AxisScale, numeric::Numeric};
 use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result};
 
 /// Scatter uses the native numeric accessor for approximate coordinates.

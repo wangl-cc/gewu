@@ -1,8 +1,8 @@
 //! Lossless text values for filter inputs, never presentation labels.
 use arrow::{
     array::{
-        downcast_dictionary_array, downcast_integer_array, downcast_temporal_array, Array,
-        ArrayRef, AsArray,
+        Array, ArrayRef, AsArray, downcast_dictionary_array, downcast_integer_array,
+        downcast_temporal_array,
     },
     datatypes::*,
 };

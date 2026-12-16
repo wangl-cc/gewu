@@ -2,12 +2,12 @@
 //! interpreted as periods.
 
 use arrow::{
-    array::{downcast_temporal_array, Array, ArrayRef, AsArray},
+    array::{Array, ArrayRef, AsArray, downcast_temporal_array},
     datatypes::*,
 };
 use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 
-use super::decimal::{native_range, Endpoint, Literal};
+use super::decimal::{Endpoint, Literal, native_range};
 use crate::{
     column::predicate::Result, execution::predicate::Predicate, scalar::temporal::parse_physical,
 };

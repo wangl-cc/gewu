@@ -6,7 +6,7 @@ use arrow::array::{
 };
 
 use super::*;
-use crate::{col_view::fixture::Fixture, Filter, RangeHistogram};
+use crate::{Filter, RangeHistogram, col_view::fixture::Fixture};
 
 fn verify(fixture: Fixture, bins: u32) -> Histogram {
     let view = fixture.view();
@@ -21,10 +21,12 @@ fn verify(fixture: Fixture, bins: u32) -> Histogram {
     } else {
         assert_eq!(histogram.bin_edges.len(), histogram.counts.len() + 1);
         assert!(histogram.bin_edges.iter().all(|edge| edge.is_finite()));
-        assert!(histogram
-            .bin_edges
-            .windows(2)
-            .all(|edges| edges[0] < edges[1]));
+        assert!(
+            histogram
+                .bin_edges
+                .windows(2)
+                .all(|edges| edges[0] < edges[1])
+        );
         assert_eq!(histogram.lo, histogram.bin_edges.first().copied());
         assert_eq!(histogram.hi, histogram.bin_edges.last().copied());
     }

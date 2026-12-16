@@ -7,8 +7,8 @@ use arrow::{
 
 use super::*;
 use crate::{
-    execution::predicate::{Predicate, CHUNK},
     TextMatch,
+    execution::predicate::{CHUNK, Predicate},
 };
 
 /// Every leaf predicate a filter or Find can compile for `array`.

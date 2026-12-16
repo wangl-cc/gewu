@@ -15,7 +15,7 @@ pub(crate) mod value_text;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use arrow::{
-    array::{downcast_dictionary_array, Array, ArrayRef},
+    array::{Array, ArrayRef, downcast_dictionary_array},
     datatypes::DataType,
 };
 pub(crate) use dictionary::Dictionary;
@@ -23,7 +23,7 @@ pub use error::{ColumnError, ColumnOperation, FilterError, FilterKind, ValuePars
 pub use id::ColumnId;
 pub use metadata::{ColumnInfo, ValueCategory};
 
-use crate::{execution::predicate::Selector, types, FileError, Filter};
+use crate::{FileError, Filter, execution::predicate::Selector, types};
 
 pub(crate) type Result<T> = std::result::Result<T, ColumnError>;
 

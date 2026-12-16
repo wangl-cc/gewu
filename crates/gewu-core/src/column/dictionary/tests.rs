@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use arrow::{
     array::{
-        DictionaryArray, Int16Array, Int32Array, Int64Array, Int8Array, NullArray, StringArray,
+        DictionaryArray, Int8Array, Int16Array, Int32Array, Int64Array, NullArray, StringArray,
     },
-    datatypes::{Int16Type, Int32Type, Int8Type},
+    datatypes::{Int8Type, Int16Type, Int32Type},
 };
 
 use super::*;

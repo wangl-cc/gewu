@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 
 use arrow::{
     array::{
-        downcast_integer_array, downcast_temporal_array, Array, ArrayRef, AsArray, PrimitiveArray,
+        Array, ArrayRef, AsArray, PrimitiveArray, downcast_integer_array, downcast_temporal_array,
     },
     datatypes::*,
 };
@@ -16,7 +16,7 @@ use super::AxisScale;
 use crate::{
     col_view::{ColView, Selection},
     scalar::Bound,
-    stats::{scan::for_each_valid, Result},
+    stats::{Result, scan::for_each_valid},
 };
 
 /// Distribution of a numeric column for statistics and filter charts.

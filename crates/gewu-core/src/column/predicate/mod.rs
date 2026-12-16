@@ -12,14 +12,15 @@ pub mod scalar;
 pub mod text;
 
 use arrow::{
-    array::{downcast_dictionary_array, Array, ArrayRef},
+    array::{Array, ArrayRef, downcast_dictionary_array},
     datatypes::{ArrowNativeType, DataType},
 };
 
 use crate::{
-    execution::predicate::{collect_bits, with_nulls, Selector},
+    Filter,
+    execution::predicate::{Selector, collect_bits, with_nulls},
     scalar::Bound,
-    types, Filter,
+    types,
 };
 
 pub(crate) type Result<T> = std::result::Result<T, crate::FilterError>;
@@ -75,12 +76,12 @@ pub(crate) fn compile_filter<'a>(
         }
         _ => None,
     };
-    if let Some((condition, exclude)) = per_value {
-        if let Some(dictionary) = column.dictionary()? {
-            let values = dictionary.values();
-            let matched = compile_condition(values, &condition)?.select(0..values.len());
-            return Ok(dictionary.matching_codes(&matched, exclude, include_nulls));
-        }
+    if let Some((condition, exclude)) = per_value
+        && let Some(dictionary) = column.dictionary()?
+    {
+        let values = dictionary.values();
+        let matched = compile_condition(values, &condition)?.select(0..values.len());
+        return Ok(dictionary.matching_codes(&matched, exclude, include_nulls));
     }
     let array = &column.array;
     let condition = compile_condition(array, condition)?;
@@ -114,10 +115,10 @@ fn compile_condition<'a>(
     condition: &crate::FilterCondition,
 ) -> Result<Selector<'a>> {
     use crate::FilterCondition;
-    if let FilterCondition::Exact { values, exclude } = condition {
-        if values.is_empty() {
-            return Ok(Selector::constant(*exclude));
-        }
+    if let FilterCondition::Exact { values, exclude } = condition
+        && values.is_empty()
+    {
+        return Ok(Selector::constant(*exclude));
     }
     if matches!(array.data_type(), DataType::Dictionary(..)) {
         return dictionary_condition(array, condition);
@@ -165,7 +166,7 @@ fn compile_condition<'a>(
             return Err(crate::FilterError::UnsupportedType {
                 condition: condition.into(),
                 data_type: array.data_type().clone(),
-            })
+            });
         }
     })
 }

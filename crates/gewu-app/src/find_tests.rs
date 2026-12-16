@@ -2,7 +2,7 @@ use std::{io::Write, sync::Arc};
 
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
-use super::{step, FindSession, FindStatus, Highlights, MatchCount};
+use super::{FindSession, FindStatus, Highlights, MatchCount, step};
 
 /// An open session over `name` rows of a single text column.
 fn session(values: &[&str]) -> (FindSession, ColumnId) {
@@ -252,10 +252,11 @@ fn highlights_read_uncached_visible_blocks_in_one_batch() {
     assert!(find.set_viewport(0..130, vec![column]).highlight.is_none());
     assert!(find.highlight_finished(job.run()).highlight.is_none());
     assert_eq!(find.cached_match(column, ViewRow(129)), Some(true));
-    assert!(find
-        .set_viewport(150..190, vec![column])
-        .highlight
-        .is_none());
+    assert!(
+        find.set_viewport(150..190, vec![column])
+            .highlight
+            .is_none()
+    );
     let next = find.set_viewport(150..200, vec![column]).highlight.unwrap();
     assert_eq!((next.start, next.rows), (ViewRow(192), 64));
 }

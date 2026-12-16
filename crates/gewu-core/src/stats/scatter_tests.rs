@@ -92,13 +92,9 @@ fn log_axes_classify_pairs_independently_and_keep_original_values() {
 
 #[test]
 fn log_domain_is_applied_before_bounded_sampling() {
-    let array: ArrayRef = Arc::new(Int64Array::from_iter_values((0..1000).map(|r| {
-        if r >= 990 {
-            r
-        } else {
-            -1
-        }
-    })));
+    let array: ArrayRef = Arc::new(Int64Array::from_iter_values(
+        (0..1000).map(|r| if r >= 990 { r } else { -1 }),
+    ));
     let make = |rows: RowSlice<'_>| {
         analyze(None, &array, rows, 5, AxisScale::Linear, AxisScale::Log10).unwrap()
     };
@@ -106,10 +102,12 @@ fn log_domain_is_applied_before_bounded_sampling() {
     assert_eq!((result.eligible_rows, result.non_positive_rows), (10, 990));
     assert!(result.eligible_rows > result.points.len() as u64);
     assert_eq!(result.points.len(), 5);
-    assert!(result
-        .points
-        .iter()
-        .all(|p| p.source_row.0 >= 990 && p.y >= 990.0));
+    assert!(
+        result
+            .points
+            .iter()
+            .all(|p| p.source_row.0 >= 990 && p.y >= 990.0)
+    );
     let ids = |r: ScatterResult| {
         r.points
             .into_iter()

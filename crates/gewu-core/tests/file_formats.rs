@@ -105,7 +105,9 @@ mod delimited {
             [("csv", ',', FileType::Csv), ("tsv", '\t', FileType::Tsv)]
         {
             let path = directory.path().join(format!("source.{extension}"));
-            let text = format!("7{delimiter}true{delimiter}1.25{delimiter}\"雪{delimiter}\"\"quoted\"\"\nline\"\n8{delimiter}false{delimiter}{delimiter}plain\n");
+            let text = format!(
+                "7{delimiter}true{delimiter}1.25{delimiter}\"雪{delimiter}\"\"quoted\"\"\nline\"\n8{delimiter}false{delimiter}{delimiter}plain\n"
+            );
             fs::write(&path, text).unwrap();
             let doc = gewu_core::Dataset::open_with_options(&path, &OpenOptions {
                 has_header: false,
@@ -483,11 +485,13 @@ mod xlsx {
             fs::read_to_string(destination.join("keep")).unwrap(),
             "existing data"
         );
-        assert!(fs::read_dir(directory.path()).unwrap().all(|entry| !entry
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with(".gewu-export-")));
+        assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
+            !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".gewu-export-")
+        }));
     }
 }
 

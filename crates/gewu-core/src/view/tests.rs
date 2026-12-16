@@ -5,13 +5,9 @@ use crate::{AxisScale, ColumnError, ColumnFilter, ColumnOperation, Error, Filter
 
 fn dataset() -> Arc<Dataset> {
     let numbers: ArrayRef = Arc::new(Int32Array::from_iter_values(0..12_000));
-    let labels: ArrayRef = Arc::new(StringArray::from_iter_values((0..12_000).map(|row| {
-        if row % 2 == 0 {
-            "even"
-        } else {
-            "odd"
-        }
-    })));
+    let labels: ArrayRef = Arc::new(StringArray::from_iter_values(
+        (0..12_000).map(|row| if row % 2 == 0 { "even" } else { "odd" }),
+    ));
     let batch = RecordBatch::try_from_iter([("number", numbers), ("label", labels)]).unwrap();
     Dataset::from_test_batch(batch)
 }

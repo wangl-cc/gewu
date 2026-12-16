@@ -4,17 +4,17 @@
 use std::num::NonZeroU32;
 
 use arrow::{
-    array::{downcast_integer_array, Array, AsArray, PrimitiveArray},
+    array::{Array, AsArray, PrimitiveArray, downcast_integer_array},
     datatypes::*,
 };
 use num_traits::ToPrimitive;
 
 use super::{Histogram, Output, RangeBounds};
 use crate::{
+    AxisScale,
     col_view::{ColView, Selection},
     scalar::Bound,
-    stats::{scan::for_each_valid, Result},
-    AxisScale,
+    stats::{Result, scan::for_each_valid},
 };
 
 pub(super) fn build<H: Output>(view: ColView<'_>, bins: NonZeroU32) -> Result<H> {

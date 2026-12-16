@@ -3,12 +3,12 @@
 use arrow::{array::ArrayRef, datatypes::DataType};
 
 use super::{
-    scalar::{decimal::Endpoint, float, integer, temporal},
     Result,
+    scalar::{decimal::Endpoint, float, integer, temporal},
 };
 use crate::{
     execution::predicate::Predicate,
-    scalar::{bound::invalid_type, Bound},
+    scalar::{Bound, bound::invalid_type},
 };
 
 pub(crate) fn supports(data_type: &DataType) -> bool {

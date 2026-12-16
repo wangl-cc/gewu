@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use arrow::{
-    array::{downcast_temporal_array, Array, ArrayRef, PrimitiveArray, StringArray},
+    array::{Array, ArrayRef, PrimitiveArray, StringArray, downcast_temporal_array},
     compute::cast,
     datatypes::*,
 };

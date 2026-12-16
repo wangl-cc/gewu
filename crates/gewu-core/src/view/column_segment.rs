@@ -3,7 +3,7 @@
 use std::{fmt::Write, ops::Range};
 
 use super::OrderedView;
-use crate::{format, row_ids::RowIds, ColumnId, InternalError, Result};
+use crate::{ColumnId, InternalError, Result, format, row_ids::RowIds};
 
 /// Display text for one column packed into one UTF-8 buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]

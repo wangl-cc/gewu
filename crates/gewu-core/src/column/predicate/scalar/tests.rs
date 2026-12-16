@@ -3,7 +3,7 @@ use std::sync::Arc;
 use arrow::{
     array::{
         BooleanArray, Date32Array, Decimal128Array, Decimal256Array, Float32Array, Float64Array,
-        Int64Array, Int8Array, UInt64Array,
+        Int8Array, Int64Array, UInt64Array,
     },
     datatypes::i256,
 };

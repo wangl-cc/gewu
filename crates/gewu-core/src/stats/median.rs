@@ -3,7 +3,7 @@
 
 use arrow::{
     array::{
-        downcast_integer_array, Array, ArrayRef, AsArray, Time32SecondArray, TimestampSecondArray,
+        Array, ArrayRef, AsArray, Time32SecondArray, TimestampSecondArray, downcast_integer_array,
     },
     datatypes::*,
 };
@@ -182,10 +182,9 @@ fn temporal_midpoint(data_type: &DataType, a: i128, b: i128) -> Result<String> {
         }
     } else if matches!(data_type, DataType::Date32 | DataType::Date64)
         && seconds.rem_euclid(86400) == 0
+        && let Some(end) = text.find('T')
     {
-        if let Some(end) = text.find('T') {
-            text.truncate(end);
-        }
+        text.truncate(end);
     }
     Ok(text)
 }

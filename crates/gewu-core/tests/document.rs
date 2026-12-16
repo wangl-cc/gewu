@@ -289,10 +289,11 @@ fn histogram_counts() {
     assert_eq!(h.counts[0], 1);
     assert_eq!(h.counts[50], 1);
 
-    assert!(view
-        .filter_distribution(c1, 10, gewu_core::AxisScale::Linear)
-        .unwrap()
-        .is_none());
+    assert!(
+        view.filter_distribution(c1, 10, gewu_core::AxisScale::Linear)
+            .unwrap()
+            .is_none()
+    );
 }
 
 /// name | day (date32) | at (timestamp µs, UTC) | n (int64) | x (float64)
@@ -433,12 +434,14 @@ fn dates_format_parse_and_filter() {
         "2024-01-02"
     );
 
-    assert!(dataset
-        .filter(&[ColumnFilter {
-            column: c1,
-            filter: Filter::range(Some(("not a date").to_owned()), None, false),
-        }])
-        .is_err());
+    assert!(
+        dataset
+            .filter(&[ColumnFilter {
+                column: c1,
+                filter: Filter::range(Some(("not a date").to_owned()), None, false),
+            }])
+            .is_err()
+    );
 
     assert_eq!(
         initial

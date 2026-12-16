@@ -14,8 +14,8 @@ use std::sync::Arc;
 use arrow::{
     array::{
         ArrayRef, BinaryArray, BooleanArray, Date32Array, Decimal128Array, DictionaryArray,
-        DurationMillisecondArray, Float32Array, Float64Array, Int16Array, Int32Array, Int64Array,
-        Int8Array, ListBuilder, RecordBatch, StringArray, StringBuilder, StructArray,
+        DurationMillisecondArray, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
+        Int64Array, ListBuilder, RecordBatch, StringArray, StringBuilder, StructArray,
         Time64MicrosecondArray, TimestampMicrosecondArray, UInt32Array, UInt64Array,
     },
     datatypes::{DataType, Field, Int32Type},
@@ -25,7 +25,7 @@ use parquet::{
     basic::{Compression, ZstdLevel},
     file::properties::WriterProperties,
 };
-use rand::{rngs::StdRng, RngExt, SeedableRng};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
 use rand_distr::{Distribution, Exp, LogNormal, Normal, Poisson, Zipf};
 
 const LABELS: [&str; 8] = [
@@ -317,7 +317,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let arrays = columns
             .iter()
             .zip(rngs.iter_mut())
-            .map(|((name, gen), rng)| (*name, gen(rng, start, len)));
+            .map(|((name, generate), rng)| (*name, generate(rng, start, len)));
         RecordBatch::try_from_iter(arrays)
     });
     let first = batches.next().ok_or("row count must be positive")??;

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use arrow::array::*;
 
 use super::*;
-use crate::{column::Column, Filter};
+use crate::{Filter, column::Column};
 
 #[test]
 fn physical_values_roundtrip_without_formatting_or_float_widening() {

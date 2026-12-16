@@ -7,7 +7,7 @@ use arrow::{
 };
 
 use super::*;
-use crate::{column::Column, Filter};
+use crate::{Filter, column::Column};
 
 #[test]
 fn dictionary_membership_combines_nulls_and_duplicate_values() {

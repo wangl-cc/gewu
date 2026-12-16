@@ -4,18 +4,18 @@
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 use arrow::{
-    array::{downcast_integer_array, downcast_primitive_array, Array, AsArray, PrimitiveArray},
+    array::{Array, AsArray, PrimitiveArray, downcast_integer_array, downcast_primitive_array},
     datatypes::*,
 };
-use rapidhash::{v3::rapidhash_v3, RapidHashMap};
+use rapidhash::{RapidHashMap, v3::rapidhash_v3};
 
 use crate::{
     col_view::{ColView, Selection},
     column::Dictionary,
     format,
     stats::{
-        scan::{for_each_valid, for_each_valid_index},
         Result,
+        scan::{for_each_valid, for_each_valid_index},
     },
 };
 
@@ -198,7 +198,7 @@ fn for_each_native_hash(
                 "{} passed value-analysis support checking but cannot be hashed",
                 array.data_type()
             ))
-            .into())
+            .into());
         }
     }
     Ok(())

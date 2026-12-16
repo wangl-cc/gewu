@@ -8,8 +8,8 @@ use std::{
 use arrow::datatypes::SchemaRef;
 
 use crate::{
-    column::Column, file, ColumnId, ColumnInfo, FileError, FileMetadata, FileType, IoError,
-    IoOperation, OpenOptions, Result,
+    ColumnId, ColumnInfo, FileError, FileMetadata, FileType, IoError, IoOperation, OpenOptions,
+    Result, column::Column, file,
 };
 
 mod filter;

@@ -3,7 +3,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use super::Dataset;
-use crate::{view::FilterSelection, ColumnFilter, FilteredView, Result};
+use crate::{ColumnFilter, FilteredView, Result, view::FilterSelection};
 
 impl Dataset {
     /// Filter the full dataset, producing an independent [`FilteredView`].

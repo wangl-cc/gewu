@@ -1,14 +1,14 @@
 use arrow::{
     array::{
-        DictionaryArray, FixedSizeListArray, Int32Array, Int8Array, ListArray, StringArray,
+        DictionaryArray, FixedSizeListArray, Int8Array, Int32Array, ListArray, StringArray,
         StructArray,
     },
     buffer::NullBuffer,
-    datatypes::{DataType, Field, Int32Type, Int8Type},
+    datatypes::{DataType, Field, Int8Type, Int32Type},
 };
 
 use super::*;
-use crate::{execution::predicate::CHUNK, TextMatch};
+use crate::{TextMatch, execution::predicate::CHUNK};
 
 fn col(array: ArrayRef) -> Column {
     Column::new("test", array).unwrap()

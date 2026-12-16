@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use arrow::array::{
-    ArrayRef, Date32Array, Float32Array, Float64Array, Int16Array, Int32Array, Int64Array,
-    Int8Array, RecordBatch, Time32MillisecondArray, TimestampMicrosecondArray, UInt16Array,
-    UInt32Array, UInt64Array, UInt8Array,
+    ArrayRef, Date32Array, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
+    Int64Array, RecordBatch, Time32MillisecondArray, TimestampMicrosecondArray, UInt8Array,
+    UInt16Array, UInt32Array, UInt64Array,
 };
 use gewu_core::{
     ColumnFilter, ColumnId, Error, Filter, FilteredView, NumericStatistics, ValueSummary,
@@ -252,12 +252,14 @@ fn raw_numeric_filters_preserve_precision_independently_of_axis_projection() {
         }]),
         Err(Error::Filter(_))
     ));
-    assert!(integers
-        .filter(&[ColumnFilter {
-            column: c0,
-            filter: Filter::range(Some(("not a number").to_owned()), None, false),
-        }])
-        .is_err());
+    assert!(
+        integers
+            .filter(&[ColumnFilter {
+                column: c0,
+                filter: Filter::range(Some(("not a number").to_owned()), None, false),
+            }])
+            .is_err()
+    );
 
     let floats = document(Arc::new(Float32Array::from(vec![0.0, 0.1, 1.0])));
 

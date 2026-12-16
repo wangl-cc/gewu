@@ -3,7 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use super::OrderedView;
-use crate::{row_ids::RowIds, ColumnId, Export, FileType, Result};
+use crate::{ColumnId, Export, FileType, Result, row_ids::RowIds};
 
 impl OrderedView {
     /// Capture every row of this view and a column order for export without

@@ -23,8 +23,8 @@ use std::{collections::HashMap, sync::Arc};
 
 use arrow::{
     array::{
-        downcast_dictionary_array, Array, ArrayRef, AsArray, DictionaryArray, NullBufferBuilder,
-        UInt32Array,
+        Array, ArrayRef, AsArray, DictionaryArray, NullBufferBuilder, UInt32Array,
+        downcast_dictionary_array,
     },
     buffer::{BooleanBuffer, NullBuffer},
     compute::take,
@@ -33,7 +33,7 @@ use arrow::{
 };
 use rapidhash::RapidHashMap;
 
-use crate::execution::predicate::{with_nulls, Selector};
+use crate::execution::predicate::{Selector, with_nulls};
 
 type Result<T> = std::result::Result<T, crate::ColumnError>;
 

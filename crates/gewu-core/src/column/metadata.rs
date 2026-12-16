@@ -2,7 +2,7 @@
 
 use arrow::datatypes::{DataType, Field};
 
-use super::{predicate, ColumnCapabilities, ColumnId};
+use super::{ColumnCapabilities, ColumnId, predicate};
 use crate::{
     stats,
     types::{display_type, value_type},

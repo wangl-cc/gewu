@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use arrow::{
     array::{
-        ArrayRef, DictionaryArray, Int64Array, Int8Array, NullArray, RecordBatch, StringArray,
+        ArrayRef, DictionaryArray, Int8Array, Int64Array, NullArray, RecordBatch, StringArray,
     },
     datatypes::Int8Type,
 };

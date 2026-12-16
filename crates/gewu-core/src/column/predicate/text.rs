@@ -11,8 +11,8 @@ use regex::RegexBuilder;
 
 use super::Result;
 use crate::{
-    execution::predicate::{collect_bits, Predicate},
     FilterKind,
+    execution::predicate::{Predicate, collect_bits},
 };
 
 /// Non-null membership over plain strings. Dictionary columns are matched per
@@ -122,7 +122,7 @@ fn strings<'a>(
             return Err(crate::FilterError::UnsupportedType {
                 condition,
                 data_type: data_type.clone(),
-            })
+            });
         }
     })
 }

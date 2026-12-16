@@ -3,7 +3,7 @@
 
 use arrow::{array::ArrayRef, datatypes::DataType};
 
-use super::{nested, scalar, text, Result};
+use super::{Result, nested, scalar, text};
 use crate::execution::predicate::Predicate;
 
 pub(crate) fn compile<'a>(

@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use arrow::array::{
     Date32Array, Decimal128Array, Decimal256Array, DictionaryArray, Float32Array, Float64Array,
-    Int64Array, Int8Array, Time32MillisecondArray, TimestampNanosecondArray, UInt64Array,
+    Int8Array, Int64Array, Time32MillisecondArray, TimestampNanosecondArray, UInt64Array,
 };
 
 use super::*;
-use crate::{col_view::fixture::Fixture, Filter};
+use crate::{Filter, col_view::fixture::Fixture};
 
 fn positive_bins(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).unwrap()
