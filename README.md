@@ -52,7 +52,7 @@ Gewu decodes the opened table into memory, so the dataset size you can explore d
 | Format | Read and export | Main considerations |
 | --- | --- | --- |
 | Parquet | Typed tables, including lists and structs. | Preferred for preserving types, nested values and nulls. |
-| CSV / TSV | Flat tables with inferred column types. | Types are not preserved; empty strings and nulls read as null. Nested values export as display text. |
+| CSV / TSV | Flat tables with inferred column types. | Types can change on import. Identifiers read as numbers lose leading zeros. Empty strings and nulls read as null. Nested values export as display text. |
 | XLSX | Read individual worksheets; export one worksheet. | Dates/times and high-precision numbers export as text. Nested values export as display text; workbook formatting and formulas are not preserved. |
 
 See [format details](docs/spec/file-formats.md) for type inference, date handling and conversion rules.
