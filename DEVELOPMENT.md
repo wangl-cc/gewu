@@ -23,11 +23,20 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
 ```
 
-Use `cargo test --locked -p gewu-gpui` for its GPUI test-support window workflows and `cargo test --locked -p gewu-app` for the application model. On changes to a codec, run Core tests with no default features and again with only the affected feature enabled, for example `cargo test --locked -p gewu-core --no-default-features --features csv`. The [Core README](crates/gewu-core/README.md) describes engine APIs and benchmarks. Apply the repository's unstable rustfmt rules with `cargo +nightly fmt --all`. Run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>` after editing Markdown.
+For a focused check, run `cargo test --locked -p gewu-gpui` for window workflows or `cargo test --locked -p gewu-app` for the application model. The [Core README](crates/gewu-core/README.md) includes a query example and [benchmarks](crates/gewu-core/README.md#benchmarks). For codec changes, test Core with no codecs and each codec alone.
+
+```sh
+cargo test --locked -p gewu-core --no-default-features
+for codec in csv parquet xlsx; do
+  cargo test --locked -p gewu-core --no-default-features --features "$codec"
+done
+```
+
+The Clippy script checks both GPUI backends with warnings denied. Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
 ## Visual review
 
-On macOS with Metal or on Linux in `nix develop .#ui-capture`, run `cargo run --locked -p gewu-ui-capture` and open `target/ui-capture/index.html`. The default run checks every theme and group and queues one example per scene. Add `-- --mode standard --group overview` for a quick check or `-- --baseline DIR` to review changes. The Linux Rust CI job uploads a subset as `Gewu-linux-visual-review`. See the [visual review guide](tools/ui-capture/README.md) for cross-platform reports, agent review with `visual-qa` and recording findings for a human decision.
+Follow the [visual review guide](tools/ui-capture/README.md) to capture scenes, [compare a change](tools/ui-capture/README.md#review-a-change) or record findings. Check the rendered images against the [visual design](docs/dev/visual-design.md). Linux CI provides a subset as `Gewu-linux-visual-review`.
 
 ## Windows x64
 
@@ -38,7 +47,7 @@ cargo run --locked -p gewu-gpui -- "tools/ui-capture/fixtures/Harbor observation
 pwsh -File scripts/package-windows.ps1
 ```
 
-The [packaging script](scripts/package-windows.ps1) builds the release GUI with the static MSVC runtime. It checks the executable architecture, subsystem, per-monitor DPI declaration, icon and version, then verifies the archived copies of `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The executable uses the Windows user profile for preferences and recent documents. No installer, signing, file associations or update service are included.
+The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. It has no installer, signature, file associations or update service.
 
 The [Windows workflow](.github/workflows/windows.yml) runs the workspace tests, checks both GPUI backends and builds the ZIP on a Windows runner. A manual run with `visual_review` also requests [native window captures](tools/ui-capture/README.md#windows-desktop-capture).
 
@@ -62,7 +71,7 @@ flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/te
 
 After installing the bundle, run `dbus-run-session -- scripts/capture-flatpak.sh build/flatpak/gewu-x11.png` in the Flatpak shell to capture the CSV fixture on a private Xvfb display. Outside Nix this additionally requires Xvfb, xauth, xdotool and ImageMagick with X11 support. The script isolates preferences and history inside the sandbox. Add the screenshot to a visual report with `--flatpak build/flatpak/gewu-x11.png`.
 
-The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, installs it and opens a CSV inside the sandbox under Xvfb with software rendering. It checks the recent file entry that Gewu writes after loading the table, checks for rendered content in the table body and uploads the window PNG as `Gewu-flatpak-x11`. Check file forwarding, the Open and Save dialogs, and reopening exported files separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
+The [Flatpak workflow](.github/workflows/flatpak.yml) checks an installed x86-64 build under Xvfb and uploads `Gewu-flatpak-x11`. Check file forwarding, Open and Save dialogs, and reopening exports separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
 
 ## Package and verify
 
@@ -73,13 +82,8 @@ MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-maco
 open build/native/Gewu.app
 ```
 
-Check release builds with the [signing and update guide](docs/dev/app-updates.md). The test platform uses simulated drawing and input; measure rendering in a release application on the target display.
+Check release builds with the [signing and update guide](docs/dev/app-updates.md).
 
 ## Measure scrolling
 
-Generate the standard two-million-row dataset, then run the three scrolling workloads in an active window on an unlocked display. Arguments following the dataset are seconds per workload, width and height in logical pixels.
-
-```sh
-cargo run --locked --release -p gewu-data-gen -- sample.parquet 2000000
-cargo run --locked --release -p gewu-gpui --example scroll -- sample.parquet 10 1280 800
-```
+Follow the [macOS scrolling procedure](crates/gewu-gpui/README.md#measure-scrolling-on-macos) to time a release build, check for blank cells and sample resources. Use a real display for the [performance targets](crates/gewu-gpui/README.md#performance-targets). Window tests simulate drawing and input.

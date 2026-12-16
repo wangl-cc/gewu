@@ -1,34 +1,38 @@
 # Engineering guide
 
-Keep each observable behavior at its owning boundary.
+Use the [architecture](architecture.md) to find the owner of a change and [Development](../../DEVELOPMENT.md) for build and verification commands.
 
 ## Documentation
 
-- Docs describe the current design and how to work with it. Update them in the same change as the code: the [product specification](../spec/interface.md) for product behavior, the [architecture](architecture.md) for a layer or ownership change, this guide for a rule, and [DEVELOPMENT.md](../../DEVELOPMENT.md) for build and verification commands. Change the specification first when Find, filtering or value semantics change, then Core and its tests.
-- Discussions, plans and run logs belong in issues, pull requests and commit messages. Once a discussion settles, write the outcome into the document that owns it as a current rule, without the history of how it was reached. Docs never cite a discussion as the source of a rule, and they do not keep superseded designs: git history does.
+Update the document that owns a decision in the same change as the code. Keep product behavior in the [specifications](../spec/interface.md), ownership in the architecture and engineering conventions here. For changes to Find, filtering or value semantics, update the specification first, then Core and its tests.
 
-## Model and ownership
+Describe the current design. Link to the source of a rule instead of duplicating it. Keep discussions, plans and run logs in issues, pull requests or commit messages. Git history preserves superseded designs.
 
-- One clear model: each thing has one way to do it. When a concept is replaced, remove the old one from types, names, comments, tests and docs. A name means the same thing in every layer.
-- Implement data semantics in Core using native Arrow types. New codecs have isolated Cargo features. Tests cover each supported feature alone and the no-codec case. Errors belong to the module that owns the failing operation and keep their source.
-- Keep immutable snapshot reuse and filtered analyses in the application model. Preserve engine error categories through asynchronous work and into user-facing presentation; only a broken contract becomes an internal error. Cache successful analysis results within their owning filtered view.
-- A window owns its jobs. Newer requests supersede older callbacks including failures, and a failure preserves the last successfully displayed result. A cancelled job changes no state when it finishes. Capture the displayed snapshot at the start of a copy or export.
-- Each piece of state has one owner and one source of truth. Make illegal states unrepresentable: use enums for state machines, distinct types for source rows, display rows and column IDs, and validated constructors that cannot produce out-of-range values for zero rows or columns. Block stale results structurally, with a request identity or a single task slot, rather than by remembering to check.
-- A table frame uses one layout for drawing and hit testing, and never shows a blank, partial or mixed frame when rows change. Protect source-row identity, column identity and displayed row order across sorting, filtering and scrolling. Use action and keybinding dispatch for commands, with every binding in the [keymap](../../crates/gewu-gpui/src/keymap/mod.rs), and keep rendering free of scheduling side effects.
-- Build interface code from shared parts: text sizes, control heights and corner radii from the roles in `ui::style`, floating surfaces from `ui::container`, and controls from `ui`. Extend a shared part instead of styling one by hand in feature code. Keep feature-specific design constants such as popover widths beside their use. Spacing uses the `gap_*` and `p_*` steps. Fields mark focus with their border, through `input_frame`. Other focusable controls wear the ring in `ui::focus`, and containers that clip leave room for it. Every window keeps an element focused, so Tab always has a key context to start from: utility windows open through `platform::open_utility_window`, and a window with its own view, like a document, focuses itself and returns focus with `platform::restore_focus`. The [visual design specification](visual-design.md) defines the palette, geometry and control states.
-- Add abstractions only at real seams, and split a file when it has more than one reason to change. Keep test setup out of product behavior. Choose platform services at startup, test pure logic directly and exercise interactions through a window. Keep test fixtures private to the narrowest module that shares them.
+## State and errors
 
-## Common changes
+- Give each concept one name and each piece of state one owner. Remove replaced concepts from types, callers, tests and documentation. Add abstractions at real boundaries and split files with independent reasons to change.
+- Use enums for transitions, distinct types for source rows, display rows and column IDs, and validated constructors that also handle empty tables. Guard asynchronous results with request identity or a single task slot. Superseded and cancelled work must never publish, even on failure.
+- Define a failure where its cause is known. Preserve the typed error and source across tasks. Add an application error when the model combines operations or decides how to recover. Reserve internal errors for broken contracts. Match variants exhaustively where the UI supplies wording.
+- Explain decisions in comments. Document public input ranges, errors and threading in Rustdoc. Name behavioral thresholds and repeated measurements where they are chosen. Keep simple local arithmetic inline.
 
-- **New analysis**: a row-order-independent kernel with a capability flag in Core, a method on the application model's filtered view that goes through the analysis cache, and an Inspector panel.
-- A **new user-facing failure** belongs to the module that can distinguish its cause. Preserve the typed error and its source across tasks and the application model. Introduce an application error when the model adds a recovery decision or combines operations. Match the variants exhaustively where the UI supplies wording.
-- **New file format**: Core `file/`, behind its own Cargo feature. A disabled format still compiles and reports that it is disabled. Update [file formats](../spec/file-formats.md) and the README format table.
+## Extending the model
 
-## Code and tests
+- **Analysis.** Implement a row-order-independent operation on native Arrow values in Core and expose its availability through column capabilities. Cache successful results on the application model’s filtered view and present them in the Inspector.
+- **File format.** Give the Core codec its own Cargo feature. Disabled formats must still compile and report that they are disabled. Update the [format specification](../spec/file-formats.md) and [README table](../../README.md#file-formats-and-limits). Test each codec alone and the build without codecs.
 
-- Core and its benchmarks retain their existing lint policy. The application model and native UI inherit the workspace lint table. CI runs Clippy with warnings denied across the workspace on both GPUI backends and checks that Core and the application model do not depend on GPUI.
-- Comments explain decisions. Public APIs document input ranges, errors and threading. Name design choices, behavioral thresholds and repeated measurements at their owner. Derive geometry from the relevant metric. Keep simple local arithmetic inline.
-- Use `mod.rs` for multi-file modules. Put unit tests in `foo_tests.rs` beside `foo.rs` or `tests.rs` beside `mod.rs`. A module with several window workflows can group them by behavior in sibling files such as `sorting_tests.rs`, registered from `tests.rs`. Share setup in the owning test module or a `foo_fixture.rs` declared as `mod fixture`.
-- Test observable behavior at the owning boundary. Use the crate’s integration suite for public API workflows and file round trips. Core semantics use in-memory Arrow fixtures so they run with every codec configuration. Cover relevant edges including zero rows, zero columns, very large row counts, empty strings versus nulls, a tiny window, a failed query and a discarded stale result.
-- Keep one change per commit. Keep deletions, Core API changes, refactors and features in separate commits, and state in the commit message what was verified.
-- Measure representative workloads on a real display after hot-path changes, and include the revision, workload, machine, display and observed percentiles in the commit or pull request.
+## Window behavior
+
+- Choose platform services at startup. Keep test setup out of product behavior. Dispatch commands through actions and register bindings in the [keymap](../../crates/gewu-gpui/src/keymap).
+- Keep scheduling out of rendering. Paint and hit-test one complete frame from the same layout. Check for blank, partial or mixed frames during scrolling and row changes.
+- Extend [shared controls](../../crates/gewu-gpui/src/ui) for common behavior. Derive geometry from shared style roles and spacing steps. Keep feature-specific sizes such as popover widths beside their use. Check states against the [visual design](visual-design.md).
+- Give every window a focused element so Tab has a starting point. Use the platform’s utility window helper or focus the document view on opening. Restore focus when a menu, panel or dialog closes.
+
+## Tests and review
+
+Test pure logic directly, public workflows and file round trips in the crate’s integration suite, and interactions through a window. Use in-memory Arrow fixtures for Core semantics across codec configurations. Consider zero rows or columns, very large tables, empty strings versus nulls, narrow windows, failed queries and stale completions.
+
+Use `mod.rs` for multi-file modules. Put unit tests in `foo_tests.rs` beside `foo.rs` or `tests.rs` beside `mod.rs`. For larger window suites, group workflows by behavior in sibling files and register them from `tests.rs`. Keep fixtures private to the smallest shared test module or a `foo_fixture.rs` declared as `mod fixture`.
+
+Core and its benchmarks keep their own lint policy. The application model and UI inherit workspace lints. Check both GPUI backends and keep Core and App free of GPUI dependencies.
+
+Keep one change per commit. Separate deletions, Core API changes, refactors and features. State what was verified in each commit. After hot-path changes, [measure representative workloads](../../crates/gewu-gpui/README.md#measure-scrolling-on-macos) on a real display and report the revision, workload, machine, display and percentiles in the commit or pull request.

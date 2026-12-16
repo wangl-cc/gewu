@@ -1,22 +1,10 @@
 # Gewu GPUI table
 
-Open a dataset in a native Rust window. Run from the repository root.
-
-```sh
-cargo run --release --locked -p gewu-gpui -- path/to/table.parquet
-```
-
-The [interface specification](../../docs/spec/interface.md) describes the window, its menus and shortcuts. The [keymap](src/keymap/mod.rs) binds them for each platform.
-
-## Check the window workflows
-
-```sh
-cargo test --locked -p gewu-gpui
-```
+Gewu’s native window displays the grid and Inspector. See the development guide to [run the app](../../DEVELOPMENT.md#build-and-run) or [test window workflows](../../DEVELOPMENT.md#test-and-lint). The product specifications cover [window controls](../../docs/spec/interface.md) and [keyboard shortcuts by platform](../../docs/spec/shortcuts.md).
 
 ## Measure scrolling on macOS
 
-Use the same generated Parquet file, grid area, display mode and hardware for every comparison. Build before collecting samples. Record the Git revision, any local changes, macOS version and the output of `system_profiler SPDisplaysDataType`.
+Run from the repository root on an unlocked display. Use the same generated Parquet file, grid area, display mode and hardware for every comparison. Build before collecting samples. Record the Git revision, any local changes, macOS version and the output of `system_profiler SPDisplaysDataType`.
 
 ```sh
 cargo run --locked --release -p gewu-data-gen -- sample.parquet 2000000
@@ -25,7 +13,7 @@ target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 1280 800
 target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 fullscreen
 ```
 
-The example above uses the distribution CPU target for Apple Silicon. On Intel use the `x86_64-apple-darwin` target and `-Ctarget-cpu=x86-64` and run the corresponding binary on an Intel Mac.
+The arguments after the dataset are seconds per workload and either the grid width and height in logical pixels or `fullscreen`. The example uses the distribution CPU target for Apple Silicon. On Intel use the `x86_64-apple-darwin` target and `-Ctarget-cpu=x86-64` and run the corresponding binary on an Intel Mac.
 
 Keep the benchmark window active, visible and unobstructed. The windowed dimensions refer to the grid, including its header and scrollbars. The driver fits the production document into a whole-point native window and places any fractional-point remainder outside the document. It checks the resulting grid size from the painted scene. Fullscreen covers the display with a borderless native window and checks the content size against the display bounds. The driver reports the grid and outer content sizes, backing scale, display period, row height and fully visible rows and columns. The application uses its default table style and fitted widths.
 
