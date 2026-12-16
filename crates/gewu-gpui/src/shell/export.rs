@@ -260,7 +260,9 @@ impl ExportController {
                         });
                         ExportController::Exported(title)
                     }
-                    Err(gewu_core::Error::Cancelled) => ExportController::Cancelled,
+                    Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled)) => {
+                        ExportController::Cancelled
+                    }
                     Err(error) => ExportController::Failed(ExportFailure::Write(error)),
                 };
                 cx.notify();

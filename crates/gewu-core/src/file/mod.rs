@@ -204,8 +204,9 @@ pub(crate) struct LoadedFile {
 pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
     FileType::Xlsx.require_enabled()?;
     let path = path.as_ref();
-    let mut file = File::open(path)
-        .map_err(|error| crate::IoError::new(crate::IoOperation::Open, path, error))?;
+    let mut file = File::open(path).map_err(|error| {
+        FileError::Io(crate::IoError::new(crate::IoOperation::Open, path, error))
+    })?;
     let actual = FileType::detect(path, &mut file)?;
     if actual != FileType::Xlsx {
         return Err(crate::FileError::UnexpectedFormat {

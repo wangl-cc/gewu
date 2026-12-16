@@ -8,7 +8,7 @@ fn sheet(name: &str) -> Import {
 }
 
 fn failure() -> gewu_core::Error {
-    gewu_core::Error::Cancelled
+    gewu_core::FileError::NoWorksheets.into()
 }
 
 #[test]

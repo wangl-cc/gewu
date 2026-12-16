@@ -32,13 +32,13 @@ impl CopyEncoder {
     ) -> gewu_core::Result<Arc<Export>> {
         // A superseded worker may still be queued. Skip materializing its row indices.
         if self.registration.get().is_some() {
-            return Err(gewu_core::Error::Cancelled);
+            return Err(gewu_core::ExportError::Cancelled.into());
         }
         let job = Arc::new(build()?);
         // Cancellation could also have arrived while the worker prepared the rows.
         self.registration
             .set(Registration::Registered(Arc::downgrade(&job)))
-            .map_err(|_| gewu_core::Error::Cancelled)?;
+            .map_err(|_| gewu_core::ExportError::Cancelled)?;
         Ok(job)
     }
 

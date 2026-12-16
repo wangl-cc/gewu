@@ -15,7 +15,9 @@ use arrow::{
 };
 
 use super::{ExportData, WriteProgress};
-use crate::{row_ids::RowIds, ColumnId, ExportOptions, FileType, Result};
+use crate::{
+    row_ids::RowIds, ColumnId, ExportError, ExportOptions, FileType, IoError, IoOperation, Result,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExportProgress {
@@ -121,7 +123,11 @@ impl Export {
             .prefix(".gewu-export-")
             .tempfile_in(parent)
             .map_err(|error| {
-                crate::IoError::new(crate::IoOperation::CreateTemporaryFile, parent, error)
+                ExportError::Io(IoError::new(
+                    IoOperation::CreateTemporaryFile,
+                    parent,
+                    error,
+                ))
             })?;
         let as_text = self.as_text(options);
         super::write(
@@ -135,13 +141,13 @@ impl Export {
         temporary
             .as_file()
             .sync_all()
-            .map_err(|error| crate::IoError::new(crate::IoOperation::Sync, path, error))?;
+            .map_err(|error| ExportError::Io(IoError::new(IoOperation::Sync, path, error)))?;
         let mut committed = self.committed.lock().unwrap();
         self.check_cancelled()?;
         self.check_destination(path)?;
-        temporary
-            .persist(path)
-            .map_err(|error| crate::IoError::new(crate::IoOperation::Commit, path, error.error))?;
+        temporary.persist(path).map_err(|error| {
+            ExportError::Io(IoError::new(IoOperation::Commit, path, error.error))
+        })?;
         *committed = true;
         Ok(())
     }

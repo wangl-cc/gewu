@@ -385,7 +385,10 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     fs::write(&path, "keep me").unwrap();
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     export.cancel();
-    assert!(matches!(export.write(&path), Err(Error::Cancelled)));
+    assert!(matches!(
+        export.write(&path),
+        Err(Error::Export(gewu_core::ExportError::Cancelled))
+    ));
     assert_eq!(fs::read_to_string(&path).unwrap(), "keep me");
     assert!(matches!(
         export.write(&path),
@@ -397,7 +400,7 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     assert!(matches!(
         export.write(&target_directory),
-        Err(Error::Io { .. })
+        Err(Error::Export(gewu_core::ExportError::Io(_)))
     ));
     assert!(target_directory.is_dir());
     assert!(fs::read_dir(directory.path()).unwrap().all(|entry| !entry

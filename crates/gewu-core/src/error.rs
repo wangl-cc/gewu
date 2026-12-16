@@ -1,5 +1,7 @@
-//! The engine's error type, divided by the operation that failed. Nested internal errors
-//! surface at the top level, and only broken contracts are internal.
+//! The engine's error type, divided by the module whose operation failed. A module error
+//! may carry another module's error or a broken contract met inside its computation;
+//! converting into [`Error`] moves those to their own variant, so a failure has the same
+//! form whichever path found it. Only broken contracts are internal.
 use std::path::PathBuf;
 
 use thiserror::Error;
@@ -8,8 +10,6 @@ use crate::{AnalysisError, ColumnError, ExportError, FileError, FilterError, Fin
 
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error(transparent)]
-    Io(#[from] IoError),
     #[error(transparent)]
     File(FileError),
     #[error(transparent)]
@@ -24,15 +24,11 @@ pub enum Error {
     Export(ExportError),
     #[error(transparent)]
     Internal(#[from] InternalError),
-    /// The export was cancelled before destination commit.
-    #[error("cancelled")]
-    Cancelled,
 }
 
 impl From<FileError> for Error {
     fn from(error: FileError) -> Self {
         match error {
-            FileError::Io(error) => Self::Io(error),
             FileError::Internal(error) => Self::Internal(error),
             other => Self::File(other),
         }
@@ -82,8 +78,6 @@ impl From<AnalysisError> for Error {
 impl From<ExportError> for Error {
     fn from(error: ExportError) -> Self {
         match error {
-            ExportError::Io(error) => Self::Io(error),
-            ExportError::Cancelled => Self::Cancelled,
             ExportError::Internal(error) => Self::Internal(error),
             other => Self::Export(other),
         }

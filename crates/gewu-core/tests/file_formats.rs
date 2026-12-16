@@ -466,13 +466,19 @@ mod xlsx {
         fs::write(&destination, "keep me").unwrap();
         let export = doc.export(&[c0], FileType::Xlsx).unwrap();
         export.cancel();
-        assert!(matches!(export.write(&destination), Err(Error::Cancelled)));
+        assert!(matches!(
+            export.write(&destination),
+            Err(Error::Export(gewu_core::ExportError::Cancelled))
+        ));
         assert_eq!(fs::read_to_string(destination).unwrap(), "keep me");
         let destination = directory.path().join("directory.xlsx");
         fs::create_dir(&destination).unwrap();
         fs::write(destination.join("keep"), "existing data").unwrap();
         let export = doc.export(&[c0], FileType::Xlsx).unwrap();
-        assert!(matches!(export.write(&destination), Err(Error::Io { .. })));
+        assert!(matches!(
+            export.write(&destination),
+            Err(Error::Export(gewu_core::ExportError::Io(_)))
+        ));
         assert_eq!(
             fs::read_to_string(destination.join("keep")).unwrap(),
             "existing data"

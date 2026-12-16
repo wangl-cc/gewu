@@ -37,7 +37,7 @@ fn replacing_a_copy_cancels_the_previous_tsv_writer() {
         assert!(!first.is_current(cx));
         assert!(matches!(
             job.write_to_memory(&ExportOptions::default(), 1024),
-            Err(gewu_core::Error::Cancelled)
+            Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled))
         ));
         let other = second.encoder.prepare(tsv_job).unwrap();
         drop(first);
@@ -45,7 +45,7 @@ fn replacing_a_copy_cancels_the_previous_tsv_writer() {
         write_text("newer".into(), cx);
         assert!(matches!(
             other.write_to_memory(&ExportOptions::default(), 1024),
-            Err(gewu_core::Error::Cancelled)
+            Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled))
         ));
     });
 }
@@ -59,7 +59,7 @@ fn closing_a_table_cancels_preparing_and_active_writers() {
         drop(request);
         assert!(matches!(
             worker.prepare(|| panic!("cancelled before the worker started")),
-            Err(gewu_core::Error::Cancelled)
+            Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled))
         ));
 
         let request = CopyRequest::begin(cx);
@@ -69,7 +69,7 @@ fn closing_a_table_cancels_preparing_and_active_writers() {
                 drop(request);
                 tsv_job()
             }),
-            Err(gewu_core::Error::Cancelled)
+            Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled))
         ));
 
         let request = CopyRequest::begin(cx);
@@ -77,7 +77,7 @@ fn closing_a_table_cancels_preparing_and_active_writers() {
         drop(request);
         assert!(matches!(
             job.write_to_memory(&ExportOptions::default(), 1024),
-            Err(gewu_core::Error::Cancelled)
+            Err(gewu_core::Error::Export(gewu_core::ExportError::Cancelled))
         ));
     });
 }

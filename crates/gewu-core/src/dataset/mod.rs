@@ -8,7 +8,8 @@ use std::{
 use arrow::datatypes::SchemaRef;
 
 use crate::{
-    column::Column, file, ColumnId, ColumnInfo, FileMetadata, FileType, OpenOptions, Result,
+    column::Column, file, ColumnId, ColumnInfo, FileError, FileMetadata, FileType, IoError,
+    IoOperation, OpenOptions, Result,
 };
 
 mod filter;
@@ -47,9 +48,9 @@ impl Dataset {
         let path = path.as_ref();
         let source_path = path
             .canonicalize()
-            .map_err(|error| crate::IoError::new(crate::IoOperation::Canonicalize, path, error))?;
+            .map_err(|error| FileError::Io(IoError::new(IoOperation::Canonicalize, path, error)))?;
         let file_size = std::fs::metadata(path)
-            .map_err(|error| crate::IoError::new(crate::IoOperation::ReadMetadata, path, error))?
+            .map_err(|error| FileError::Io(IoError::new(IoOperation::ReadMetadata, path, error)))?
             .len();
         let (format, loaded) = file::read(path, options)?;
         Self::from_loaded(source_path, file_size, format, loaded)

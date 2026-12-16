@@ -2,11 +2,11 @@ use gewu_core::{AnalysisError, Error, IoError, IoOperation};
 
 #[test]
 fn opening_a_file_and_an_unavailable_analysis_get_distinct_messages() {
-    let denied = Error::from(IoError {
+    let denied = Error::from(gewu_core::FileError::Io(IoError {
         operation: IoOperation::Open,
         path: "measurements.csv".into(),
         source: std::io::Error::new(std::io::ErrorKind::PermissionDenied, "permission denied"),
-    });
+    }));
     assert_eq!(
         super::message(&denied),
         "Could not open measurements.csv. permission denied"

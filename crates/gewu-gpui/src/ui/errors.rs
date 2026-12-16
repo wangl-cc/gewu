@@ -96,10 +96,12 @@ pub(crate) fn open_reason(error: &Error) -> String {
                 format_name(*format)
             )
         }
-        Error::Io(e) if e.source.kind() == std::io::ErrorKind::NotFound => {
+        Error::File(FileError::Io(e)) if e.source.kind() == std::io::ErrorKind::NotFound => {
             "The file could not be found. It may have been moved or renamed.".into()
         }
-        Error::Io(e) if e.source.kind() == std::io::ErrorKind::PermissionDenied => {
+        Error::File(FileError::Io(e))
+            if e.source.kind() == std::io::ErrorKind::PermissionDenied =>
+        {
             "Gewu does not have permission to read this file.".into()
         }
         _ => message(error),
@@ -121,14 +123,12 @@ fn clipboard_message(error: &Error) -> String {
 /// is worded. Contract violations, which no user action causes, share one internal message.
 pub(crate) fn message(error: &Error) -> String {
     match error {
-        Error::Io(e) => io_message(e),
         Error::File(e) => file_message(e),
         Error::Filter(e) => filter_message(e),
         Error::Find(e) => find_message(e),
         Error::Analysis(e) => analysis_message(e),
         Error::Export(e) => export_message(e),
         Error::Column(e) => column_message(e),
-        Error::Cancelled => "Cancelled".into(),
         Error::Internal(e) => internal(e),
     }
 }
