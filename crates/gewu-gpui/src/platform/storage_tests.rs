@@ -7,7 +7,10 @@ fn state_read_errors_prevent_replacing_the_file() {
     let path = dir.path().join("state.json");
     // A symlink loop fails to read even as root, while a rename could still replace it.
     std::os::unix::fs::symlink(&path, &path).unwrap();
-    assert!(update_state_at(&path, |state| state.last_update_check = 1234.5).is_err());
+    assert!(matches!(
+        update_state_at(&path, |state| state.last_update_check = 1234.5),
+        Err(StorageError::Io { path: failed, .. }) if failed == path
+    ));
     assert!(path.is_symlink());
 }
 
@@ -19,7 +22,10 @@ fn a_busy_state_file_can_be_retried_without_losing_another_writers_changes() {
     // A concurrently spawning process can still hold a duplicate of the descriptor.
     #[cfg(unix)]
     let _inherited = lock.0.try_clone().unwrap();
-    assert!(update_state_at(&path, |state| state.last_update_check = 1234.5).is_err());
+    assert!(matches!(
+        update_state_at(&path, |state| state.last_update_check = 1234.5),
+        Err(StorageError::Busy)
+    ));
     let saved = dir.path().join("saved.csv");
     let state = AppState {
         recent_files: vec![saved.clone()],

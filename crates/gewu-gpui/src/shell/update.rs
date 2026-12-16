@@ -165,7 +165,7 @@ impl Updater {
             cx.show_system_notification(SystemNotification {
                 tag: "gewu-update-history".into(),
                 title: "Could not save update check time".into(),
-                body: error.into(),
+                body: crate::ui::errors::storage_message(&error).into(),
                 actions: Vec::new(),
             });
         }
@@ -294,12 +294,12 @@ impl CheckHistory {
         next_check_after(now, self.last, interval)
     }
 
-    fn record(&mut self, now: f64) -> Result<(), String> {
+    fn record(&mut self, now: f64) -> Result<(), storage::StorageError> {
         self.last = now;
         let path = self
             .path
             .as_deref()
-            .ok_or("No application state directory")?;
+            .ok_or(storage::StorageError::NoDirectory)?;
         storage::update_state_at(path, |state| state.last_update_check = now)?;
         Ok(())
     }

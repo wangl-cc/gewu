@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::platform::storage::{read_json, update_json_at};
+use crate::platform::storage::{StorageError, read_json, update_json_at};
 
 const FORMATS: &[(&str, FileType)] = &[
     ("parquet", FileType::Parquet),
@@ -126,7 +126,7 @@ fn decode(file: &SettingsFile) -> Preferences {
 pub(super) fn update_at(
     path: &Path,
     edit: impl FnOnce(&mut Preferences),
-) -> Result<Preferences, String> {
+) -> Result<Preferences, StorageError> {
     let file = update_json_at(path, |path| {
         let mut file: SettingsFile = read_json(path)?.unwrap_or_default();
         let before = decode(&file);

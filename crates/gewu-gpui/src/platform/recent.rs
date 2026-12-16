@@ -48,7 +48,10 @@ impl RecentDocuments {
 
     /// Update the latest saved list, which another instance may have cleared since startup.
     /// Neither menu changes until the file is committed.
-    fn update_paths(&mut self, edit: impl FnOnce(&mut Vec<PathBuf>)) -> Result<(), String> {
+    fn update_paths(
+        &mut self,
+        edit: impl FnOnce(&mut Vec<PathBuf>),
+    ) -> Result<(), storage::StorageError> {
         if let Some(state_path) = self.state_path.as_deref() {
             self.paths =
                 storage::update_state_at(state_path, |state| edit(&mut state.recent_files))?
@@ -59,7 +62,7 @@ impl RecentDocuments {
         Ok(())
     }
 
-    pub(crate) fn record(&mut self, path: &Path, cx: &App) -> Result<(), String> {
+    pub(crate) fn record(&mut self, path: &Path, cx: &App) -> Result<(), storage::StorageError> {
         self.update_paths(|paths| {
             paths.retain(|entry| entry != path);
             paths.insert(0, path.to_owned());
@@ -78,7 +81,7 @@ impl RecentDocuments {
         Ok(())
     }
 
-    pub(crate) fn clear(&mut self) -> Result<(), String> {
+    pub(crate) fn clear(&mut self) -> Result<(), storage::StorageError> {
         self.update_paths(Vec::clear)?;
         #[cfg(target_os = "macos")]
         if let Some(main) = self.macos {

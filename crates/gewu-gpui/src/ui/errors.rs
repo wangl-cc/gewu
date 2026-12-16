@@ -41,6 +41,16 @@ pub(crate) fn update_message(error: &crate::platform::update::HelperError) -> St
     }
 }
 
+pub(crate) fn storage_message(error: &crate::platform::storage::StorageError) -> String {
+    use crate::platform::storage::StorageError;
+    match error {
+        StorageError::Busy => "Another Gewu instance is saving changes. Try again.".into(),
+        StorageError::NoDirectory => "This system has no folder for Gewu's settings.".into(),
+        StorageError::Io { path, source } => format!("Could not save {}. {source}", path.display()),
+        StorageError::Encode(error) => internal(error),
+    }
+}
+
 pub(crate) fn export_failure_message(failure: &crate::shell::ExportFailure) -> String {
     use crate::shell::ExportFailure;
     match failure {

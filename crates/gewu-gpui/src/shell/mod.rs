@@ -342,13 +342,13 @@ fn record_recent(path: &Path, cx: &mut App) {
     recent_changed(result, cx);
 }
 
-fn recent_changed(result: Result<(), String>, cx: &App) {
+fn recent_changed(result: Result<(), crate::platform::storage::StorageError>, cx: &App) {
     match result {
         Ok(()) => update_menus(cx),
         Err(error) => cx.show_system_notification(SystemNotification {
             tag: "gewu-recent".into(),
             title: "Could not save recent documents".into(),
-            body: error.into(),
+            body: crate::ui::errors::storage_message(&error).into(),
             actions: Vec::new(),
         }),
     }

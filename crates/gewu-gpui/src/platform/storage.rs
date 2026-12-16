@@ -15,6 +15,29 @@ const APP_DIR: &str = "gewu";
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
+/// Why settings or app state could not be saved. The UI words each case.
+#[derive(Debug)]
+pub(crate) enum StorageError {
+    /// Another Gewu instance holds the file's lock; retrying later can succeed.
+    Busy,
+    /// The system offers no directory for Gewu's settings or state.
+    NoDirectory,
+    Io {
+        path: PathBuf,
+        source: io::Error,
+    },
+    Encode(serde_json::Error),
+}
+
+impl StorageError {
+    fn io(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
+        move |source| Self::Io {
+            path: path.to_owned(),
+            source,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct AppState {
@@ -77,17 +100,15 @@ fn read_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
-fn ensure_parent(path: &Path) -> Result<&Path, String> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("Invalid storage path: {}", path.display()))?;
-    fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+fn ensure_parent(path: &Path) -> Result<&Path, StorageError> {
+    let parent = path.parent().ok_or(StorageError::NoDirectory)?;
+    fs::create_dir_all(parent).map_err(StorageError::io(parent))?;
     Ok(parent)
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), StorageError> {
     let parent = ensure_parent(path)?;
-    let mut bytes = serde_json::to_vec_pretty(value).map_err(|err| err.to_string())?;
+    let mut bytes = serde_json::to_vec_pretty(value).map_err(StorageError::Encode)?;
     bytes.push(b'\n');
 
     let name = path
@@ -109,9 +130,9 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
         Ok(())
     })();
 
-    if let Err(err) = outcome {
+    if let Err(source) = outcome {
         let _ = fs::remove_file(&temp);
-        return Err(err.to_string());
+        return Err(StorageError::io(path)(source));
     }
     Ok(())
 }
@@ -121,21 +142,20 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
 struct StateLock(fs::File);
 
 impl StateLock {
-    fn acquire(path: &Path) -> Result<Self, String> {
+    fn acquire(path: &Path) -> Result<Self, StorageError> {
         ensure_parent(path)?;
+        let lock_path = path.with_added_extension("lock");
         let lock = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .open(path.with_added_extension("lock"))
-            .map_err(|error| error.to_string())?;
+            .open(&lock_path)
+            .map_err(StorageError::io(&lock_path))?;
         // This runs on the UI thread. Don't wait for a suspended application instance.
         lock.try_lock().map_err(|error| match error {
-            TryLockError::WouldBlock => {
-                "Another Gewu instance is saving changes. Try again.".to_owned()
-            }
-            TryLockError::Error(error) => error.to_string(),
+            TryLockError::WouldBlock => StorageError::Busy,
+            TryLockError::Error(source) => StorageError::io(&lock_path)(source),
         })?;
         Ok(Self(lock))
     }
@@ -153,7 +173,7 @@ impl Drop for StateLock {
 pub(crate) fn update_state_at(
     path: &Path,
     f: impl FnOnce(&mut AppState),
-) -> Result<AppState, String> {
+) -> Result<AppState, StorageError> {
     update_json_at(path, |path| {
         let mut state = AppState::try_load_from(path)?;
         f(&mut state);
@@ -165,9 +185,9 @@ pub(crate) fn update_state_at(
 pub(crate) fn update_json_at<T: Serialize>(
     path: &Path,
     read_and_edit: impl FnOnce(&Path) -> io::Result<T>,
-) -> Result<T, String> {
+) -> Result<T, StorageError> {
     let _guard = StateLock::acquire(path)?;
-    let updated = read_and_edit(path).map_err(|error| error.to_string())?;
+    let updated = read_and_edit(path).map_err(StorageError::io(path))?;
     write_json(path, &updated)?;
     Ok(updated)
 }

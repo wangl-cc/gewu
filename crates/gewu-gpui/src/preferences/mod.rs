@@ -107,7 +107,7 @@ impl Preferences {
                     cx.show_system_notification(SystemNotification {
                         tag: "preferences".into(),
                         title: "Could not save settings".into(),
-                        body: error.into(),
+                        body: crate::ui::errors::storage_message(&error).into(),
                         actions: Vec::new(),
                     });
                     return;
