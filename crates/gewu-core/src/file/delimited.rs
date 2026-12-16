@@ -12,7 +12,11 @@ use arrow::{
     datatypes::{DataType, Schema},
 };
 
-use super::{collect_batches, ExportData, LoadedFile, WriteProgress, CHUNK_ROWS};
+use super::{
+    collect_batches,
+    error::{ReadError, WriteError},
+    ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
+};
 use crate::{FileMetadata, OpenOptions, Result};
 
 pub(super) fn read(
@@ -20,7 +24,7 @@ pub(super) fn read(
     path: &Path,
     delimiter: u8,
     options: &OpenOptions,
-) -> Result<LoadedFile, crate::FileError> {
+) -> Result<LoadedFile, ReadError> {
     let format = arrow_csv::reader::Format::default()
         .with_header(options.has_header)
         .with_delimiter(delimiter);
@@ -52,7 +56,7 @@ fn preserve_integer_precision(
     schema: Schema,
     delimiter: u8,
     has_header: bool,
-) -> Result<Schema, crate::FileError> {
+) -> Result<Schema, ReadError> {
     let floating: Vec<usize> = schema
         .fields()
         .iter()
@@ -100,7 +104,7 @@ pub(super) fn write(
     header: bool,
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
-) -> Result<(), crate::ExportError> {
+) -> Result<(), WriteError> {
     progress.check()?;
     let mut writer = arrow_csv::WriterBuilder::new()
         .with_delimiter(delimiter)
@@ -115,7 +119,7 @@ pub(super) fn write(
         writer.write(&data.batch(rows)?)?;
         progress.advance(rows.len());
     }
-    progress.check()
+    Ok(progress.check()?)
 }
 
 #[cfg(test)]

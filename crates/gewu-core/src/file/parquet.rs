@@ -8,10 +8,14 @@ use parquet::{
     file::properties::WriterProperties,
 };
 
-use super::{collect_batches, ExportData, LoadedFile, WriteProgress, CHUNK_ROWS};
+use super::{
+    collect_batches,
+    error::{ReadError, WriteError},
+    ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
+};
 use crate::{FileMetadata, ParquetCompression, Result};
 
-pub(super) fn read(file: File) -> Result<LoadedFile, crate::FileError> {
+pub(super) fn read(file: File) -> Result<LoadedFile, ReadError> {
     let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
     let meta = builder.metadata();
     let compression: BTreeSet<String> = meta
@@ -52,7 +56,7 @@ pub(super) fn write(
     compression: ParquetCompression,
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
-) -> Result<(), crate::ExportError> {
+) -> Result<(), WriteError> {
     let properties = WriterProperties::builder()
         .set_compression(match compression {
             ParquetCompression::Zstd => Compression::ZSTD(Default::default()),

@@ -122,7 +122,9 @@ fn sheet_selection_headerless_and_empty_tables() {
     };
     assert!(matches!(
         read(file.reopen().unwrap(), &options),
-        Err(crate::FileError::SheetNotFound { .. })
+        Err(super::ReadError::File(
+            crate::FileError::SheetNotFound { .. }
+        ))
     ));
 }
 
@@ -238,6 +240,7 @@ fn formulas_use_cached_values_and_excel_errors_are_reported() {
     let error = read(file.reopen().unwrap(), &options)
         .err()
         .unwrap()
+        .with_format(crate::FileType::Xlsx)
         .to_string();
     assert!(
         error.contains("row 2, column 1 contains #DIV/0!"),
@@ -281,7 +284,9 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
             },
             progress
         ),
-        Err(crate::ExportError::XlsxRows { .. })
+        Err(super::WriteError::Export(
+            crate::ExportError::XlsxRows { .. }
+        ))
     ));
     let excessive_columns = vec![batch.column(0).clone(); 16_385];
     assert!(matches!(
@@ -293,12 +298,14 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
             },
             progress
         ),
-        Err(crate::ExportError::XlsxColumns { .. })
+        Err(super::WriteError::Export(
+            crate::ExportError::XlsxColumns { .. }
+        ))
     ));
 
     cancelled.store(true, Ordering::Relaxed);
     assert!(matches!(
         write(file.as_file_mut(), data, progress),
-        Err(crate::ExportError::Cancelled)
+        Err(super::WriteError::Export(crate::ExportError::Cancelled))
     ));
 }

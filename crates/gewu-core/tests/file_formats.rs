@@ -523,3 +523,22 @@ fn a_path_names_its_format_by_extension_regardless_of_case() {
         (true, true)
     ]);
 }
+
+#[test]
+fn unreadable_contents_are_decode_failures_of_their_format() {
+    let directory = tempfile::tempdir().unwrap();
+    for format in [FileType::Parquet, FileType::Xlsx]
+        .into_iter()
+        .filter(|f| f.is_enabled())
+    {
+        let path = directory
+            .path()
+            .join(format!("damaged.{}", format.extension()));
+        fs::write(&path, "not a table").unwrap();
+        let decode = |result: Result<_, Error>| matches!(result, Err(Error::File(gewu_core::FileError::Decode { format: f, .. })) if f == format);
+        assert!(decode(gewu_core::Dataset::open(&path).map(|_| ())));
+        if format == FileType::Xlsx {
+            assert!(decode(gewu_core::xlsx_sheet_names(&path).map(|_| ())));
+        }
+    }
+}

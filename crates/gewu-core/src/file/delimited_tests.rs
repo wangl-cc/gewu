@@ -48,7 +48,7 @@ fn cancellation_during_a_write_stops_before_processing_every_chunk() {
     }
     assert!(matches!(
         write(CancellingWriter(&cancelled), b',', true, data, progress),
-        Err(crate::ExportError::Cancelled)
+        Err(super::WriteError::Export(crate::ExportError::Cancelled))
     ));
     assert!(written.load(Ordering::Relaxed) > 0);
     assert!(written.load(Ordering::Relaxed) < rows.len() as u64);

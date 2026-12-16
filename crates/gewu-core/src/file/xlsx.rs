@@ -17,7 +17,10 @@ use arrow::{
 use calamine::{Data, Reader, SheetType, Xlsx};
 use rust_xlsxwriter::{Format, Workbook};
 
-use super::{ExportData, LoadedFile, WriteProgress, CHUNK_ROWS};
+use super::{
+    error::{ReadError, WriteError},
+    ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
+};
 use crate::{FileMetadata, OpenOptions, Result};
 
 fn worksheet_names(workbook: &Xlsx<File>) -> Vec<String> {
@@ -29,21 +32,21 @@ fn worksheet_names(workbook: &Xlsx<File>) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn sheet_names(file: File) -> Result<Vec<String>, crate::FileError> {
+pub(super) fn sheet_names(file: File) -> Result<Vec<String>, ReadError> {
     Ok(worksheet_names(&Xlsx::new(file)?))
 }
 
-pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, crate::FileError> {
+pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, ReadError> {
     let mut workbook = Xlsx::new(file)?;
     let sheets = worksheet_names(&workbook);
     let sheet = options
         .sheet
         .as_ref()
         .or_else(|| sheets.first())
-        .ok_or(crate::FileError::NoWorksheets)?
+        .ok_or(ReadError::from(crate::FileError::NoWorksheets))?
         .clone();
     if !sheets.contains(&sheet) {
-        return Err(crate::FileError::SheetNotFound { sheet });
+        return Err(crate::FileError::SheetNotFound { sheet }.into());
     }
     let range = workbook.worksheet_range(&sheet)?;
     // Excel error values are data errors, including errors used as headers.
@@ -57,7 +60,8 @@ pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, crat
                     row: origin.0 + row as u32 + 1,
                     column: origin.1 + column as u32 + 1,
                     error: error.to_string(),
-                });
+                }
+                .into());
             }
         }
     }
@@ -224,18 +228,20 @@ pub(super) fn write(
     file: &mut File,
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
-) -> Result<(), crate::ExportError> {
+) -> Result<(), WriteError> {
     if data.rows.len() > 1_048_575 {
         return Err(crate::ExportError::XlsxRows {
             actual: data.rows.len() as u64,
             limit: 1_048_575,
-        });
+        }
+        .into());
     }
     if data.columns.len() > 16_384 {
         return Err(crate::ExportError::XlsxColumns {
             actual: data.columns.len() as u32,
             limit: 16_384,
-        });
+        }
+        .into());
     }
     if data
         .columns
@@ -298,7 +304,7 @@ pub(super) fn write(
     }
     progress.check()?;
     workbook.save_to_writer(file)?;
-    progress.check()
+    Ok(progress.check()?)
 }
 
 fn excel_number(array: &dyn Array, row: usize) -> Option<f64> {

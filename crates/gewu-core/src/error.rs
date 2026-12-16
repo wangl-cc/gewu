@@ -121,10 +121,8 @@ pub enum IoOperation {
 
 #[derive(Debug, Error)]
 pub enum InternalError {
-    #[error("Arrow error: {0}")]
-    Arrow(arrow::error::ArrowError),
     #[error(transparent)]
-    Codec(crate::CodecError),
+    Arrow(arrow::error::ArrowError),
     #[error("internal invariant violated: {0}")]
     Invariant(String),
 }

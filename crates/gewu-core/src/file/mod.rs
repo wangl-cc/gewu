@@ -217,7 +217,7 @@ pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
         .into());
     }
     #[cfg(feature = "xlsx")]
-    return Ok(xlsx::sheet_names(file).map_err(|error| FileError::decode(FileType::Xlsx, error))?);
+    return Ok(xlsx::sheet_names(file).map_err(|error| error.with_format(FileType::Xlsx))?);
     #[cfg(not(feature = "xlsx"))]
     unreachable!("XLSX availability was checked above")
 }
@@ -250,10 +250,10 @@ pub(crate) fn read(
         #[cfg(feature = "xlsx")]
         FileType::Xlsx => xlsx::read(file, options),
         #[allow(unreachable_patterns)]
-        _ => Err(crate::FileError::FormatDisabled { format }),
+        _ => Err(crate::FileError::FormatDisabled { format }.into()),
     };
     loaded
-        .map_err(|error| FileError::decode(format, error))
+        .map_err(|error: error::ReadError| error.with_format(format))
         .map(|loaded| (format, loaded))
 }
 
@@ -262,7 +262,7 @@ pub(crate) fn read(
 fn collect_batches(
     schema: &SchemaRef,
     batches: impl Iterator<Item = std::result::Result<RecordBatch, arrow::error::ArrowError>>,
-) -> Result<RecordBatch, FileError> {
+) -> Result<RecordBatch, error::ReadError> {
     let mut kept = Vec::new();
     let mut rows = 0usize;
     for batch in batches {
@@ -272,7 +272,8 @@ fn collect_batches(
             return Err(crate::FileError::DatasetRows {
                 actual: rows as u64,
                 limit: u32::MAX as u64,
-            });
+            }
+            .into());
         }
         kept.push(batch);
     }
@@ -401,10 +402,10 @@ pub(crate) fn write(
         #[allow(unreachable_patterns)]
         _ => {
             let _ = (file, options, data, progress);
-            Err(ExportError::FormatDisabled { format })
+            Err(ExportError::FormatDisabled { format }.into())
         }
     };
-    result.map_err(|error| ExportError::encode(format, error))
+    result.map_err(|error: error::WriteError| error.with_format(format))
 }
 
 /// Write a CSV or TSV export into memory, failing with
@@ -451,7 +452,7 @@ pub(crate) fn write_delimited_to_memory(
                 limit: limit as u64,
             });
         }
-        result.map_err(|error| ExportError::encode(format, error))?;
+        result.map_err(|error| error.with_format(format))?;
         Ok(buffer.bytes)
     }
 }
