@@ -18,6 +18,26 @@ fn integers(values: impl Iterator<Item = u64>) -> AppliedView {
 }
 
 #[test]
+fn clearing_the_last_typed_bound_removes_a_reopened_full_range() {
+    let snapshot = integers(0..=10);
+    let column = snapshot.dataset().column_infos()[0].clone();
+    let app = filter_app();
+    let initial = Filter::range(None, None, true);
+    let (mut ui, submitted) = open_filter_editor(&app, snapshot, column, Some(&initial));
+    ui.update(|w, cx| {
+        w.click("Minimum", cx);
+        w.input("2", cx);
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        w.press("backspace", cx);
+        w.click("apply-filter", cx);
+    });
+    settle(&mut ui);
+    assert_eq!(submitted.take().1, None);
+}
+
+#[test]
 fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
     let snapshot = integers(9007199254740992..=9007199254741008);
     let column = snapshot.dataset().column_infos()[0].clone();

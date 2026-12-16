@@ -42,6 +42,8 @@ Previously selected values absent from those rows stay in the filter but disappe
 
 Range charts take their domain and counts from the same rows, on linear and logarithmic scales. Only other columns’ filters can narrow the axis. An empty result stays empty. Selecting bins applies their exact inclusive bounds. Linear floating-point charts prefer decimal cuts where they fit without merging bins. Each cut belongs to the bin on its right. The bin on its left uses the exact representable value immediately below the cut as its inclusive maximum.
 
+Selecting the entire chart applies a range with both ends open. It excludes `NaN` and respects the separate missing-value setting. Reset clears the range and restores all values.
+
 ## Inspector statistics
 
 Inspector statistics use **all** filters. They can differ from editor counts for a filtered column. The Inspector’s estimated value frequencies can omit values that rank highly across the full table.

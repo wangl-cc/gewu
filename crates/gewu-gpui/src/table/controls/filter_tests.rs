@@ -127,6 +127,30 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
 }
 
 #[test]
+fn a_full_range_keeps_missing_values_but_excludes_nan_until_reset() {
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), "value,id\n3.0,0\nNaN,1\n3.0,2\n,3\n").unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w.click(w.cell(0, 0), Modifiers::default());
+    action(&mut w, EditFilter);
+    click(&mut w, "Range");
+    click(&mut w, ("range-bin", 0usize));
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0, 2, 3]);
+
+    action(&mut w, EditFilter);
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0, 2, 3]);
+
+    action(&mut w, EditFilter);
+    click(&mut w, "reset-filter");
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0, 1, 2, 3]);
+}
+
+#[test]
 fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
     let mut w = window();
     w.click(w.cell(0, 1), Modifiers::default());

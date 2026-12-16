@@ -55,6 +55,21 @@ pub(super) struct FilterFields<'a> {
     pub high: &'a str,
 }
 
+/// Both fields are empty for a cleared draft and for a selection spanning
+/// the whole histogram. Only the latter is a range predicate (it excludes NaN).
+#[derive(Clone, Copy, Default)]
+pub(super) enum RangeSource {
+    #[default]
+    Fields,
+    Selection,
+}
+
+impl RangeSource {
+    pub fn active(self, low: &str, high: &str) -> bool {
+        matches!(self, Self::Selection) || !low.trim().is_empty() || !high.trim().is_empty()
+    }
+}
+
 /// Display labels and membership are derived together from a single facet.
 /// The source retains full literals for searching and applying selections.
 pub(super) struct ChoiceRow {
@@ -68,6 +83,7 @@ pub(super) struct ChoiceRow {
 pub(super) struct Draft {
     pub mode: Mode,
     pub missing: MissingPolicy,
+    pub range: RangeSource,
     excluded: bool,
     values: BTreeSet<String>,
     facet: Option<Arc<FilterChoices>>,
@@ -81,6 +97,7 @@ impl Default for Draft {
         Self {
             mode: Mode::Missing,
             missing: MissingPolicy::Include,
+            range: RangeSource::Fields,
             excluded: true,
             facet: None,
             rows: Vec::new(),
@@ -119,6 +136,7 @@ impl Draft {
             }
             FilterCondition::Range { min, max } => {
                 draft.mode = Mode::Range;
+                draft.range = RangeSource::Selection;
                 fields.low = min.as_deref().unwrap_or_default();
                 fields.high = max.as_deref().unwrap_or_default();
             }
@@ -304,7 +322,7 @@ impl Draft {
                 mode: self.comparison,
                 case_sensitive: self.case_sensitive,
             }),
-            Mode::Range if !fields.low.trim().is_empty() || !fields.high.trim().is_empty() => {
+            Mode::Range if self.range.active(fields.low, fields.high) => {
                 let bound = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
                 Some(FilterCondition::Range {
                     min: bound(fields.low),

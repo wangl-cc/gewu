@@ -45,7 +45,7 @@ pub(crate) fn filter_description(filter: &gewu_core::Filter) -> String {
             (Some(a), Some(b)) => format!("{} to {} inclusive", value_preview(a), value_preview(b)),
             (Some(a), None) => format!("At least {}", value_preview(a)),
             (None, Some(b)) => format!("At most {}", value_preview(b)),
-            (None, None) => "All values".into(),
+            (None, None) => "Full range (excludes NaN)".into(),
         },
         FilterCondition::Text {
             text,

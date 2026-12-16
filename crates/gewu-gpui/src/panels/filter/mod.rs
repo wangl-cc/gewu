@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use super::{
     charts,
-    draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode},
+    draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode, RangeSource},
     row,
 };
 
@@ -143,6 +143,7 @@ impl FilterEditor {
                             != Some(input.read(cx).value().as_ref())
                     {
                         editor.brushed_bounds[index] = None;
+                        editor.draft.range = RangeSource::Fields;
                     }
                     if matches!(
                         event,
@@ -280,7 +281,7 @@ impl FilterEditor {
         };
         let low = self.low.read(cx).value();
         let high = self.high.read(cx).value();
-        if low.is_empty() && high.is_empty() {
+        if !self.draft.range.active(&low, &high) {
             return BinEdges::default();
         }
         let first = if low.is_empty() {
@@ -363,18 +364,19 @@ impl FilterEditor {
         let high = last
             .and_then(|i| histogram.ranges.get(i))
             .map(|bin| bound(&bin.max));
+        self.draft.range = RangeSource::Selection;
         for (index, (input, edit)) in [(&self.low, low), (&self.high, high)]
             .into_iter()
             .enumerate()
         {
-            if let Some(exact) = edit
-                && input.read(cx).value().as_ref() != exact
-            {
+            if let Some(exact) = edit {
                 self.brushed_bounds[index] = Some(exact.clone());
-                input.update(cx, |input, cx| input.set_value(exact, window, cx));
-                cx.notify();
+                if input.read(cx).value().as_ref() != exact {
+                    input.update(cx, |input, cx| input.set_value(exact, window, cx));
+                }
             }
         }
+        cx.notify();
     }
 
     fn select_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -388,6 +390,7 @@ impl FilterEditor {
 
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.draft.reset();
+        self.brushed_bounds = [None, None];
         let modes = Draft::modes(
             self.column.capabilities,
             self.draft.facet().is_some_and(|f| f.values.is_some()),
