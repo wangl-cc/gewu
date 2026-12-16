@@ -1,7 +1,7 @@
-use gpui_kit::{Modifiers, test::TestWindowExt};
+use gpui_kit::{Modifiers, base::actions::Cancel, test::TestWindowExt};
 
 use super::{TableWindow, action, click, window};
-use crate::actions::{DismissPanelOrFind, EditSort};
+use crate::actions::EditSort;
 
 #[test]
 fn leaving_the_window_closes_the_sort_picker_without_changing_its_draft() {
@@ -81,14 +81,14 @@ fn dismissing_a_sort_menu_returns_key_input_to_the_summary() {
     w.ui.update(|window, cx| window.right_click(("sort-column", 0usize), cx));
     w.settle();
     w.ui.update(|window, _| assert!(window.find("popup-menu").visible()));
-    action(&mut w, DismissPanelOrFind);
+    action(&mut w, Cancel);
     w.ui.update(|window, cx| {
         assert!(window.try_find("popup-menu").is_none());
         assert!(window.find("sort-summary").visible());
         let focus = w.table.read(cx).controls.panel_focus.clone();
         assert!(focus.contains_focused(window, cx));
     });
-    action(&mut w, DismissPanelOrFind);
+    action(&mut w, Cancel);
     w.ui.update(|window, cx| {
         assert!(window.try_find("sort-summary").is_none());
         assert!(w.table.read(cx).focus.is_focused(window));

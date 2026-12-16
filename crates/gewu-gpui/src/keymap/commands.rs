@@ -1,6 +1,9 @@
 //! Public command identifiers are independent of GPUI's internal action names.
 //! A command can have no default on a desktop and still be configurable there.
-use gpui_kit::{Action, OperatingSystem, base::input};
+use gpui_kit::{
+    Action, OperatingSystem,
+    base::{actions::Cancel, input},
+};
 
 use super::{Shortcut, context::*};
 use crate::{actions::*, shell::*};
@@ -61,7 +64,8 @@ pub(super) fn all(os: OperatingSystem) -> Vec<Command> {
         command("gewu::FindPrevious", &FindPrevious, DOCUMENT, &[
             "secondary-shift-g",
         ]),
-        command("input::Escape", &DismissPanelOrFind, DOCUMENT, &["escape"]),
+        // Route every binding through the focused component before the document fallback.
+        command("input::Escape", &Cancel, DOCUMENT, &["escape"]),
         command("gewu::ExportTable", &ExportTable, DOCUMENT, &[
             "secondary-shift-e",
         ]),

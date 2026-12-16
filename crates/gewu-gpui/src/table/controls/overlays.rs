@@ -67,6 +67,13 @@ impl OpenMenu {
 }
 
 impl TableView {
+    pub(crate) fn has_modal_panel(&self) -> bool {
+        matches!(
+            self.controls.panel(),
+            Some(Panel::Columns(_) | Panel::ConfirmHide(_))
+        )
+    }
+
     /// Close the open menu and panel without moving focus.
     pub(crate) fn dismiss_panels(&mut self, cx: &mut Context<Self>) {
         let menu = self.controls.menu.take();
@@ -120,8 +127,7 @@ impl TableView {
         }
     }
 
-    /// The document command can reach us without the popup's own Escape handler.
-    /// Dismiss one level and return focus to the control underneath it.
+    /// Fallback for overlays that did not handle Cancel along the focus path.
     pub(in crate::table) fn dismiss_overlay(
         &mut self,
         window: &mut Window,
@@ -129,8 +135,6 @@ impl TableView {
     ) -> bool {
         if self.dismiss_menu(window, cx) {
             cx.notify();
-        } else if matches!(self.controls.panel, Some(Panel::ConfirmHide(_))) {
-            self.dismiss_hide(window, cx);
         } else if self.controls.panel.is_some() {
             self.close_panel(window, cx);
         } else {

@@ -1,13 +1,36 @@
 use std::sync::Arc;
 
-use gpui_kit::{ElementId, Modifiers, test::TestWindowExt};
+use gpui_kit::{ElementId, Modifiers, base::actions::Cancel, test::TestWindowExt};
 
 use super::{TableWindow, action, click, move_column, window};
 use crate::{
-    actions::{DismissPanelOrFind, EditFilter, ManageColumns},
+    actions::{EditFilter, ManageColumns},
     table::columns::fixture::col,
     ui_fixture::tab_to,
 };
+
+#[test]
+fn columns_dialog_suspends_document_commands_until_dismissed() {
+    let mut w = window();
+    action(&mut w, ManageColumns);
+    w.keys("secondary-f");
+    w.ui.update(|window, cx| window.input("marker", cx));
+    w.settle();
+    w.ui.update(|window, cx| {
+        assert!(window.try_find("close-find").is_none());
+        assert_eq!(window.find("dialog-title").label(), Some("Visible columns"));
+        assert!(!window.is_action_available(&EditFilter, cx));
+    });
+    action(&mut w, EditFilter);
+    w.ui.update(|window, _| assert!(window.try_find("filter-editor").is_none()));
+    w.keys("escape");
+    w.keys("secondary-f");
+    w.type_in_find("marker");
+    w.ui.update(|window, cx| {
+        assert!(window.find("close-find").visible());
+        assert!(window.is_action_available(&EditFilter, cx));
+    });
+}
 
 #[test]
 fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
@@ -63,6 +86,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
         w.ui.update(|window, cx| window.dispatch_action(Box::new(ManageColumns), cx));
         w.ui.update(|window, cx| window.click(("toggle-column", group.into_raw() as usize), cx));
         w.ui.update(|window, cx| window.click("confirm-hide", cx));
+        w.ui.update(|window, cx| window.click("close-dialog", cx));
         w.ui.update(|window, cx| window.dispatch_action(Box::new(EditFilter), cx));
         assert!(
             w.read(|t| t.data.queries().is_running() && t.filter_panel_column() == Some(group))
@@ -119,8 +143,11 @@ fn dismissing_a_hide_confirmation_keeps_the_columns_dialog() {
     w.filter_by_cell(0, 0);
     action(&mut w, ManageColumns);
     click(&mut w, "all-columns");
-    w.ui.update(|window, _| assert!(window.find("confirm-hide").visible()));
-    action(&mut w, DismissPanelOrFind);
+    w.ui.update(|window, cx| {
+        assert!(window.find("confirm-hide").visible());
+        assert!(!window.is_action_available(&EditFilter, cx));
+    });
+    action(&mut w, Cancel);
     w.ui.update(|window, _| {
         assert_eq!(window.find("dialog-title").label(), Some("Visible columns"));
         assert_eq!(window.find("all-columns").checked(), Some(true));

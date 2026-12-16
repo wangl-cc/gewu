@@ -62,7 +62,7 @@ Gewu reads the file at launch and reports unusable entries.
 | Show Row Numbers | `gewu::ToggleRowNumbers` | Command-Option-R | Ctrl+Alt+R |
 | Export… | `gewu::ExportTable` | Command-Shift-E | Ctrl+Shift+E |
 
-The dismiss command closes one level at a time. For example, cancelling a hide confirmation from Visible columns returns to that list. With no overlay, it clears an open Find and focuses the grid.
+The dismiss command closes one level at a time. For example, cancelling a hide confirmation from Visible columns returns to that list. While either dialog is open, it handles dismissal and its own controls, and other document commands are unavailable. With no overlay, dismissal clears an open Find and focuses the grid.
 
 Some Linux desktops reserve Ctrl+Alt+L for locking the screen.
 

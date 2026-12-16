@@ -5,7 +5,7 @@ use gpui_kit::{
     ClipboardItem, Keystroke, TestAppContext, VisualTestContext, base::input, test::TestWindowExt,
 };
 
-use crate::{platform::RecentDocuments, preferences::Preferences, shell};
+use crate::{actions::EditSort, platform::RecentDocuments, preferences::Preferences, shell};
 
 fn with_document(json: &str, run: impl FnOnce(&mut VisualTestContext, &TestAppContext)) {
     let app = TestAppContext::single();
@@ -167,4 +167,48 @@ fn find_and_dismiss_use_document_shortcuts_even_with_the_field_focused() {
             assert!(!searching(ui));
         });
     }
+}
+
+#[test]
+fn remapped_dismiss_closes_range_settings_without_discarding_the_filter() {
+    with_document(r#"{"input::Escape":["secondary-j"]}"#, |ui, app| {
+        press(ui, "right");
+        press(ui, "secondary-alt-f");
+        ui.update(|w, cx| w.click("Range", cx));
+        ui.run_until_parked();
+        ui.update(|w, cx| w.click(("range-bin", 0usize), cx));
+        ui.update(|w, cx| w.click("range-display-options", cx));
+        ui.update(|w, cx| w.click("filter-log-counts", cx));
+        ui.update(|w, _| assert_eq!(w.find("filter-log-counts").checked(), Some(true)));
+        press(ui, "secondary-j");
+        ui.update(|w, cx| {
+            assert!(w.try_find("filter-log-counts").is_none());
+            assert!(w.find("filter-editor").visible());
+            w.click("apply-filter", cx);
+        });
+        ui.run_until_parked();
+        press(ui, "secondary-a");
+        press(ui, "secondary-c");
+        let text = app.read_from_clipboard().unwrap().text().unwrap();
+        assert_eq!(text.lines().collect::<Vec<_>>(), ["keep\t2\tplain"]);
+    });
+}
+
+#[test]
+fn remapped_dismiss_closes_the_column_picker_before_the_sort_summary() {
+    with_document(r#"{"input::Escape":["secondary-j"]}"#, |ui, _| {
+        ui.update(|w, cx| w.dispatch_action(Box::new(EditSort), cx));
+        ui.run_until_parked();
+        ui.update(|w, cx| w.click("add-sort", cx));
+        ui.update(|w, cx| w.input("score", cx));
+        ui.run_until_parked();
+        ui.update(|w, _| assert_eq!(w.find("add-sort").expanded(), Some(true)));
+        press(ui, "secondary-j");
+        ui.update(|w, _| {
+            assert_eq!(w.find("add-sort").expanded(), Some(false));
+            assert!(w.find("sort-summary").visible());
+        });
+        press(ui, "secondary-j");
+        ui.update(|w, _| assert!(w.try_find("sort-summary").is_none()));
+    });
 }

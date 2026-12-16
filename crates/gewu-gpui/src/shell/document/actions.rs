@@ -15,6 +15,15 @@ impl Document {
     /// Import options are available even if the first load failed. Other commands
     /// need a table and follow its current state in both menus and shortcuts.
     pub(super) fn bind_actions(&self, mut view: Div, cx: &mut Context<Self>) -> Div {
+        // The dialog and its children own input, including Cancel. Unregistering
+        // document commands also keeps menu availability in step with shortcuts.
+        if self
+            .table
+            .as_ref()
+            .is_some_and(|table| table.read(cx).has_modal_panel())
+        {
+            return view;
+        }
         if self.header_available {
             view = view.on_action(
                 cx.listener(|this, _: &ImportOptions, w, cx| this.import_options(w, cx)),
@@ -48,7 +57,7 @@ impl Document {
             .on_action(move |_: &GetInfo, _, cx| {
                 info::open(info_table.read(cx).snapshot().dataset(), cx);
             })
-            .on_action(move |_: &actions::DismissPanelOrFind, window, cx| {
+            .on_action(move |_: &base::actions::Cancel, window, cx| {
                 if !escape_table.update(cx, |table, cx| table.dismiss(window, cx)) {
                     cx.propagate();
                 }

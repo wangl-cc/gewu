@@ -325,7 +325,7 @@ impl Render for FindController {
                     cx,
                 )
                 .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(crate::actions::DismissPanelOrFind), cx)
+                    window.dispatch_action(Box::new(base::actions::Cancel), cx)
                 }),
             );
         }
