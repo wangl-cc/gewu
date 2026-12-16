@@ -134,3 +134,24 @@ fn a_settings_write_leaves_malformed_or_locked_files_untouched() {
     assert!(save_to(&path, &initial, &edited).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"{}");
 }
+
+#[test]
+fn failed_save_keeps_the_last_good_session_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let app = gpui_kit::TestAppContext::single();
+    app.update(|cx| {
+        let before = Preferences {
+            font_size: 17.,
+            ..Preferences::default()
+        };
+        cx.set_global(before);
+        cx.set_global(crate::preferences::SettingsPath(path.clone()));
+        fs::write(&path, b"{broken").unwrap();
+        Preferences::update(cx, |p| p.last_export_format = FileType::Xlsx);
+        assert_eq!(Preferences::get(cx).font_size, before.font_size);
+        assert!(Preferences::get(cx) == before);
+        assert_eq!(fs::read(&path).unwrap(), b"{broken");
+    });
+    app.quit();
+}

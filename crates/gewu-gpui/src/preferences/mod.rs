@@ -75,13 +75,16 @@ impl Default for Preferences {
 
 impl Global for Preferences {}
 
-struct SaveChanges;
-impl Global for SaveChanges {}
+struct SettingsPath(std::path::PathBuf);
+impl Global for SettingsPath {}
 
 pub(crate) fn init(cx: &mut App) {
-    let prefs = file::load();
-    cx.set_global(prefs);
-    cx.set_global(SaveChanges);
+    if let Some(path) = crate::platform::storage::settings_path() {
+        cx.set_global(file::load_from(&path));
+        cx.set_global(SettingsPath(path));
+    } else {
+        cx.set_global(Preferences::default());
+    }
 }
 
 impl Preferences {
@@ -96,16 +99,19 @@ impl Preferences {
         if before == after {
             return;
         }
-        if cx.has_global::<SaveChanges>() {
-            after = file::save(&before, &after).unwrap_or_else(|error| {
-                cx.show_system_notification(SystemNotification {
-                    tag: "preferences".into(),
-                    title: "Could not save settings".into(),
-                    body: error.into(),
-                    actions: Vec::new(),
-                });
-                file::load()
-            });
+        if let Some(SettingsPath(path)) = cx.try_global::<SettingsPath>() {
+            after = match file::save_to(path, &before, &after) {
+                Ok(saved) => saved,
+                Err(error) => {
+                    cx.show_system_notification(SystemNotification {
+                        tag: "preferences".into(),
+                        title: "Could not save settings".into(),
+                        body: error.into(),
+                        actions: Vec::new(),
+                    });
+                    return;
+                }
+            };
         }
         cx.set_global(after);
         if before.high_contrast != after.high_contrast

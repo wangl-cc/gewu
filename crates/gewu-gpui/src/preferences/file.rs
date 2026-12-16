@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::platform::storage::{read_json, settings_path, update_json_at};
+use crate::platform::storage::{read_json, update_json_at};
 
 const FORMATS: &[(&str, FileType)] = &[
     ("parquet", FileType::Parquet),
@@ -73,14 +73,7 @@ fn decode_theme(
         .unwrap_or(fallback)
 }
 
-pub(super) fn load() -> Preferences {
-    settings_path()
-        .as_deref()
-        .map(load_from)
-        .unwrap_or_default()
-}
-
-fn load_from(path: &Path) -> Preferences {
+pub(super) fn load_from(path: &Path) -> Preferences {
     decode(read_json(path).ok().flatten().unwrap_or_default())
 }
 
@@ -130,14 +123,11 @@ fn decode(file: SettingsFile) -> Preferences {
     }
 }
 
-pub(super) fn save(before: &Preferences, prefs: &Preferences) -> Result<Preferences, String> {
-    let Some(path) = settings_path() else {
-        return Ok(*prefs);
-    };
-    save_to(&path, before, prefs)
-}
-
-fn save_to(path: &Path, before: &Preferences, after: &Preferences) -> Result<Preferences, String> {
+pub(super) fn save_to(
+    path: &Path,
+    before: &Preferences,
+    after: &Preferences,
+) -> Result<Preferences, String> {
     // Toggle actions have already run against the values shown to this user.
     // Replay only their effects so a stale window cannot undo another writer's edits.
     let file = update_json_at(path, |path| {
