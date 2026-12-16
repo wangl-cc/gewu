@@ -155,11 +155,11 @@ impl TableView {
             .trigger(crate::ui::status_trigger(id, mark, label, open, cx))
             .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
                 if *open {
-                    t.focus_panel(w, cx);
-                    t.controls.panel = Some(match summary {
+                    let panel = match summary {
                         Summary::Filters => Panel::Filters,
                         Summary::Sorts => Panel::Sort,
-                    });
+                    };
+                    t.open_panel(panel, w, cx);
                 } else if t.open_summary() == Some(summary) {
                     t.close_panel(w, cx);
                 }

@@ -311,12 +311,8 @@ impl TableView {
                 px(HEADER_HEIGHT + layout.vertical.row_top(cell.row.0 + 1) as f32 + 4.),
             );
         self.set_selection(Some(Selection::single(cell)), cx);
-        self.focus_panel(window, cx);
-        self.controls.panel = Some(Panel::Cell {
-            anchor,
-            value: value.into_text(),
-        });
-        cx.notify();
+        let value = value.into_text();
+        self.open_panel(Panel::Cell { anchor, value }, window, cx);
     }
 
     pub(super) fn cell_panel(

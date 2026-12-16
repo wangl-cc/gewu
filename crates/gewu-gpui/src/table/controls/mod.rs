@@ -169,6 +169,18 @@ impl TableView {
         }
     }
 
+    /// Show `panel` in place of any open panel or menu. Every panel but a filter editor,
+    /// which focuses its own field, takes the shared panel focus so keys stay inside it.
+    fn open_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        let focuses_itself = matches!(panel, Panel::Filter { .. });
+        self.controls.menu = None;
+        self.controls.panel = Some(panel);
+        if !focuses_itself {
+            self.focus_panel(window, cx);
+        }
+        cx.notify();
+    }
+
     fn focus_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let handle = self
             .controls
@@ -222,13 +234,15 @@ impl TableView {
                 }
             },
         );
-        self.controls.menu = None;
-        self.controls.panel = Some(Panel::Filter {
-            column: id,
-            editor,
-            _events: events,
-        });
-        cx.notify();
+        self.open_panel(
+            Panel::Filter {
+                column: id,
+                editor,
+                _events: events,
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn filter_panel_column(&self) -> Option<ColumnId> {

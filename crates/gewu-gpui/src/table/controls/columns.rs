@@ -75,15 +75,13 @@ impl TableView {
                 cx.notify();
             }
         });
-        self.focus_panel(window, cx);
-        self.controls.menu = None;
-        self.controls.panel = Some(Panel::Columns(ColumnList {
+        let list = ColumnList {
             search,
             _events: events,
             scroll: ScrollHandle::default(),
             edge: base::AutoScroll::default(),
-        }));
-        cx.notify();
+        };
+        self.open_panel(Panel::Columns(list), window, cx);
     }
 
     pub(super) fn columns_panel(
@@ -461,9 +459,7 @@ impl TableView {
             return;
         };
         if let Some(list) = confirm.return_to.take() {
-            self.controls.panel = Some(Panel::Columns(list));
-            self.focus_panel(window, cx);
-            cx.notify();
+            self.open_panel(Panel::Columns(list), window, cx);
         } else {
             self.close_panel(window, cx);
         }
@@ -493,14 +489,12 @@ impl TableView {
                 Some(Panel::Columns(list)) => Some(list),
                 _ => None,
             };
-            self.controls.menu = None;
-            self.controls.panel = Some(Panel::ConfirmHide(HideConfirmation {
+            let confirmation = HideConfirmation {
                 ids,
                 skip_future: false,
                 return_to,
-            }));
-            self.focus_panel(window, cx);
-            cx.notify();
+            };
+            self.open_panel(Panel::ConfirmHide(confirmation), window, cx);
         } else {
             self.edit_columns(ColumnEdit::Hide(ids), cx);
         }

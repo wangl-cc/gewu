@@ -28,10 +28,7 @@ const SUMMARY_WIDTH: Pixels = px(280.);
 
 impl TableView {
     pub(crate) fn open_sort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.focus_panel(window, cx);
-        self.controls.panel = Some(Panel::Sort);
-        self.controls.menu = None;
-        cx.notify();
+        self.open_panel(Panel::Sort, window, cx);
     }
 
     pub(super) fn set_direction(
