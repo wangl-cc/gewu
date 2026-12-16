@@ -55,8 +55,8 @@ pub(super) struct FilterFields<'a> {
     pub high: &'a str,
 }
 
-/// Both fields are empty for a cleared draft and for a selection spanning
-/// the whole histogram. Only the latter is a range predicate (it excludes NaN).
+/// A brush can select the entire plot even when neither field has a bound.
+/// Keep that selection visible independently of whether it filters any values.
 #[derive(Clone, Copy, Default)]
 pub(super) enum RangeSource {
     #[default]
@@ -65,8 +65,19 @@ pub(super) enum RangeSource {
 }
 
 impl RangeSource {
-    pub fn active(self, low: &str, high: &str) -> bool {
+    pub fn visible(self, low: &str, high: &str) -> bool {
         matches!(self, Self::Selection) || !low.trim().is_empty() || !high.trim().is_empty()
+    }
+
+    fn condition(self, fields: FilterFields<'_>, floating_point: bool) -> Option<FilterCondition> {
+        let bound = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
+        let min = bound(fields.low);
+        let max = bound(fields.high);
+        // Only a floating-point range can reject a present value (NaN)
+        // without either bound. Missing values are handled independently.
+        let excludes_nan = floating_point && matches!(self, Self::Selection);
+        (min.is_some() || max.is_some() || excludes_nan)
+            .then_some(FilterCondition::Range { min, max })
     }
 }
 
@@ -308,7 +319,7 @@ impl Draft {
         };
     }
 
-    pub fn filter(&self, fields: FilterFields<'_>) -> Option<Filter> {
+    pub fn filter(&self, fields: FilterFields<'_>, floating_point: bool) -> Option<Filter> {
         if self.missing == MissingPolicy::Only {
             return Some(Filter::OnlyNulls);
         }
@@ -322,13 +333,7 @@ impl Draft {
                 mode: self.comparison,
                 case_sensitive: self.case_sensitive,
             }),
-            Mode::Range if self.range.active(fields.low, fields.high) => {
-                let bound = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
-                Some(FilterCondition::Range {
-                    min: bound(fields.low),
-                    max: bound(fields.high),
-                })
-            }
+            Mode::Range => self.range.condition(fields, floating_point),
             _ => None,
         };
         condition

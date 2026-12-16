@@ -95,7 +95,7 @@ impl Render for FilterEditor {
             panel = panel.child(Self::note(self.draft.exact_description(), cx));
         } else if let Some(filter) = applied {
             panel = panel.child(Self::note(
-                crate::ui::preview::filter_description(filter),
+                crate::ui::preview::filter_description(&self.column, filter),
                 cx,
             ));
         }

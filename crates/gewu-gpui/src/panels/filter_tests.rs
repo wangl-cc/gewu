@@ -212,7 +212,7 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
         Filter::range(Some(chosen.clone()), Some(chosen.clone()), false),
         Filter::exact(vec![chosen, "early\nnewline".into()], true, true),
     ] {
-        let description = filter_description(&filter);
+        let description = filter_description(&snapshot.dataset().column_infos()[0], &filter);
         assert!(description.len() < 240 && !description.contains(['\r', '\n']));
         assert!(description.contains('…') && description.contains("missing"));
     }

@@ -193,7 +193,7 @@ impl TableView {
                 continue;
             };
             let raw = id.into_raw() as usize;
-            let description = crate::ui::preview::filter_description(&entry.filter);
+            let description = crate::ui::preview::filter_description(column, &entry.filter);
             let edit = compact::row_button(
                 ("edit-filter", raw),
                 format!("Edit filter on {}, {description}", column.name),

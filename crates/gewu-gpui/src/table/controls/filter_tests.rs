@@ -127,6 +127,65 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
 }
 
 #[test]
+fn a_full_integer_range_leaves_only_the_missing_value_policy() {
+    use gewu_core::Filter;
+
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), "value,id\n3,0\n3,1\n,2\n").unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    for (policy, expected, rows) in [
+        ("exclude-missing", Some(Filter::NotNull), vec![0, 1]),
+        ("include-missing", None, vec![0, 1, 2]),
+    ] {
+        w.click(w.cell(0, 0), Modifiers::default());
+        action(&mut w, EditFilter);
+        click(&mut w, "Range");
+        click(&mut w, ("range-bin", 0usize));
+        click(&mut w, policy);
+        click(&mut w, "apply-filter");
+        assert_eq!(w.source_rows(), rows);
+        let applied = w.read(|t| {
+            t.data
+                .applied_query()
+                .filters
+                .first()
+                .map(|f| f.filter.clone())
+        });
+        assert_eq!(applied, expected);
+        w.ui.update(|window, _| {
+            assert_eq!(
+                window.try_find("filter-count").is_some(),
+                expected.is_some()
+            )
+        });
+    }
+}
+
+#[test]
+fn selecting_all_log_bins_keeps_the_positive_finite_domain() {
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(
+        file.path(),
+        "value,id\n3.0,0\n-1.0,1\n0.0,2\nNaN,3\n,4\ninf,5\n",
+    )
+    .unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w.click(w.cell(0, 0), Modifiers::default());
+    action(&mut w, EditFilter);
+    click(&mut w, "Range");
+    click(&mut w, "range-display-options");
+    click(&mut w, "filter-log-bins");
+    w.keys("escape");
+    click(&mut w, ("range-bin", 0usize));
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0, 4]);
+}
+
+#[test]
 fn a_full_range_keeps_missing_values_but_excludes_nan_until_reset() {
     let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     std::fs::write(file.path(), "value,id\n3.0,0\nNaN,1\n3.0,2\n,3\n").unwrap();

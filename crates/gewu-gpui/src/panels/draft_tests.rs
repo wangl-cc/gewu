@@ -31,14 +31,14 @@ fn deselect_all_includes_missing_and_retains_distinct_utf8_literals() {
     let Some(Filter::Condition {
         condition: FilterCondition::Exact { values, exclude },
         include_nulls,
-    }) = draft.filter(FilterFields::default())
+    }) = draft.filter(FilterFields::default(), false)
     else {
         panic!("expected exact condition")
     };
     assert_eq!(values, ["", "e\u{301}", "é"]);
     assert!(!exclude && !include_nulls);
     draft.select_all(true);
-    assert_eq!(draft.filter(FilterFields::default()), None);
+    assert_eq!(draft.filter(FilterFields::default(), false), None);
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn selecting_some_values_leaves_the_others_and_missing_values_as_they_were() {
     draft.set_facet(Some(facet.clone()));
     draft.select_values(&facet, &[0, 1], false);
     assert_eq!(
-        draft.filter(FilterFields::default()),
+        draft.filter(FilterFields::default(), false),
         Some(Filter::exact(
             vec!["alpha".into(), "alpine".into()],
             true,
@@ -58,13 +58,13 @@ fn selecting_some_values_leaves_the_others_and_missing_values_as_they_were() {
     draft.select_all(false);
     draft.select_values(&facet, &[1], true);
     assert_eq!(
-        draft.filter(FilterFields::default()),
+        draft.filter(FilterFields::default(), false),
         Some(Filter::exact(vec!["alpine".into()], false, false))
     );
     draft.toggle(&facet, 2);
     draft.select_values(&facet, &[1, 2], false);
     assert_eq!(
-        draft.filter(FilterFields::default()),
+        draft.filter(FilterFields::default(), false),
         Some(Filter::exact(Vec::new(), false, false))
     );
 }
@@ -76,7 +76,7 @@ fn editing_text_keeps_the_requested_comparison_and_significant_spaces() {
     assert_eq!(fields.text, "old");
     fields.text = " New ";
     assert_eq!(
-        draft.filter(fields),
+        draft.filter(fields, false),
         Some(Filter::text(" New ".into(), TextMatch::Equals, true, false))
     );
 }
@@ -88,11 +88,11 @@ fn switching_modes_submits_only_the_active_fields_and_retains_exact_bounds() {
     draft.mode = Mode::Text;
     fields.text = "town";
     assert_eq!(
-        draft.filter(fields),
+        draft.filter(fields, false),
         Some(Filter::contains("town".into(), false, false))
     );
     draft.mode = Mode::Range;
-    assert_eq!(draft.filter(fields), Some(requested));
+    assert_eq!(draft.filter(fields, false), Some(requested));
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn choosing_a_value_after_only_missing_keeps_missing_and_the_chosen_value() {
     draft.set_facet(Some(facet.clone()));
     draft.toggle(&facet, 0);
     assert_eq!(
-        draft.filter(fields),
+        draft.filter(fields, false),
         Some(Filter::exact(vec!["v".into()], false, true))
     );
 }
@@ -182,12 +182,12 @@ fn replacing_the_facet_rebinds_checks_and_preserves_off_list_selections() {
     draft.select_values(&first, &[0], true);
     assert!(!draft.value_checked(0));
     assert!(draft.value_checked(1));
-    assert_eq!(draft.filter(fields).as_ref(), Some(&applied));
+    assert_eq!(draft.filter(fields, false).as_ref(), Some(&applied));
 
     draft.toggle(&reordered, 1);
     assert!(!draft.value_checked(1));
     assert_eq!(
-        draft.filter(fields),
+        draft.filter(fields, false),
         Some(Filter::exact(vec!["hidden".into()], false, true))
     );
 }

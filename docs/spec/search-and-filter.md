@@ -42,7 +42,9 @@ Previously selected values absent from those rows stay in the filter but disappe
 
 Range charts take their domain and counts from the same rows, on linear and logarithmic scales. Only other columns’ filters can narrow the axis. An empty result stays empty. Selecting bins applies their exact inclusive bounds. Linear floating-point charts prefer decimal cuts where they fit without merging bins. Each cut belongs to the bin on its right. The bin on its left uses the exact representable value immediately below the cut as its inclusive maximum.
 
-Selecting the entire chart applies a range with both ends open. It excludes `NaN` and respects the separate missing-value setting. Reset clears the range and restores all values.
+Selecting all bins on a linear chart leaves both ends open. On a floating-point column this excludes `NaN` and includes both infinities. On other columns it leaves no range condition. Selecting all bins on a Log10 chart keeps the exact minimum and maximum positive finite values shown, excluding zero, negative values, infinities and `NaN`.
+
+The missing-value setting applies separately in both cases. With no range condition, excluding missing values keeps only present values and including them removes the filter. Reset clears the range and restores all values.
 
 ## Inspector statistics
 

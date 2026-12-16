@@ -91,7 +91,7 @@ impl TableView {
                 format!(
                     "{} · {}",
                     column.technical_type,
-                    crate::ui::preview::filter_description(&f.filter)
+                    crate::ui::preview::filter_description(column, &f.filter)
                 )
             })
             .unwrap_or_else(|| column.technical_type.clone());

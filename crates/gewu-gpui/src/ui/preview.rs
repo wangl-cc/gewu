@@ -30,7 +30,10 @@ pub(crate) fn value_preview(value: &str) -> SharedString {
     }
 }
 
-pub(crate) fn filter_description(filter: &gewu_core::Filter) -> String {
+pub(crate) fn filter_description(
+    column: &gewu_core::ColumnInfo,
+    filter: &gewu_core::Filter,
+) -> String {
     use gewu_core::{Filter, FilterCondition, TextMatch};
     let (condition, missing) = match filter {
         Filter::OnlyNulls => return "Only missing values".into(),
@@ -45,7 +48,8 @@ pub(crate) fn filter_description(filter: &gewu_core::Filter) -> String {
             (Some(a), Some(b)) => format!("{} to {} inclusive", value_preview(a), value_preview(b)),
             (Some(a), None) => format!("At least {}", value_preview(a)),
             (None, Some(b)) => format!("At most {}", value_preview(b)),
-            (None, None) => "Full range (excludes NaN)".into(),
+            (None, None) if column.floating_point => "Full range (excludes NaN)".into(),
+            (None, None) => "Full range".into(),
         },
         FilterCondition::Text {
             text,

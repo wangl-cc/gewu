@@ -196,11 +196,14 @@ impl FilterEditor {
     }
 
     fn current_filter(&self, cx: &App) -> Option<Filter> {
-        self.draft.filter(FilterFields {
-            text: &self.text.read(cx).value(),
-            low: &self.low.read(cx).value(),
-            high: &self.high.read(cx).value(),
-        })
+        self.draft.filter(
+            FilterFields {
+                text: &self.text.read(cx).value(),
+                low: &self.low.read(cx).value(),
+                high: &self.high.read(cx).value(),
+            },
+            self.column.floating_point,
+        )
     }
 
     pub(crate) fn set_snapshot(&mut self, snapshot: AppliedView, cx: &mut Context<Self>) {
@@ -281,7 +284,7 @@ impl FilterEditor {
         };
         let low = self.low.read(cx).value();
         let high = self.high.read(cx).value();
-        if !self.draft.range.active(&low, &high) {
+        if !self.draft.range.visible(&low, &high) {
             return BinEdges::default();
         }
         let first = if low.is_empty() {

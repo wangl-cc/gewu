@@ -18,8 +18,23 @@ fn integers(values: impl Iterator<Item = u64>) -> AppliedView {
 }
 
 #[test]
+fn only_floating_point_range_descriptions_mention_nan() {
+    use crate::ui::preview::filter_description;
+
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), "count,price\n1,1.5\n2,2.5\n").unwrap();
+    let dataset = Dataset::open(file.path()).unwrap();
+    let columns = dataset.column_infos();
+    let range = Filter::range(None, None, true);
+    assert!(!filter_description(&columns[0], &range).contains("NaN"));
+    assert!(filter_description(&columns[1], &range).contains("excludes NaN"));
+}
+
+#[test]
 fn clearing_the_last_typed_bound_removes_a_reopened_full_range() {
-    let snapshot = integers(0..=10);
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), "value\n1.5\n2.5\nNaN\n").unwrap();
+    let snapshot = AppliedView::new(Arc::new(Dataset::open(file.path()).unwrap()));
     let column = snapshot.dataset().column_infos()[0].clone();
     let app = filter_app();
     let initial = Filter::range(None, None, true);
