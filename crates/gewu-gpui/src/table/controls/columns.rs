@@ -63,10 +63,11 @@ pub(super) struct HideConfirmation {
 impl TableView {
     pub(crate) fn open_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let search = cx.new(|cx| {
-            let mut input = InputState::new(window, cx).placeholder("Find column");
+            let mut input =
+                InputState::new(window, cx).placeholder(crate::ui::messages::FIND_COLUMN);
             input.set_accessibility(
                 InputAccessibility::new(Some(Role::SearchInput))
-                    .with_label(Some("Find column".into())),
+                    .with_label(Some(crate::ui::messages::FIND_COLUMN.into())),
             );
             input
         });

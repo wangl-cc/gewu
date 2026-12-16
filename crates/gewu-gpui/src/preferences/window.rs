@@ -2,9 +2,11 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::{
-    panels::choice::{Choice, ChoiceField, ChoiceStyle},
-    ui::{button, checkbox, segment, segmented_radios, style::RoleStyles},
+use crate::ui::{
+    button, checkbox,
+    choice::{Choice, ChoiceField, ChoiceStyle},
+    segment, segmented_radios,
+    style::RoleStyles,
 };
 
 const CHOICE_WIDTH: Pixels = px(196.);
@@ -160,7 +162,7 @@ impl Render for Settings {
                             label,
                             options,
                             selected: Some(selected),
-                            searchable: false,
+                            search_prompt: None,
                         }
                         .element(window, cx, move |&theme, _, cx| {
                             Preferences::update(cx, |p| set_theme(p, theme));

@@ -1,6 +1,5 @@
 //! Inspector and filter controls over the table's applied snapshot.
 mod charts;
-pub(crate) mod choice;
 mod draft;
 mod filter;
 mod inspector;

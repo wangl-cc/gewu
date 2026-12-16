@@ -13,10 +13,10 @@ use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     keymap::context,
-    panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
     table::sort::SortEdit,
     theme::metrics,
     ui::{
+        choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
         compact, container,
         focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
@@ -80,7 +80,7 @@ impl TableView {
             },
             options,
             selected: replacing,
-            searchable: true,
+            search_prompt: Some(crate::ui::messages::FIND_COLUMN),
         }
         .element(window, cx, pick)
     }

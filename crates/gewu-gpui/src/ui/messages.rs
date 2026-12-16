@@ -1,5 +1,6 @@
 //! Interface wording shared across views: counts, numbers and format names.
-/// Format a display count with the English UI's digit grouping.
+pub(crate) const FIND_COLUMN: &str = "Find column";
+
 /// The name a file format goes by in the interface.
 pub(crate) fn format_name(format: gewu_core::FileType) -> &'static str {
     use gewu_core::FileType;
@@ -29,6 +30,7 @@ pub(crate) const NO_MATCHES: &str = "No matches";
 /// A checkbox over the items a search matches, which leaves the items it hides as they are.
 pub(crate) const ALL_MATCHING: &str = "All Matching";
 
+/// Format a display count with the English UI's digit grouping.
 pub(crate) fn format_count(n: u64) -> String {
     let mut text = n.to_string();
     let mut index = text.len();

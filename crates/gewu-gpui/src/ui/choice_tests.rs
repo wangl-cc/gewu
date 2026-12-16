@@ -2,10 +2,14 @@ use super::column_labels;
 
 #[test]
 fn generated_labels_avoid_real_names_even_after_reordering() {
-    let mut columns = crate::panels::tests::dataset().dataset().column_infos();
-    columns[0].name = "Source row".into();
-    columns[1].name = "Source row · column 1".into();
-    columns[2].name = "Source row · column 1 (2)".into();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("columns.csv");
+    std::fs::write(
+        &path,
+        "Source row,Source row · column 1,Source row · column 1 (2)\n",
+    )
+    .unwrap();
+    let columns = gewu_core::Dataset::open(path).unwrap().column_infos();
     let labels: Vec<_> = column_labels(columns.iter(), Some("Source row")).collect();
     let mut names = std::collections::HashSet::from(["Source row"]);
     for (_, label) in &labels {

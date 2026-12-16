@@ -1,6 +1,7 @@
 //! Shared low-level UI primitives styled with `GewuPalette`.
 mod button;
 mod checkbox;
+pub(crate) mod choice;
 pub(crate) mod compact;
 pub(crate) mod container;
 pub(crate) mod errors;

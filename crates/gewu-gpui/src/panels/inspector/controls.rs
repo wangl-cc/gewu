@@ -14,7 +14,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        use crate::panels::choice::{Choice, ChoiceField, ChoiceStyle, column_labels};
+        use crate::ui::choice::{Choice, ChoiceField, ChoiceStyle, column_labels};
 
         let columns = self
             .columns
@@ -44,7 +44,7 @@ impl Inspector {
             label: title,
             options,
             selected: Some(selected),
-            searchable: true,
+            search_prompt: Some(crate::ui::messages::FIND_COLUMN),
         }
         .element(window, cx, choose);
         if picker == Picker::Column {

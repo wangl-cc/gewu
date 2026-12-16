@@ -1,4 +1,4 @@
-//! Adapt the toolkit's searchable selector to choices derived from the current document.
+//! Searchable selectors shared by settings, sorting and the Inspector.
 use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::{
     component::{
@@ -89,7 +89,8 @@ pub(crate) struct ChoiceField<T> {
     pub label: &'static str,
     pub options: Vec<Choice<T>>,
     pub selected: Option<T>,
-    pub searchable: bool,
+    /// A search field is shown only when a prompt is supplied.
+    pub search_prompt: Option<&'static str>,
 }
 
 struct ChoiceControl<T: Clone + PartialEq + 'static> {
@@ -121,7 +122,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
                     window,
                     cx,
                 )
-                .searchable(self.searchable)
+                .searchable(self.search_prompt.is_some())
             });
             let changes = cx.subscribe_in(&select, window, move |_, _, event, window, cx| {
                 if let SelectEvent::Confirm(Some(value)) = event {
@@ -189,7 +190,9 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             .id(self.id)
             .accessibility_label(self.label)
             .placeholder(self.label)
-            .search_placeholder("Find column")
+            .when_some(self.search_prompt, |select, prompt| {
+                select.search_placeholder(prompt)
+            })
             .disabled(empty)
             .small()
             .border_0()
