@@ -283,7 +283,7 @@ impl Bound {
         )
     }
 
-    /// Lossless filter protocol text, independent of display formatting.
+    /// Lossless filter input text, independent of display formatting.
     pub(crate) fn filter_text(&self) -> String {
         match &self.inner.value {
             Value::Exact { literal, .. } => literal.filter_text(),

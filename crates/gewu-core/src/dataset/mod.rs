@@ -12,9 +12,6 @@ use crate::{
 };
 
 mod filter;
-mod info;
-
-pub use info::DatasetInfo;
 
 /// An immutable tabular dataset loaded into memory.
 pub struct Dataset {
@@ -131,6 +128,7 @@ impl Dataset {
         self.file_size
     }
 
+    /// Metadata and capabilities of every column in schema order, read without scanning rows.
     pub fn column_infos(&self) -> Vec<ColumnInfo> {
         self.schema
             .fields()
@@ -138,17 +136,6 @@ impl Dataset {
             .enumerate()
             .map(|(i, field)| ColumnInfo::from_field(ColumnId::new(i as u32), field))
             .collect()
-    }
-
-    pub fn info(&self) -> DatasetInfo {
-        DatasetInfo {
-            path: self.source_path.display().to_string(),
-            row_count: self.n_rows as u64,
-            columns: self.column_infos(),
-            file_size: self.file_size,
-            format: self.format,
-            metadata: self.metadata.clone(),
-        }
     }
 
     /// Identifier of the column with this name.

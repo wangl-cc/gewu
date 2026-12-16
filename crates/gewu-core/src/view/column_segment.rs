@@ -3,7 +3,7 @@
 use std::{fmt::Write, ops::Range};
 
 use super::OrderedView;
-use crate::{format, ColumnId, InternalError, Result};
+use crate::{format, row_ids::RowIds, ColumnId, InternalError, Result};
 
 /// Display text for one column packed into one UTF-8 buffer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,21 +36,6 @@ impl FormattedColumnSegment {
         }
         Some(&self.text[self.offsets[row] as usize..self.offsets[row + 1] as usize])
     }
-
-    /// Transfer UTF-8 bytes, row offsets (including the final end offset), and
-    /// a validity bitmap with the first row in the low bit.
-    pub fn into_parts(self) -> (Vec<u8>, Vec<u32>, Vec<u8>) {
-        (self.text.into_bytes(), self.offsets, self.validity)
-    }
-}
-
-/// Source row indices of an [`OrderedView`] in display order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceRows<'a> {
-    /// Rows `0..n` in file order; display row `i` is source row `i`.
-    All(usize),
-    /// The source row of each display row.
-    Selected(&'a [u32]),
 }
 
 /// A zero-based row in the original dataset, independent of filtering or sorting.
@@ -96,15 +81,6 @@ impl OrderedView {
         })
     }
 
-    /// Every source row index in display order, borrowed from the view
-    /// without copying. A view of all rows in file order holds no indices.
-    pub fn row_ids(&self) -> SourceRows<'_> {
-        match &self.rows {
-            crate::row_ids::RowIds::All(count) => SourceRows::All(*count),
-            crate::row_ids::RowIds::Selected(rows) => SourceRows::Selected(rows),
-        }
-    }
-
     /// Resolve a displayed position back to the original dataset.
     pub fn source_row_at(&self, ViewRow(row): ViewRow) -> Option<SourceRow> {
         self.source_rows_in(row..row.saturating_add(1)).next()
@@ -112,9 +88,9 @@ impl OrderedView {
 
     /// Find a zero-based source row in this display order without building a reverse index.
     pub fn display_row_for_source(&self, SourceRow(source_row): SourceRow) -> Option<ViewRow> {
-        match self.row_ids() {
-            SourceRows::All(count) => (source_row < count as u64).then_some(ViewRow(source_row)),
-            SourceRows::Selected(rows) => {
+        match &self.rows {
+            RowIds::All(count) => (source_row < *count as u64).then_some(ViewRow(source_row)),
+            RowIds::Selected(rows) => {
                 let source = u32::try_from(source_row).ok()?;
                 rows.iter()
                     .position(|&row| row == source)

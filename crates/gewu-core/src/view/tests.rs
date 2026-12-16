@@ -254,21 +254,21 @@ fn ordered_view_stays_valid_after_dropping_filtered_view_and_dataset() {
 #[test]
 fn column_info_carries_accurate_id_and_analysis_capabilities() {
     let ds = dataset();
-    let info = ds.info();
-    assert_eq!(info.columns.len(), 2);
-    assert_eq!(info.columns[0].id, ColumnId::new(0));
-    assert_eq!(info.columns[0].name, "number");
-    assert!(info.columns[0].analysis.statistics);
-    assert!(info.columns[0].analysis.distribution);
-    assert!(info.columns[0].analysis.values);
-    assert!(!info.columns[0].analysis.lengths);
-    assert!(!info.columns[0].analysis.structure);
+    let columns = ds.column_infos();
+    assert_eq!(columns.len(), 2);
+    assert_eq!(columns[0].id, ColumnId::new(0));
+    assert_eq!(columns[0].name, "number");
+    assert!(columns[0].analysis.statistics);
+    assert!(columns[0].analysis.distribution);
+    assert!(columns[0].analysis.values);
+    assert!(!columns[0].analysis.lengths);
+    assert!(!columns[0].analysis.structure);
 
-    assert_eq!(info.columns[1].id, ColumnId::new(1));
-    assert_eq!(info.columns[1].name, "label");
-    assert!(!info.columns[1].analysis.statistics);
-    assert!(!info.columns[1].analysis.distribution);
-    assert!(info.columns[1].analysis.values);
-    assert!(info.columns[1].analysis.lengths);
-    assert!(!info.columns[1].analysis.structure);
+    assert_eq!(columns[1].id, ColumnId::new(1));
+    assert_eq!(columns[1].name, "label");
+    assert!(!columns[1].analysis.statistics);
+    assert!(!columns[1].analysis.distribution);
+    assert!(columns[1].analysis.values);
+    assert!(columns[1].analysis.lengths);
+    assert!(!columns[1].analysis.structure);
 }

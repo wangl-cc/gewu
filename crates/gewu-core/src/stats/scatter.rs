@@ -1,6 +1,6 @@
-//! Bounded scatter samples over an immutable view. Only sampled points cross
-//! FFI; native column buffers remain shared. Sampling depends on source IDs,
-//! so sorting the view does not change which points appear.
+//! Bounded scatter samples over an immutable view. Results copy only the
+//! sampled points; native column buffers remain shared. Sampling depends on
+//! source IDs, so sorting the view does not change which points appear.
 
 use std::collections::BinaryHeap;
 

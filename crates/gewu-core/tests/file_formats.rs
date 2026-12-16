@@ -72,7 +72,7 @@ mod delimited {
             let doc = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(doc.info().row_count, 1);
+            assert_eq!(doc.n_rows(), 1);
             assert_eq!(doc.column_id("PAR1_id"), Some(ColumnId::from_raw(0)));
         }
     }
@@ -113,9 +113,9 @@ mod delimited {
             })
             .map(std::sync::Arc::new)
             .unwrap();
-            assert_eq!(doc.info().format, format);
-            assert_eq!(doc.info().metadata, FileMetadata::Delimited);
-            assert_eq!(doc.info().row_count, 2);
+            assert_eq!(doc.format(), format);
+            assert_eq!(doc.metadata(), &FileMetadata::Delimited);
+            assert_eq!(doc.n_rows(), 2);
             assert_eq!(doc.schema().field(0).data_type(), &DataType::Int64);
             assert_eq!(doc.schema().field(1).data_type(), &DataType::Boolean);
             assert_eq!(doc.schema().field(2).data_type(), &DataType::Float64);
@@ -149,7 +149,7 @@ mod delimited {
             .map(std::sync::Arc::new)
             .unwrap();
         assert_eq!(doc.schema().field(0).data_type(), &DataType::Utf8);
-        assert_eq!(doc.info().row_count, 70_001);
+        assert_eq!(doc.n_rows(), 70_001);
         let rows = doc
             .unfiltered()
             .unsorted()
@@ -175,9 +175,9 @@ mod delimited {
         let doc = gewu_core::Dataset::open_with_options(&path, &options)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(doc.info().format, FileType::Tsv);
+        assert_eq!(doc.format(), FileType::Tsv);
         assert_eq!(doc.column_id("label"), Some(ColumnId::from_raw(1)));
-        assert_eq!(doc.info().row_count, 1);
+        assert_eq!(doc.n_rows(), 1);
         assert!(matches!(
             gewu_core::Dataset::open_with_options(&path, &OpenOptions {
                 sheet: Some("Sheet1".into()),
@@ -226,7 +226,7 @@ mod delimited {
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(reloaded.info().row_count, 2);
+            assert_eq!(reloaded.n_rows(), 2);
             assert_eq!(reloaded.schema().field(0).name(), "label");
             assert_eq!(reloaded.schema().field(1).name(), "id");
             let reloaded = reloaded.unfiltered().unsorted();
@@ -254,7 +254,7 @@ mod delimited {
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(reloaded.info().row_count, 0);
+            assert_eq!(reloaded.n_rows(), 0);
             assert_eq!(reloaded.schema().field(0).name(), "label");
             assert_eq!(reloaded.schema().field(1).name(), "id");
         }
@@ -329,9 +329,9 @@ mod xlsx {
             .map(std::sync::Arc::new)
             .unwrap();
         let (c0, c1) = (ColumnId::from_raw(0), ColumnId::from_raw(1));
-        assert_eq!(doc.info().format, FileType::Xlsx);
-        assert_eq!(doc.info().row_count, 2);
-        assert_eq!(doc.info().metadata, FileMetadata::Xlsx {
+        assert_eq!(doc.format(), FileType::Xlsx);
+        assert_eq!(doc.n_rows(), 2);
+        assert_eq!(doc.metadata(), &FileMetadata::Xlsx {
             sheet: "数据".into(),
             sheets: vec!["数据".into(), "Raw".into()]
         });
@@ -354,7 +354,7 @@ mod xlsx {
         let raw = gewu_core::Dataset::open_with_options(&path, &options)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(raw.info().row_count, 2);
+        assert_eq!(raw.n_rows(), 2);
         assert_eq!(raw.schema().field(0).name(), "column_1");
         let view = raw.unfiltered().unsorted();
         let (first, second) = (
@@ -365,7 +365,7 @@ mod xlsx {
             [first.cell(0), second.cell(0), first.cell(1), second.cell(1)],
             ["10.0", "20.0", "30.0", "40.0"].map(Some)
         );
-        assert_eq!(raw.info().metadata, FileMetadata::Xlsx {
+        assert_eq!(raw.metadata(), &FileMetadata::Xlsx {
             sheet: "Raw".into(),
             sheets: vec!["数据".into(), "Raw".into()]
         });
@@ -375,7 +375,7 @@ mod xlsx {
         })
         .map(std::sync::Arc::new)
         .unwrap();
-        assert_eq!(header.info().row_count, 1);
+        assert_eq!(header.n_rows(), 1);
         assert_eq!(header.schema().field(0).name(), "10");
         assert!(matches!(
             gewu_core::Dataset::open_with_options(path, &OpenOptions {
@@ -437,7 +437,7 @@ mod xlsx {
         let reloaded = gewu_core::Dataset::open(destination)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(reloaded.info().row_count, 0);
+        assert_eq!(reloaded.n_rows(), 0);
         assert_eq!(reloaded.schema().field(0).name(), "label");
         assert_eq!(reloaded.schema().field(1).name(), "enabled");
     }

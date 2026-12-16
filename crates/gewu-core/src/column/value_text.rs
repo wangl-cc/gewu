@@ -1,4 +1,4 @@
-//! Lossless text values for the filter protocol, never presentation labels.
+//! Lossless text values for filter inputs, never presentation labels.
 use arrow::{
     array::{
         downcast_dictionary_array, downcast_integer_array, downcast_temporal_array, Array,

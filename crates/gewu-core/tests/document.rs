@@ -17,11 +17,11 @@ fn names(doc: &Arc<OrderedView>) -> Vec<String> {
 #[test]
 fn opens_file() {
     let doc = sample();
-    let info = doc.info();
-    assert_eq!(info.row_count, 6);
-    assert_eq!(info.columns.len(), 4);
-    assert_eq!(info.columns[1].name, "label");
-    assert_eq!(info.columns[1].id, ColumnId::from_raw(1));
+    assert_eq!(doc.n_rows(), 6);
+    let columns = doc.column_infos();
+    assert_eq!(columns.len(), 4);
+    assert_eq!(columns[1].name, "label");
+    assert_eq!(columns[1].id, ColumnId::from_raw(1));
     assert_eq!(doc.unfiltered().row_count(), 6);
     assert_eq!(names(&doc.unfiltered().unsorted()), [
         "a", "b", "c", "d", "e", "f"
@@ -47,7 +47,7 @@ fn parquet_schema_nullability_is_independent_of_cell_values() {
     ])
     .unwrap();
     let dataset = open_batch(&batch);
-    let columns = dataset.info().columns;
+    let columns = dataset.column_infos();
     assert!(columns[0].nullable);
     assert!(!columns[2].nullable);
     let rows = dataset.unfiltered();

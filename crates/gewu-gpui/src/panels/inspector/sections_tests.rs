@@ -49,7 +49,7 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
 #[test]
 fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
     let snapshot = crate::panels::tests::dataset();
-    let schema = snapshot.dataset().info().columns;
+    let schema = snapshot.dataset().column_infos();
     let numeric = &schema[1];
     let text = &schema[0];
     let mut settings = InspectorSettings::default();
@@ -109,7 +109,7 @@ fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
     use super::super::{Inspector, Showing};
 
     let original = crate::panels::tests::dataset();
-    let columns = original.dataset().info().columns;
+    let columns = original.dataset().column_infos();
     let filtered = original
         .applying(Arc::new(TableQuery {
             filters: vec![ColumnFilter {
@@ -151,7 +151,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     use super::super::{Inspector, Page, Showing};
 
     let original = crate::panels::tests::dataset();
-    let columns = original.dataset().info().columns;
+    let columns = original.dataset().column_infos();
     let score = columns[1].id;
     let filtered = original
         .applying(Arc::new(TableQuery {
@@ -214,7 +214,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
 #[test]
 fn common_values_bound_each_label_and_preserve_frequencies_and_full_cached_values() {
     let (snapshot, chosen) = crate::panels::tests::long_values();
-    let col = &snapshot.dataset().info().columns[0];
+    let col = &snapshot.dataset().column_infos()[0];
     let data = ColumnResults::load(
         &snapshot,
         col.clone(),

@@ -19,7 +19,7 @@ mod filter;
 mod find;
 mod selection;
 
-pub use column_segment::{FormattedColumnSegment, SourceRow, SourceRows, ViewRow};
+pub use column_segment::{FormattedColumnSegment, SourceRow, ViewRow};
 pub(crate) use selection::FilterSelection;
 
 /// Immutable snapshot of filters applied to a [`Dataset`].

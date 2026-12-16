@@ -307,8 +307,7 @@ fn parquet_export_honors_explicit_compression() {
     let reopened = gewu_core::Dataset::open(path)
         .map(std::sync::Arc::new)
         .unwrap();
-    let info = reopened.info();
-    let gewu_core::FileMetadata::Parquet { compression, .. } = &info.metadata else {
+    let gewu_core::FileMetadata::Parquet { compression, .. } = reopened.metadata() else {
         panic!("expected Parquet metadata");
     };
     assert_eq!(compression, &["SNAPPY"]);
@@ -587,24 +586,4 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
         .unwrap()
         .write_to_memory(&ExportOptions::default(), 1024)
         .is_err());
-}
-
-#[test]
-fn ordered_views_lend_their_source_rows() {
-    let (_directory, doc) = sample();
-    assert_eq!(
-        doc.unfiltered().unsorted().row_ids(),
-        gewu_core::SourceRows::All(5)
-    );
-    let sorted = doc
-        .unfiltered()
-        .sort(&[ColumnSort {
-            column: ColumnId::from_raw(0),
-            descending: true,
-        }])
-        .unwrap();
-    assert_eq!(
-        sorted.row_ids(),
-        gewu_core::SourceRows::Selected(&[4, 2, 0, 3, 1])
-    );
 }

@@ -43,10 +43,10 @@ fn capabilities_are_static_and_choices_follow_the_other_filters() {
         .unwrap()
         .values
         .is_none());
-    assert!(doc.info().columns[1].capabilities.range);
-    assert!(doc.info().columns[1].capabilities.exact);
-    assert!(doc.info().columns[2].capabilities.text_match);
-    assert!(doc.info().columns[2].capabilities.exact);
+    assert!(doc.column_infos()[1].capabilities.range);
+    assert!(doc.column_infos()[1].capabilities.exact);
+    assert!(doc.column_infos()[2].capabilities.text_match);
+    assert!(doc.column_infos()[2].capabilities.exact);
     let values = doc
         .filter(&[ColumnFilter {
             column: c1,

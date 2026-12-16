@@ -11,7 +11,7 @@ use crate::panels::{filter_description, value_preview};
 fn selecting_one_exact_value_submits_a_filter_and_retains_alternatives_when_reopened() {
     let cx = filter_app();
     let snapshot = dataset();
-    let col = snapshot.dataset().info().columns[0].clone();
+    let col = snapshot.dataset().column_infos()[0].clone();
     let (mut ui, submitted) = open_filter_editor(&cx, snapshot.clone(), col.clone(), None);
     ui.update(|w, cx| {
         assert_eq!(w.find("Values").role(), Some(gpui_kit::Role::Tab));
@@ -144,8 +144,8 @@ fn nullable_columns_show_a_missing_checkbox_for_values_and_policy_for_text_and_r
     let nullable_path = dir.path().join("nullable.csv");
     std::fs::write(&nullable_path, "label,amount\na,10\n,20\nb,\n").unwrap();
     let nullable = AppliedView::new(Arc::new(Dataset::open(nullable_path).unwrap()));
-    let label_col = nullable.dataset().info().columns[0].clone();
-    let amount_col = nullable.dataset().info().columns[1].clone();
+    let label_col = nullable.dataset().column_infos()[0].clone();
+    let amount_col = nullable.dataset().column_infos()[1].clone();
     let (mut ui, _) = open_filter_editor(&app, nullable.clone(), label_col, None);
     ui.update(|w, cx| {
         assert!(w.try_find("include-missing").is_some());
@@ -176,7 +176,7 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
         value_preview(&chosen).as_ref(),
         format!("x{}…", "界".repeat(31))
     );
-    let col = snapshot.dataset().info().columns[0].clone();
+    let col = snapshot.dataset().column_infos()[0].clone();
     let facet = snapshot.analyses().filter_choices(col.id).unwrap();
     let choices = facet.values.as_ref().unwrap();
     let target = choices.iter().position(|c| c.value == chosen).unwrap();
@@ -232,7 +232,7 @@ fn a_search_narrows_select_all_to_the_matching_values() {
     let path = dir.path().join("cities.csv");
     std::fs::write(&path, "city,n\nalpha,1\nalpine,2\nbeta,3\n,4\n").unwrap();
     let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
-    let col = snapshot.dataset().info().columns[0].clone();
+    let col = snapshot.dataset().column_infos()[0].clone();
     let facet = snapshot.analyses().filter_choices(col.id).unwrap();
     let choices = facet.values.as_ref().unwrap();
     let index = |name: &str| choices.iter().position(|c| c.value == name).unwrap();

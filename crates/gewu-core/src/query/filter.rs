@@ -1,4 +1,4 @@
-//! Text filter protocol. Parsing and physical execution belong to the column.
+//! Filter conditions as callers submit them. Parsing and physical execution belong to the column.
 
 /// Which rows of one column pass.
 #[derive(Debug, Clone, PartialEq, Eq)]

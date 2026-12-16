@@ -273,11 +273,10 @@ fn export_writes_the_format_of_the_chosen_name_and_the_remembered_parquet_codec(
         w.settle();
         let result = gewu_core::Dataset::open(dest).unwrap();
         assert_eq!(result.n_rows(), 3);
-        let info = result.info();
-        assert_eq!(info.columns.len(), 3);
-        assert_eq!(info.format.extension(), format);
+        assert_eq!(result.column_infos().len(), 3);
+        assert_eq!(result.format().extension(), format);
         if let Some((_, expected)) = option {
-            let gewu_core::FileMetadata::Parquet { compression, .. } = info.metadata else {
+            let gewu_core::FileMetadata::Parquet { compression, .. } = result.metadata() else {
                 panic!("missing Parquet metadata");
             };
             assert_eq!(compression.len(), 1);

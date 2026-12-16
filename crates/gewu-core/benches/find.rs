@@ -165,8 +165,7 @@ fn find_full_counts(c: &mut Criterion) {
             .unwrap_or_else(|error| panic!("could not open {}: {error}", sample.display())),
     );
     let columns: Vec<_> = dataset
-        .info()
-        .columns
+        .column_infos()
         .into_iter()
         .map(|column| column.id)
         .collect();

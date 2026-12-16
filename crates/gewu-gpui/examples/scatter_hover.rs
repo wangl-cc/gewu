@@ -225,7 +225,7 @@ fn main() -> Result<()> {
     let dataset = std::sync::Arc::new(Dataset::open(&path)?);
     let sample = dataset.unfiltered().scatter(
         None,
-        dataset.info().columns[0].id,
+        dataset.column_infos()[0].id,
         POINTS as u32,
         AxisScale::Linear,
         AxisScale::Linear,

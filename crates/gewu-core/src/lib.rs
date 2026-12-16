@@ -23,7 +23,7 @@ pub use column::{
     ColumnCapabilities, ColumnError, ColumnId, ColumnInfo, ColumnOperation, FilterChoices,
     FilterError, FilterKind, ValueCategory, ValueChoice, ValueParseError,
 };
-pub use dataset::{Dataset, DatasetInfo};
+pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
     xlsx_sheet_names, CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError,
@@ -41,4 +41,4 @@ pub use stats::{
     ScatterAxisKind, ScatterPoint, ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
     MAX_SCATTER_POINTS,
 };
-pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRow, SourceRows, ViewRow};
+pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRow, ViewRow};

@@ -13,7 +13,7 @@
 //! - Text, binary and nested arrays use Arrow's row format to discover distinct byte rows.
 //!
 //! Filter candidates are computed by the View layer. `Dictionary::matching_codes`
-//! supports filter generation without exposing the code space in the protocol.
+//! supports filter generation without exposing the code space to callers.
 //!
 //! The dictionary is a pure function of the column data and is lazily computed
 //! and cached by [`crate::column::Column`]. Columns with more than `MAX_DISTINCT_VALUES`

@@ -20,7 +20,7 @@ fn integers(values: impl Iterator<Item = u64>) -> AppliedView {
 #[test]
 fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
     let snapshot = integers(9007199254740992..=9007199254741008);
-    let column = snapshot.dataset().info().columns[0].clone();
+    let column = snapshot.dataset().column_infos()[0].clone();
     let distribution = snapshot
         .analyses()
         .filter_distribution(column.id, 40, AxisScale::Linear)
@@ -72,7 +72,7 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
 #[test]
 fn the_histogram_is_one_tab_stop_whose_bins_the_arrow_keys_choose() {
     let snapshot = integers(0..=10);
-    let column = snapshot.dataset().info().columns[0].clone();
+    let column = snapshot.dataset().column_infos()[0].clone();
     let distribution = snapshot
         .analyses()
         .filter_distribution(column.id, 40, AxisScale::Linear)
@@ -128,7 +128,7 @@ fn the_histogram_is_one_tab_stop_whose_bins_the_arrow_keys_choose() {
 #[test]
 fn dragging_range_handles_adjusts_bounds_independently() {
     let snapshot = integers(0..=10);
-    let column = snapshot.dataset().info().columns[0].clone();
+    let column = snapshot.dataset().column_infos()[0].clone();
     let distribution = snapshot
         .analyses()
         .filter_distribution(column.id, 40, AxisScale::Linear)
@@ -231,7 +231,7 @@ fn brushed_dates_show_calendar_labels_and_submit_exact_bounds_after_reopening() 
     )
     .unwrap();
     let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
-    let column = snapshot.dataset().info().columns[0].clone();
+    let column = snapshot.dataset().column_infos()[0].clone();
     let expected = Filter::range(Some("@19798".into()), Some("@19799".into()), true);
     for requested in [None, Some(&expected)] {
         let app = filter_app();
@@ -265,7 +265,7 @@ fn brushed_float_preview_preserves_exact_bounds_and_yields_to_manual_edits() {
     let path = temp.path().join("float.csv");
     std::fs::write(&path, "temperature\n10.2\n12.7\n19.2\n").unwrap();
     let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
-    let column = snapshot.dataset().info().columns[0].clone();
+    let column = snapshot.dataset().column_infos()[0].clone();
     let distribution = snapshot
         .analyses()
         .filter_distribution(column.id, 40, AxisScale::Linear)

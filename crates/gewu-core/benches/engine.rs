@@ -186,7 +186,7 @@ fn rows(c: &mut Criterion) {
     let doc = gewu_core::Dataset::open(bench_file())
         .map(std::sync::Arc::new)
         .unwrap();
-    let columns: Vec<ColumnId> = doc.info().columns.iter().map(|c| c.id).collect();
+    let columns: Vec<ColumnId> = doc.column_infos().iter().map(|c| c.id).collect();
     let mut g = c.benchmark_group("rows");
 
     let plain = doc.unfiltered().unsorted();
