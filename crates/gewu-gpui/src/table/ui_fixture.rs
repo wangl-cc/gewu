@@ -12,10 +12,12 @@ use crate::table::{columns::fixture::col, selection::Selection};
 pub(super) const ROW_HEIGHT: f32 = 32.;
 const WORKFLOW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/workflow.csv");
 
+pub(super) fn workflow_dataset() -> gewu_core::Dataset {
+    gewu_core::Dataset::open(WORKFLOW).unwrap()
+}
+
 pub(super) fn workflow_data() -> TableData {
-    TableData::from_dataset(std::sync::Arc::new(
-        gewu_core::Dataset::open(WORKFLOW).unwrap(),
-    ))
+    TableData::from_dataset(std::sync::Arc::new(workflow_dataset()))
 }
 
 pub(super) fn workflow() -> TableWindow {

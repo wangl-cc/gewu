@@ -120,7 +120,7 @@ impl ColumnResults {
                         rows: s
                             .values
                             .iter()
-                            .map(|v| (super::super::value_preview(&v.label), v.count))
+                            .map(|v| (crate::ui::preview::value_preview(&v.label), v.count))
                             .collect(),
                     }),
                     Section::Lengths => cache.lengths(id, settings.bins).map(SectionData::Lengths),

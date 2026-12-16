@@ -10,6 +10,7 @@ mod icons;
 pub(crate) mod marks;
 pub(crate) mod menu;
 pub(crate) mod messages;
+pub(crate) mod preview;
 mod segment;
 pub(crate) mod style;
 

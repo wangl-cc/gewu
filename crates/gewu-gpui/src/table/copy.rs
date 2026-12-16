@@ -11,9 +11,18 @@ use crate::platform::clipboard::{self, CopyEncoder, CopyRequest, PasteboardError
 /// Limit the encoded TSV before handing it to the pasteboard.
 const COPY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
 
-pub(crate) enum CopyFailure {
+pub(super) enum CopyFailure {
     Encode(gewu_core::Error),
     Pasteboard(PasteboardError),
+}
+
+impl CopyFailure {
+    pub(super) fn message(&self) -> String {
+        match self {
+            Self::Encode(error) => crate::ui::errors::clipboard_message(error),
+            Self::Pasteboard(error) => crate::ui::errors::pasteboard_message(*error).into(),
+        }
+    }
 }
 
 impl TableView {

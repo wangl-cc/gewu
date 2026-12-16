@@ -70,10 +70,7 @@ impl TableView {
                     info.capabilities.text_match,
                     || {
                         let source = data.cached_cell_text(cell)?;
-                        let preview = crate::table::data::single_line_prefix(
-                            source,
-                            crate::table::data::GRID_PREVIEW_BYTES,
-                        );
+                        let preview = super::data::grid_prefix(source);
                         Some((source, preview))
                     },
                     text.len(),
@@ -100,7 +97,7 @@ impl TableView {
             .map(|&LaidColumn { column, .. }| {
                 let id = self.data.columns[column].id;
                 let name = &self.data.columns.entry(column).label;
-                let name = if crate::table::data::fits_one_line(name) {
+                let name = if super::data::grid_prefix(name).len() == name.len() {
                     name.clone()
                 } else {
                     crate::table::data::preview(name)

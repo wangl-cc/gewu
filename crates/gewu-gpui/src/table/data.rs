@@ -23,34 +23,15 @@ use super::{
 };
 
 pub(super) const BLOCK_ROWS: u64 = 64;
-pub(crate) const GRID_PREVIEW_BYTES: usize = 1024;
+pub(super) const GRID_PREVIEW_BYTES: usize = 1024;
 
 /// The grid shapes a single line. Keep the complete engine text available for details and copy.
-pub(crate) fn preview(text: &str) -> SharedString {
-    preview_with_limit(text, GRID_PREVIEW_BYTES)
+pub(super) fn preview(text: &str) -> SharedString {
+    crate::ui::preview::preview_with_limit(text, GRID_PREVIEW_BYTES)
 }
 
-pub(crate) fn preview_with_limit(text: &str, max_bytes: usize) -> SharedString {
-    let prefix = single_line_prefix(text, max_bytes);
-    if prefix.len() == text.len() {
-        SharedString::new(text)
-    } else {
-        format!("{prefix}…").into()
-    }
-}
-
-/// Characters that end a line of text.
-const LINE_BREAKS: [char; 5] = ['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}'];
-
-/// Whether the grid shows `text` in full on one line.
-pub(crate) fn fits_one_line(text: &str) -> bool {
-    text.len() <= GRID_PREVIEW_BYTES && !text.contains(LINE_BREAKS)
-}
-
-pub(crate) fn single_line_prefix(text: &str, max_bytes: usize) -> &str {
-    let limit = text.floor_char_boundary(text.len().min(max_bytes));
-    let end = text[..limit].find(LINE_BREAKS).unwrap_or(limit);
-    &text[..end]
+pub(super) fn grid_prefix(text: &str) -> &str {
+    crate::ui::preview::single_line_prefix(text, GRID_PREVIEW_BYTES)
 }
 
 const CACHE_BYTES: usize = 64 * 1024 * 1024;
@@ -184,7 +165,7 @@ pub(super) enum ColumnOutcome {
     Unchanged,
 }
 
-pub(crate) struct TableData {
+pub(super) struct TableData {
     queries: QuerySession,
     pending_hides: HashSet<ColumnId>,
     pub(super) columns: crate::table::columns::TableColumns,
@@ -194,7 +175,7 @@ pub(crate) struct TableData {
 }
 
 impl TableData {
-    pub(crate) fn from_dataset(dataset: Arc<Dataset>) -> Self {
+    pub(super) fn from_dataset(dataset: Arc<Dataset>) -> Self {
         let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
         Self {
             queries: QuerySession::new(AppliedView::new(dataset)),

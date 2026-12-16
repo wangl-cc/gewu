@@ -91,7 +91,7 @@ impl TableView {
                 format!(
                     "{} · {}",
                     column.technical_type,
-                    crate::panels::filter_description(&f.filter)
+                    crate::ui::preview::filter_description(&f.filter)
                 )
             })
             .unwrap_or_else(|| column.technical_type.clone());
@@ -140,10 +140,7 @@ impl TableView {
         font.features = crate::theme::tabular_digits();
         let measure = |text: &str, font_size: f32, weight| {
             // A very long first value can determine the cap without shaping the entire cell.
-            let preview = crate::table::data::single_line_prefix(
-                text,
-                crate::table::data::GRID_PREVIEW_BYTES,
-            );
+            let preview = super::data::grid_prefix(text);
             let run = TextRun {
                 len: preview.len(),
                 font: Font {

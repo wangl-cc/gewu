@@ -82,7 +82,7 @@ impl TableView {
                 );
             }
             Some(Notice::CopyFailed(failure)) => {
-                items.push(failure_notice(crate::ui::errors::copy_message(failure), cx));
+                items.push(failure_notice(failure.message(), cx));
             }
             Some(Notice::FilterFailed(error)) => {
                 items.push(failure_notice(crate::ui::errors::message(error), cx));
@@ -192,7 +192,7 @@ impl TableView {
                 continue;
             };
             let raw = id.into_raw() as usize;
-            let description = crate::panels::filter_description(&entry.filter);
+            let description = crate::ui::preview::filter_description(&entry.filter);
             let edit = compact::row_button(
                 ("edit-filter", raw),
                 format!("Edit filter on {}, {description}", column.name),
@@ -206,7 +206,7 @@ impl TableView {
                     .flex_none()
                     .max_w(NAME_WIDTH)
                     .truncate()
-                    .child(crate::table::data::preview_with_limit(&column.name, 36)),
+                    .child(crate::ui::preview::preview_with_limit(&column.name, 36)),
             )
             .child(
                 div()

@@ -94,7 +94,10 @@ impl Render for FilterEditor {
         {
             panel = panel.child(Self::note(self.draft.exact_description(), cx));
         } else if let Some(filter) = applied {
-            panel = panel.child(Self::note(super::super::filter_description(filter), cx));
+            panel = panel.child(Self::note(
+                crate::ui::preview::filter_description(filter),
+                cx,
+            ));
         }
         if let Some(error) = self.load_error() {
             panel = panel.child(
@@ -109,8 +112,7 @@ impl Render for FilterEditor {
                 has_choices || self.draft.has_exact_condition(),
             );
             if modes.len() > 1 {
-                let mut tabs =
-                    segmented_tabs("filter-tabs", "Filter mode", window, cx).h_compact();
+                let mut tabs = segmented_tabs("filter-tabs", "Filter mode", window, cx).h_compact();
                 for mode in modes {
                     let name = match mode {
                         Mode::Values if has_choices => "Values",

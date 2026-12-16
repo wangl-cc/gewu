@@ -8,7 +8,7 @@ mod accessibility;
 mod columns;
 mod controls;
 mod copy;
-pub(crate) mod data;
+mod data;
 mod find;
 mod find_style;
 mod frame;
@@ -27,7 +27,7 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
-pub(crate) use copy::CopyFailure;
+use copy::CopyFailure;
 use data::{TableData, TableQuery};
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
@@ -132,7 +132,12 @@ struct Frame {
 }
 
 impl TableView {
-    pub(crate) fn new(data: TableData, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        dataset: gewu_core::Dataset,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let data = TableData::from_dataset(std::sync::Arc::new(dataset));
         let prefs = Preferences::get(cx);
         let style_changes = cx.observe_global::<Preferences>(|table, cx| {
             let prefs = Preferences::get(cx);

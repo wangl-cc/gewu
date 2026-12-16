@@ -3,7 +3,7 @@ use gpui_kit::{Modifiers, test::TestWindowExt};
 use super::copy_tsv;
 use crate::table::{
     TableView,
-    ui_fixture::{workflow, workflow_data},
+    ui_fixture::{workflow, workflow_data, workflow_dataset},
 };
 
 #[test]
@@ -112,7 +112,7 @@ fn the_newest_copy_wins_across_document_windows() {
     let mut w = workflow();
     w.click(w.cell(1, 2), Modifiers::default());
     let (_, other) = w.app.update(|cx| {
-        let data = workflow_data();
+        let data = workflow_dataset();
         gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| TableView::new(data, window, cx))
         })

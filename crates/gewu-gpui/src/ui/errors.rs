@@ -81,15 +81,9 @@ fn panel_message(error: crate::platform::dialogs::PanelError, panel: &str) -> St
     }
 }
 
-pub(crate) fn copy_message(failure: &crate::table::CopyFailure) -> String {
-    use crate::table::CopyFailure;
-    match failure {
-        CopyFailure::Encode(error) => clipboard_message(error),
-        CopyFailure::Pasteboard(error) => pasteboard_message(*error).into(),
-    }
-}
-
-fn pasteboard_message(error: crate::platform::clipboard::PasteboardError) -> &'static str {
+pub(crate) fn pasteboard_message(
+    error: crate::platform::clipboard::PasteboardError,
+) -> &'static str {
     #[cfg(target_os = "macos")]
     {
         use crate::platform::clipboard::PasteboardError;
@@ -125,7 +119,7 @@ pub(crate) fn open_reason(error: &Error) -> String {
 }
 
 /// Clipboard export has a stricter size cap and a different recovery action from file export.
-fn clipboard_message(error: &Error) -> String {
+pub(crate) fn clipboard_message(error: &Error) -> String {
     match error {
         Error::Export(ExportError::SizeLimit { limit }) => format!(
             "The selection exceeds the {} MiB clipboard limit. Use File > Export to save it.",

@@ -177,7 +177,7 @@ impl Draft {
     }
 
     pub fn exact_description(&self) -> String {
-        super::exact_description(self.values.iter(), self.excluded)
+        crate::ui::preview::exact_description(self.values.iter(), self.excluded)
     }
 
     pub fn value_checked(&self, index: usize) -> bool {

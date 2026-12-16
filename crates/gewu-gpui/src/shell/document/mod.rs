@@ -1,7 +1,7 @@
 //! A document window: one file's import requests and its replaceable table, framed by the
 //! state that outlives a replacement — the title bar, Inspector, export job, worksheet tabs
 //! and status bar. Document-wide commands are handled here and forwarded to the table.
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 use gewu_core::{Dataset, FileMetadata, FileType, OpenOptions};
 use gpui_kit::*;
@@ -16,7 +16,7 @@ use crate::{
     panels::Inspector,
     platform,
     preferences::Preferences,
-    table::{TableEvent, TableView, data::TableData},
+    table::{TableEvent, TableView},
 };
 
 mod actions;
@@ -184,8 +184,7 @@ impl Document {
             import.sheet = Some(sheet.clone());
         }
         self.import.installed(import);
-        let table =
-            cx.new(|cx| TableView::new(TableData::from_dataset(Arc::new(dataset)), window, cx));
+        let table = cx.new(|cx| TableView::new(dataset, window, cx));
         self._table_events = Some(cx.subscribe(&table, Self::on_table_event));
         let (snapshot, columns) = {
             let table = table.read(cx);

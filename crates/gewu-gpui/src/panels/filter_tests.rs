@@ -5,7 +5,7 @@ use gewu_core::{Dataset, Filter};
 use gpui_kit::{px, test::TestWindowExt};
 
 use super::{dataset, filter_app, long_values, open_filter_editor, settle};
-use crate::panels::{filter_description, value_preview};
+use crate::ui::preview::{filter_description, value_preview};
 
 #[test]
 fn selecting_one_exact_value_submits_a_filter_and_retains_alternatives_when_reopened() {

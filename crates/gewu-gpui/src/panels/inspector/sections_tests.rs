@@ -239,7 +239,7 @@ fn common_values_bound_each_label_and_preserve_frequencies_and_full_cached_value
             && !label.contains(['\r', '\n'])
             && *count == 1)
     );
-    let preview = crate::panels::value_preview(&chosen);
+    let preview = crate::ui::preview::value_preview(&chosen);
     assert_eq!(
         rows.iter().filter(|(label, _)| *label == preview).count(),
         2

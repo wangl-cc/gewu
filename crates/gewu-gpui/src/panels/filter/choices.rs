@@ -28,7 +28,7 @@ impl FilterEditor {
             .iter()
             .flatten()
             .map(|choice| {
-                let label = crate::panels::value_preview(&choice.label);
+                let label = crate::ui::preview::value_preview(&choice.label);
                 ChoiceRow {
                     accessible: format!("{label}, {}", crate::counted(choice.count, "row")).into(),
                     label,
