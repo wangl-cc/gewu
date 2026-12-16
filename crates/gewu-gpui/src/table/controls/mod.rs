@@ -276,9 +276,21 @@ impl TableView {
             base::Dialog::new(cx)
                 .accessibility_label("Table options")
                 .focus_handle(focus.clone())
+                // The blocking surface must own the press as well. Its hitbox
+                // shields both the document and Dialog's outer backdrop handler.
+                .close_on_backdrop_press(false)
                 .backdrop(
                     div()
                         .size_full()
+                        .occlude()
+                        .on_any_mouse_down(cx.listener(
+                            |table, event: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                if event.button == MouseButton::Left {
+                                    table.dismiss_dialog(window, cx);
+                                }
+                            },
+                        ))
                         .bg(crate::theme::GewuPalette::get(cx).backdrop),
                 )
                 .popup(div().occlude().child(panel))
@@ -301,24 +313,9 @@ impl TableView {
                             .unwrap_or(true)
                     }
                 })
-                .on_cancel({
-                    let table = entity.clone();
-                    move |_, window, cx| {
-                        table
-                            .update(cx, |table, cx| {
-                                if let Some(Panel::ConfirmHide(_)) = table.controls.panel() {
-                                    table.dismiss_hide(window, cx);
-                                    false
-                                } else {
-                                    true
-                                }
-                            })
-                            .unwrap_or(true)
-                    }
-                })
                 .on_open_change(move |open, _, window, cx| {
                     if !open {
-                        let _ = entity.update(cx, |t, cx| t.close_panel(window, cx));
+                        let _ = entity.update(cx, |t, cx| t.dismiss_dialog(window, cx));
                     }
                 })
                 .into_any_element()

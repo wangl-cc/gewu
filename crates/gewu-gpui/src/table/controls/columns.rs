@@ -172,7 +172,7 @@ impl TableView {
                     .child(
                         button("close-dialog", "Done", true, cx).on_click(cx.listener(
                             |t, _, w, cx| {
-                                t.close_panel(w, cx);
+                                t.dismiss_dialog(w, cx);
                             },
                         )),
                     ),
@@ -401,7 +401,7 @@ impl TableView {
                 container::footer()
                     .child(
                         button("cancel-hide", "Cancel", false, cx)
-                            .on_click(cx.listener(|t, _, w, cx| t.dismiss_hide(w, cx))),
+                            .on_click(cx.listener(|t, _, w, cx| t.dismiss_dialog(w, cx))),
                     )
                     .child(
                         button("confirm-hide", "Hide", true, cx)
@@ -449,13 +449,14 @@ impl TableView {
         }
     }
 
-    pub(super) fn dismiss_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(confirm) = self.controls.confirmation_mut() else {
-            return;
-        };
-        if let Some(list) = confirm.return_to.take() {
+    pub(super) fn dismiss_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(list) = self
+            .controls
+            .confirmation_mut()
+            .and_then(|c| c.return_to.take())
+        {
             self.open_panel(Panel::Columns(list), window, cx);
-        } else {
+        } else if self.has_modal_panel() {
             self.close_panel(window, cx);
         }
     }
@@ -468,7 +469,7 @@ impl TableView {
             Preferences::update(cx, |p| p.skip_hide_warning = true);
         }
         let ids = std::mem::take(&mut confirmation.ids);
-        self.dismiss_hide(window, cx);
+        self.dismiss_dialog(window, cx);
         self.edit_columns(ColumnEdit::Hide(ids), cx);
     }
 

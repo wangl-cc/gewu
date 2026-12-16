@@ -10,6 +10,58 @@ use crate::{
 };
 
 #[test]
+fn columns_backdrop_blocks_scrolling_the_grid() {
+    use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase, point, px, size};
+
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), format!("id\n{}", "1\n".repeat(150))).unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(1000.), px(760.)));
+    w.settle();
+    let first_row = |w: &TableWindow| w.read(|t| t.layouts.drawn().vertical.visible_rows().start);
+    let scroll = |w: &mut TableWindow| {
+        w.ui.simulate_event(ScrollEvent {
+            position: point(px(90.), px(385.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-250.))),
+            touch_phase: TouchPhase::Moved,
+            ..Default::default()
+        });
+        w.settle();
+    };
+    action(&mut w, ManageColumns);
+    scroll(&mut w);
+    assert_eq!(first_row(&w), 0);
+    w.keys("escape");
+    scroll(&mut w);
+    assert!(first_row(&w) > 0);
+}
+
+#[test]
+fn a_backdrop_press_dismisses_one_dialog_without_opening_find_underneath() {
+    let mut w = window();
+    w.filter_by_cell(0, 0);
+    let group = w.read(|t| t.data.columns[col(0)].id.into_raw() as usize);
+    action(&mut w, ManageColumns);
+    click(&mut w, ("toggle-column", group));
+    let at = w.ui.update(|window, _| {
+        assert!(window.find("confirm-hide").visible());
+        window.find("table-search").bounds().center()
+    });
+    for columns_open in [true, false] {
+        w.click(at, Modifiers::default());
+        w.ui.update(|window, cx| {
+            assert_eq!(window.try_find("close-dialog").is_some(), columns_open);
+            assert!(!w.table.read(cx).find_bar().read(cx).is_open());
+        });
+    }
+    w.click(at, Modifiers::default());
+    assert!(
+        w.app
+            .read(|cx| w.table.read(cx).find_bar().read(cx).is_open())
+    );
+}
+
+#[test]
 fn columns_dialog_suspends_document_commands_until_dismissed() {
     let mut w = window();
     action(&mut w, ManageColumns);
