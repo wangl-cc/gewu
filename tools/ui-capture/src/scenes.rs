@@ -301,32 +301,28 @@ fn chart(s: &mut CaptureSession) -> Result<()> {
     s.action("analyze")?;
     s.action("chart")?;
 
-    for state in ["off", "on"] {
-        if state == "on" {
+    // Switching scales keeps the selection. Pick a different fixture row on each
+    // scale so an ignored click cannot pass by reusing the previous selection.
+    let mut selection = "Scatter plot, 96 points".to_owned();
+    for (log_y, row, temperature) in [(false, 33, 13.4), (true, 81, 16.4)] {
+        if log_y {
             s.click_label("Log Y", None)?;
         }
-        // Row 81 of the fixture has temperature 16.4 on a 10.2–19.2 domain.
-        let point = s.scatter_point(80, 96, 16.4, 10.2, 19.2, state == "on")?;
+        s.require_label(&selection, Some(Role::Image))?;
+        let point = s.scatter_point(row - 1, 96, temperature, 10.2, 19.2, log_y)?;
         s.click_point(point, MouseButton::Left)?;
 
-        let expected = state == "on";
+        selection = format!("Scatter plot, 96 points, row {row} selected");
         let mut verify = |session: &mut CaptureSession| -> Result<()> {
-            let elements = session.elements()?;
-            if !elements
-                .iter()
-                .any(|el| el.label() == Some("Scatter plot, 96 points, row 81 selected"))
-            {
-                bail!("missing selected scatter point for row 81");
-            }
-            let checked = elements
-                .iter()
-                .find(|el| el.label() == Some("Log Y"))
-                .and_then(|el| el.checked());
-            if checked != Some(expected) {
-                bail!("unexpected Log Y checked state {checked:?}");
-            }
+            session.require_label(&selection, Some(Role::Image))?;
+            let checked = session.require_label("Log Y", None)?.checked();
+            ensure!(
+                checked == Some(log_y),
+                "unexpected Log Y checked state {checked:?}"
+            );
             Ok(())
         };
+        let state = if log_y { "on" } else { "off" };
         s.capture(
             &format!("log-y-{state}"),
             "Log Y",
