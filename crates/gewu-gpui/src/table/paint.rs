@@ -2,6 +2,8 @@
 use super::*;
 use crate::ui::marks::{MARK_SIZE, Mark};
 
+const LINE_SPACING: f32 = 1.3;
+
 pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     let l = &frame.layout;
     let origin = l.bounds.origin;
@@ -39,8 +41,8 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
         Bounds::new(origin + point(px(x), px(y)), size_(w.max(0.), h.max(0.)))
     };
     let row_area = |x, width| rect(x, HEADER_HEIGHT, width, l.body_bottom() - HEADER_HEIGHT);
-    let text_y = |y: f32| y + (row_height - font_size * 1.3) / 2.;
-    let line_height = px(font_size * 1.3);
+    let line_height = px(font_size * LINE_SPACING);
+    let text_y = |y: f32| y + (row_height - line_height.as_f32()) / 2.;
 
     window.paint_quad(fill(rect(0., 0., w, h), bg));
     // Cells, one content mask per column.
@@ -137,6 +139,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     });
 
     // Row number gutter with source rows.
+    let number_height = (ROW_NUMBER_SIZE.as_f32() * LINE_SPACING).ceil();
     let gutter = row_area(0., l.gutter);
     window.paint_quad(fill(gutter, header_bg));
     window.paint_quad(fill(row_area(l.gutter - hairline, hairline), grid));
@@ -158,14 +161,14 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
             };
             let line = window.text_system().shape_line(
                 label.clone(),
-                px(ROW_NUMBER_SIZE),
+                ROW_NUMBER_SIZE,
                 &[run(label.len(), row_ink)],
                 None,
             );
             let tx = l.gutter - PAD - line.width.as_f32();
             line.paint(
-                origin + point(px(tx), px(*y + (row_height - 15.) / 2.)),
-                px(15.),
+                origin + point(px(tx), px(*y + (row_height - number_height) / 2.)),
+                px(number_height),
                 TextAlign::Left,
                 None,
                 window,

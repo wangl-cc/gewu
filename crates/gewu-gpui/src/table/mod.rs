@@ -44,7 +44,7 @@ use crate::{
 pub const HEADER_HEIGHT: f32 = 32.;
 const SCROLLBAR: f32 = 12.;
 const MIN_THUMB: f32 = 24.;
-const ROW_NUMBER_SIZE: f32 = 11.;
+const ROW_NUMBER_SIZE: Pixels = crate::theme::metrics::TEXT_SECONDARY;
 const PAD: f32 = 8.;
 const RESIZE_SLOP: f32 = 4.;
 const MIN_COLUMN: f32 = 76.;
@@ -290,7 +290,7 @@ impl TableView {
         let source_rows = self.data.source_row_count();
         let digits = source_rows.max(1).ilog10() + 1;
         let gutter = if self.prefs.show_row_numbers {
-            (digits as f32 * ROW_NUMBER_SIZE * 0.65 + 2. * PAD).ceil()
+            (digits as f32 * ROW_NUMBER_SIZE.as_f32() * 0.65 + 2. * PAD).ceil()
         } else {
             0.
         };

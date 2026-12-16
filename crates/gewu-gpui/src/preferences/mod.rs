@@ -60,7 +60,7 @@ impl Default for Preferences {
             light_theme: Theme::default_for(ThemeAppearance::Light),
             dark_theme: Theme::default_for(ThemeAppearance::Dark),
             high_contrast: HighContrast::System,
-            font_size: 13.,
+            font_size: crate::theme::metrics::TEXT_BODY.as_f32(),
             row_height: 28.,
             show_row_numbers: true,
             row_number_base: 1,
