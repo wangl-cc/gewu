@@ -126,7 +126,7 @@ pub(crate) fn analyze(
             && !array.is_some_and(|array| super::supports_logarithmic(array.data_type()))
         {
             return Err(match array {
-                Some(array) => crate::AnalysisError::UnsupportedOperation {
+                Some(array) => crate::AnalysisError::UnsupportedType {
                     operation: crate::AnalysisOperation::Scatter,
                     data_type: array.data_type().clone(),
                 },

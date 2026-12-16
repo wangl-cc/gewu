@@ -58,11 +58,10 @@ pub(super) fn unit(data_type: &DataType) -> Option<LengthUnit> {
 }
 
 pub(crate) fn analyze(view: ColView<'_>, bins: NonZeroU32) -> Result<LengthSummary> {
-    let unit =
-        unit(view.data_type()).ok_or_else(|| crate::AnalysisError::UnsupportedOperation {
-            operation: crate::AnalysisOperation::Lengths,
-            data_type: view.data_type().clone(),
-        })?;
+    let unit = unit(view.data_type()).ok_or_else(|| crate::AnalysisError::UnsupportedType {
+        operation: crate::AnalysisOperation::Lengths,
+        data_type: view.data_type().clone(),
+    })?;
     let array = view.array();
     let selection = view.selection();
     // Dispatch once per column. The closures borrow native storage, including

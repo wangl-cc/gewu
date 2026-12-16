@@ -263,8 +263,7 @@ fn analysis_message(error: &AnalysisError) -> String {
         AnalysisError::ValueOutOfRange { data_type, .. } => {
             format!("The result exceeds the range of {data_type}.")
         }
-        AnalysisError::UnsupportedDataType { data_type, .. }
-        | AnalysisError::UnsupportedOperation { data_type, .. } => {
+        AnalysisError::UnsupportedType { data_type, .. } => {
             format!("This analysis does not support {data_type} values.")
         }
         AnalysisError::UnsupportedAxisScale { .. } => {

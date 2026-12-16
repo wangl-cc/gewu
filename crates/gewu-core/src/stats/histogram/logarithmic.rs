@@ -60,7 +60,7 @@ pub(super) fn build<H: Output>(view: ColView<'_>, bins: NonZeroU32) -> Result<H>
             |v| v,
             |v| v,
         ),
-        data_type => Err(crate::AnalysisError::UnsupportedOperation {
+        data_type => Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: data_type.clone(),
         }),

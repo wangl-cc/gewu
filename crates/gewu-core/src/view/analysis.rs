@@ -78,7 +78,7 @@ impl FilteredView {
     /// Length statistics and a linear histogram; bins must be positive.
     pub fn lengths(&self, column: ColumnId, bins: u32) -> Result<LengthSummary> {
         Ok(self.with_analysis_view(column, |view| {
-            let bins = validate_bins(bins, u32::MAX, crate::AnalysisOperation::Distribution)?;
+            let bins = validate_bins(bins, u32::MAX, crate::AnalysisOperation::Lengths)?;
             stats::analyze_lengths(view, bins)
         })?)
     }

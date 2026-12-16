@@ -278,7 +278,7 @@ impl Sketch {
 
 pub(crate) fn analyze(view: ColView<'_>) -> Result<ValueSummary> {
     if !supports(view.data_type()) {
-        return Err(crate::AnalysisError::UnsupportedOperation {
+        return Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Values,
             data_type: view.data_type().clone(),
         });

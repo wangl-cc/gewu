@@ -110,7 +110,7 @@ impl<'a> Numeric<'a> {
         array: &'a ArrayRef,
         operation: crate::AnalysisOperation,
     ) -> Result<Self> {
-        Self::new(array).ok_or_else(|| crate::AnalysisError::UnsupportedOperation {
+        Self::new(array).ok_or_else(|| crate::AnalysisError::UnsupportedType {
             operation,
             data_type: array.data_type().clone(),
         })

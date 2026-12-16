@@ -186,7 +186,7 @@ fn statistics<H: Output>(
 ) -> Result<H> {
     let histogram = supports_histogram(array.data_type());
     if !histogram {
-        return Err(crate::AnalysisError::UnsupportedOperation {
+        return Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: array.data_type().clone(),
         });

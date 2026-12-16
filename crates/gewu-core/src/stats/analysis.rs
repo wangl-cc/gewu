@@ -58,7 +58,7 @@ fn supports_structure(data_type: &DataType) -> bool {
 pub(crate) fn structure(data_type: &DataType) -> Result<Vec<AnalysisField>> {
     let field = |name: &str, data_type: &DataType, nullable: bool| -> Result<AnalysisField> {
         if !types::is_describable(data_type) {
-            return Err(crate::AnalysisError::UnsupportedDataType {
+            return Err(crate::AnalysisError::UnsupportedType {
                 operation: crate::AnalysisOperation::Structure,
                 data_type: data_type.clone(),
             });
@@ -85,7 +85,7 @@ pub(crate) fn structure(data_type: &DataType) -> Result<Vec<AnalysisField>> {
             field("Key", key, false)?,
             field("Value", value, true)?,
         ]),
-        _ => Err(crate::AnalysisError::UnsupportedOperation {
+        _ => Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Structure,
             data_type: data_type.clone(),
         }),

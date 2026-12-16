@@ -72,31 +72,31 @@ fn direct_analysis_requests_reject_unsupported_types_without_capability_discover
     let number = view(&(Arc::new(arrow::array::Int32Array::from(vec![1])) as ArrayRef));
     let binary = view(&(Arc::new(arrow::array::BinaryArray::from_vec(vec![b"x"])) as ArrayRef));
     let c0 = ColumnId::new(0);
-    use crate::{AnalysisError::UnsupportedOperation, AnalysisOperation};
+    use crate::{AnalysisError::UnsupportedType, AnalysisOperation};
     assert!(matches!(
         text.statistics(c0),
-        Err(Error::Analysis(UnsupportedOperation {
+        Err(Error::Analysis(UnsupportedType {
             operation: AnalysisOperation::Statistics,
             ..
         }))
     ));
     assert!(matches!(
         number.lengths(c0, 10),
-        Err(Error::Analysis(UnsupportedOperation {
+        Err(Error::Analysis(UnsupportedType {
             operation: AnalysisOperation::Lengths,
             ..
         }))
     ));
     assert!(matches!(
         binary.values(c0),
-        Err(Error::Analysis(UnsupportedOperation {
+        Err(Error::Analysis(UnsupportedType {
             operation: AnalysisOperation::Values,
             ..
         }))
     ));
     assert!(matches!(
         dataset(&array).column_structure(c0),
-        Err(Error::Analysis(UnsupportedOperation {
+        Err(Error::Analysis(UnsupportedType {
             operation: AnalysisOperation::Structure,
             ..
         }))
@@ -128,7 +128,14 @@ fn requested_bins_apply_to_numeric_and_length_distributions() {
             ));
         }
     }
-    assert!(matches!(text.lengths(c0, 0), Err(Error::Analysis(_))));
+    assert!(matches!(
+        text.lengths(c0, 0),
+        Err(Error::Analysis(crate::AnalysisError::InvalidBinCount {
+            operation: crate::AnalysisOperation::Lengths,
+            value: 0,
+            ..
+        }))
+    ));
     for bins in [10, 20] {
         for histogram in [
             numbers.distribution(c0, bins, AxisScale::Linear).unwrap(),
