@@ -70,7 +70,7 @@ The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, i
 Assemble an ad-hoc signed local app on a Mac with Xcode and Icon Composer support. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 
 ```sh
-MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo build --locked --release -p gewu-gpui -p gewu-update
+MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo build --locked --release -p gewu-gpui
 scripts/package-macos.sh target/release/gewu-gpui 0.1.0 1 build/native
 open build/native/Gewu.app
 ```
