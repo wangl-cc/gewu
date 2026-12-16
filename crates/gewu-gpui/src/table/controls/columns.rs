@@ -46,8 +46,9 @@ fn matches_search(column: &gewu_core::ColumnInfo, query: &str) -> bool {
     query.is_empty() || column.name.to_lowercase().contains(query)
 }
 
-#[derive(Default)]
-pub(super) struct ColumnListScroll {
+pub(super) struct ColumnList {
+    pub(super) search: Entity<InputState>,
+    _events: Subscription,
     scroll: ScrollHandle,
     edge: base::AutoScroll,
 }
@@ -55,6 +56,8 @@ pub(super) struct ColumnListScroll {
 pub(super) struct HideConfirmation {
     ids: HashSet<ColumnId>,
     skip_future: bool,
+    /// Only a hide requested in the Columns dialog should return there.
+    return_to: Option<ColumnList>,
 }
 
 impl TableView {
@@ -74,27 +77,22 @@ impl TableView {
         });
         self.focus_panel(window, cx);
         self.controls.menu = None;
-        self.controls.panel = Some(Panel::Columns {
+        self.controls.panel = Some(Panel::Columns(ColumnList {
             search,
             _events: events,
-            confirm: None,
-            list: ColumnListScroll::default(),
-        });
+            scroll: ScrollHandle::default(),
+            edge: base::AutoScroll::default(),
+        }));
         cx.notify();
     }
 
     pub(super) fn columns_panel(
         &self,
-        search: &Entity<InputState>,
-        confirm: Option<&HideConfirmation>,
-        list: &ColumnListScroll,
+        list: &ColumnList,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if let Some(confirmation) = confirm {
-            return self.hide_confirmation(confirmation, window, cx);
-        }
-        let query = search.read(cx).value().to_lowercase();
+        let query = list.search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
         for (position, column) in self.data.columns.visible_then_hidden() {
             if matches_search(column, &query) {
@@ -144,7 +142,12 @@ impl TableView {
             rows = rows.child(self.column_rule(position, column, cx));
         }
         container::dialog("table-dialog", "Visible columns", window, cx)
-            .child(crate::ui::search_input("find-column", search, window, cx))
+            .child(crate::ui::search_input(
+                "find-column",
+                &list.search,
+                window,
+                cx,
+            ))
             .child(
                 div()
                     .id("column-selection")
@@ -329,36 +332,57 @@ impl TableView {
         self.present_menu(popup, at, window, cx);
     }
 
-    fn hide_confirmation(
+    fn hide_warning(&self, ids: &HashSet<ColumnId>) -> (String, String) {
+        let names = |columns: &HashSet<ColumnId>| {
+            self.data
+                .columns
+                .iter()
+                .filter(|c| columns.contains(&c.id))
+                .map(|c| format!("“{}”", c.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let title = if ids.len() == 1 {
+            format!("Hide {}?", names(ids))
+        } else {
+            format!("Hide {}?", crate::counted(ids.len() as u64, "column"))
+        };
+        let target = |columns: &HashSet<ColumnId>| {
+            if ids.len() == 1 {
+                "this column".to_owned()
+            } else {
+                names(columns)
+            }
+        };
+        let conditions = self.data.conditions_on(ids);
+        let filters = &conditions.filtered;
+        let sorts = &conditions.sorted;
+        let message = if !conditions.any() {
+            // A pending query can fail while the confirmation is open.
+            "There are no longer any filters or sorts to remove.".to_owned()
+        } else if filters == sorts {
+            format!("This removes filtering and sorting on {}.", target(filters))
+        } else if filters.is_empty() {
+            format!("This removes sorting on {}.", target(sorts))
+        } else if sorts.is_empty() {
+            format!("This removes filtering on {}.", target(filters))
+        } else {
+            format!(
+                "This removes filtering on {} and sorting on {}.",
+                names(filters),
+                names(sorts)
+            )
+        };
+        (title, message)
+    }
+
+    pub(super) fn hide_confirmation(
         &self,
         confirmation: &HideConfirmation,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let names = self
-            .data
-            .columns
-            .iter()
-            .filter(|c| confirmation.ids.contains(&c.id))
-            .map(|c| format!("“{}”", c.name))
-            .collect::<Vec<_>>();
-        let conditions = self.data.conditions_on(&confirmation.ids);
-        let removed = match (conditions.sorted, conditions.filtered) {
-            (true, true) => "filtering and sorting",
-            (true, false) => "sorting",
-            _ => "filtering",
-        };
-        let (title, message) = if let [name] = names.as_slice() {
-            (
-                format!("Hide {name}?"),
-                format!("This removes {removed} on this column."),
-            )
-        } else {
-            (
-                format!("Hide {}?", crate::counted(names.len() as u64, "column")),
-                format!("This removes {removed} on {}.", names.join(", ")),
-            )
-        };
+        let (title, message) = self.hide_warning(&confirmation.ids);
         container::dialog("table-dialog", title, window, cx)
             .child(
                 div()
@@ -374,11 +398,7 @@ impl TableView {
                 confirmation.skip_future,
                 cx,
                 cx.listener(|t, _, _, cx| {
-                    if let Some(Panel::Columns {
-                        confirm: Some(confirm),
-                        ..
-                    }) = &mut t.controls.panel
-                    {
+                    if let Some(Panel::ConfirmHide(confirm)) = &mut t.controls.panel {
                         confirm.skip_future = !confirm.skip_future;
                     }
                     cx.notify();
@@ -388,7 +408,7 @@ impl TableView {
                 container::footer()
                     .child(
                         button("cancel-hide", "Cancel", false, cx)
-                            .on_click(cx.listener(|t, _, w, cx| t.cancel_hide(w, cx))),
+                            .on_click(cx.listener(|t, _, w, cx| t.dismiss_hide(w, cx))),
                     )
                     .child(
                         button("confirm-hide", "Hide", true, cx)
@@ -408,14 +428,14 @@ impl TableView {
         if drag.document != cx.entity_id() || drag.order != Order::Columns {
             return;
         }
-        if let Some(Panel::Columns { list, .. }) = &mut self.controls.panel {
+        if let Some(Panel::Columns(list)) = &mut self.controls.panel {
             let delta = event
                 .bounds
                 .contains(&event.event.position)
                 .then(|| base::AutoScroll::compute_delta(event.event.position.y, event.bounds))
                 .flatten();
             list.edge.set(delta, cx, |delta, table, cx| {
-                if let Some(Panel::Columns { list, .. }) = &mut table.controls.panel {
+                if let Some(Panel::Columns(list)) = &mut table.controls.panel {
                     let mut offset = list.scroll.offset();
                     let next = (offset.y - delta).clamp(-list.scroll.max_offset().y, px(0.));
                     if offset.y == next {
@@ -431,32 +451,34 @@ impl TableView {
     }
 
     fn stop_column_scroll(&mut self) {
-        if let Some(Panel::Columns { list, .. }) = &mut self.controls.panel {
+        if let Some(Panel::Columns(list)) = &mut self.controls.panel {
             list.edge.stop();
         }
     }
 
-    pub(super) fn cancel_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel {
-            *confirm = None;
+    pub(super) fn dismiss_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Panel::ConfirmHide(confirm)) = &mut self.controls.panel else {
+            return;
+        };
+        if let Some(list) = confirm.return_to.take() {
+            self.controls.panel = Some(Panel::Columns(list));
+            self.focus_panel(window, cx);
+            cx.notify();
+        } else {
+            self.close_panel(window, cx);
         }
-        self.focus_panel(window, cx);
-        cx.notify();
     }
 
     pub(super) fn confirm_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel else {
-            return;
-        };
-        let Some(confirmation) = confirm.take() else {
+        let Some(Panel::ConfirmHide(confirmation)) = &mut self.controls.panel else {
             return;
         };
         if confirmation.skip_future {
             Preferences::update(cx, |p| p.skip_hide_warning = true);
         }
-        self.edit_columns(ColumnEdit::Hide(confirmation.ids), cx);
-        self.focus_panel(window, cx);
-        cx.notify();
+        let ids = std::mem::take(&mut confirmation.ids);
+        self.dismiss_hide(window, cx);
+        self.edit_columns(ColumnEdit::Hide(ids), cx);
     }
 
     pub(super) fn request_hide(
@@ -467,14 +489,18 @@ impl TableView {
     ) {
         let ids = ids.iter().copied().collect();
         if self.data.conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning {
-            if let Some(Panel::Columns { confirm, .. }) = &mut self.controls.panel {
-                *confirm = Some(HideConfirmation {
-                    ids,
-                    skip_future: false,
-                });
-                self.focus_panel(window, cx);
-                cx.notify();
-            }
+            let return_to = match self.controls.panel.take() {
+                Some(Panel::Columns(list)) => Some(list),
+                _ => None,
+            };
+            self.controls.menu = None;
+            self.controls.panel = Some(Panel::ConfirmHide(HideConfirmation {
+                ids,
+                skip_future: false,
+                return_to,
+            }));
+            self.focus_panel(window, cx);
+            cx.notify();
         } else {
             self.edit_columns(ColumnEdit::Hide(ids), cx);
         }
@@ -499,9 +525,9 @@ impl TableView {
         if !self.edit_columns(ColumnEdit::Move { from, to }, cx) {
             return;
         }
-        if let Some(Panel::Columns { list, search, .. }) = &self.controls.panel {
+        if let Some(Panel::Columns(list)) = &self.controls.panel {
             // The list skips nonmatches and puts hidden columns after all shown columns.
-            let query = search.read(cx).value().to_lowercase();
+            let query = list.search.read(cx).value().to_lowercase();
             let row = if query.is_empty() {
                 to.index()
             } else {

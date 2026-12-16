@@ -3,11 +3,7 @@ use std::{cell::Cell as ValueCell, rc::Rc};
 
 pub(crate) use export::ExportSource;
 use gewu_core::{ColumnId, SourceRow};
-use gpui_kit::{
-    base::{self, input::InputState},
-    prelude::FluentBuilder,
-    *,
-};
+use gpui_kit::{base, prelude::FluentBuilder, *};
 
 use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol};
 use crate::{
@@ -89,12 +85,8 @@ enum Panel {
         editor: Entity<FilterEditor>,
         _events: Subscription,
     },
-    Columns {
-        search: Entity<InputState>,
-        _events: Subscription,
-        confirm: Option<columns::HideConfirmation>,
-        list: columns::ColumnListScroll,
-    },
+    Columns(columns::ColumnList),
+    ConfirmHide(columns::HideConfirmation),
     Sort,
     Filters,
     Cell {
@@ -277,12 +269,8 @@ impl TableView {
         }
         let panel = match &self.controls.panel {
             Some(Panel::Filter { editor, .. }) => editor.clone().into_any_element(),
-            Some(Panel::Columns {
-                search,
-                confirm,
-                list,
-                ..
-            }) => self.columns_panel(search, confirm.as_ref(), list, window, cx),
+            Some(Panel::Columns(list)) => self.columns_panel(list, window, cx),
+            Some(Panel::ConfirmHide(confirm)) => self.hide_confirmation(confirm, window, cx),
             Some(Panel::Cell { value, .. }) => self.cell_panel(value.as_ref(), window, cx),
             // The status-bar triggers own the geometry of their popups.
             Some(Panel::Filters | Panel::Sort) | None => return elements,
@@ -355,14 +343,12 @@ impl TableView {
                     move |_, window, cx| {
                         table
                             .update(cx, |table, cx| match &table.controls.panel {
-                                Some(Panel::Columns {
-                                    confirm: Some(_), ..
-                                }) => {
+                                Some(Panel::ConfirmHide(_)) => {
                                     table.confirm_hide(window, cx);
                                     false
                                 }
-                                Some(Panel::Columns { search, .. })
-                                    if search.focus_handle(cx).is_focused(window) =>
+                                Some(Panel::Columns(list))
+                                    if list.search.focus_handle(cx).is_focused(window) =>
                                 {
                                     false
                                 }
@@ -376,11 +362,8 @@ impl TableView {
                     move |_, window, cx| {
                         table
                             .update(cx, |table, cx| {
-                                if let Some(Panel::Columns {
-                                    confirm: Some(_), ..
-                                }) = &table.controls.panel
-                                {
-                                    table.cancel_hide(window, cx);
+                                if let Some(Panel::ConfirmHide(_)) = &table.controls.panel {
+                                    table.dismiss_hide(window, cx);
                                     false
                                 } else {
                                     true

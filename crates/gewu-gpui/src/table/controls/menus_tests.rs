@@ -202,6 +202,33 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
     w.ui.update(|window, _| assert_eq!(window.find("Inspect column").value(), Some("score")));
     choose(&mut w, 10, "Hide Column");
     assert!(w.read(|t| t.data.columns.position(score).is_none()));
+    w.ui.update(|window, cx| {
+        assert!(window.try_find("table-dialog").is_none());
+        assert!(w.table.read(cx).focus.is_focused(window));
+    });
+}
+
+#[test]
+fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
+    let mut w = window();
+    let group = w.read(|t| t.data.columns[col(0)].id);
+    w.click(w.header(0), Modifiers::default());
+    for key in ["escape", "enter"] {
+        open_header_menu(&mut w);
+        w.ui.update(|window, cx| window.within("popup-menu").click(10usize, cx));
+        w.settle();
+        w.ui.update(|window, _| {
+            assert_eq!(window.find("dialog-title").label(), Some("Hide “group”?"));
+        });
+        w.keys(key);
+        w.ui.update(|window, cx| {
+            assert!(window.try_find("table-dialog").is_none());
+            let table = w.table.read(cx);
+            assert!(table.focus.is_focused(window));
+            assert_eq!(table.data.columns.position(group).is_none(), key == "enter");
+            assert_eq!(table.data.applied_query().sorts.is_empty(), key == "enter");
+        });
+    }
 }
 
 #[test]

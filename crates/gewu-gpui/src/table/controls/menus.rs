@@ -279,7 +279,6 @@ impl TableView {
         .on_action(cx.listener(|t, a: &FilterColumn, w, cx| t.filter_column(a.column, w, cx)))
         .on_action(cx.listener(|t, a: &ClearColumnFilter, _, cx| t.set_filter(a.column, None, cx)))
         .on_action(cx.listener(|t, a: &HideColumn, w, cx| {
-            t.open_columns(w, cx);
             t.request_hide(&[a.column], w, cx);
         }))
         .on_action(cx.listener(|t, a: &CopyCell, _, cx| {

@@ -118,6 +118,28 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
 }
 
 #[test]
+fn batch_hide_counts_all_columns_but_names_only_those_losing_conditions() {
+    let mut w = window();
+    w.click(w.cell(0, 0), Modifiers::default());
+    w.keys("secondary-alt-shift-l");
+    w.click(w.header(1), Modifiers::default());
+    action(&mut w, ManageColumns);
+    click(&mut w, "all-columns");
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("dialog-title").label(), Some("Hide 3 columns?"));
+        assert_eq!(
+            window.find("hide-explanation").label(),
+            Some("This removes filtering on “group” and sorting on “score”.")
+        );
+    });
+    click(&mut w, "confirm-hide");
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("dialog-title").label(), Some("Visible columns"));
+        assert_eq!(window.find("all-columns").checked(), Some(false));
+    });
+}
+
+#[test]
 fn column_checkboxes_align_and_only_visible_columns_have_grips() {
     use gpui_kit::{Role, test::TestQueryExt};
     let mut w = window();

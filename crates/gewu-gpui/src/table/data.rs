@@ -167,13 +167,13 @@ impl Block {
 
 /// Conditions a hide would remove from either the displayed result or the latest request.
 pub(super) struct Conditions {
-    pub filtered: bool,
-    pub sorted: bool,
+    pub filtered: HashSet<ColumnId>,
+    pub sorted: HashSet<ColumnId>,
 }
 
 impl Conditions {
     pub fn any(&self) -> bool {
-        self.filtered || self.sorted
+        !self.filtered.is_empty() || !self.sorted.is_empty()
     }
 }
 
@@ -264,10 +264,14 @@ impl TableData {
         Conditions {
             filtered: queries
                 .iter()
-                .any(|q| q.filters.iter().any(|f| ids.contains(&f.column))),
+                .flat_map(|q| q.filters.iter().map(|f| f.column))
+                .filter(|id| ids.contains(id))
+                .collect(),
             sorted: queries
                 .iter()
-                .any(|q| q.sorts.iter().any(|s| ids.contains(&s.column))),
+                .flat_map(|q| q.sorts.iter().map(|s| s.column))
+                .filter(|id| ids.contains(id))
+                .collect(),
         }
     }
 
