@@ -19,12 +19,13 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
     for index in [3, 0, 6] {
         let column = col(index);
         let (center, right, bottom) = w.read(|t| {
-            let left = t.layout.bounds.left() + px(t.layout.column_left(column).unwrap());
+            let left = t.layouts.drawn().bounds.left()
+                + px(t.layouts.drawn().column_left(column).unwrap());
             let width = px(t.column_width(column));
             (
                 left + width / 2.,
                 left + width,
-                t.layout.bounds.top() + px(HEADER_HEIGHT),
+                t.layouts.drawn().bounds.top() + px(HEADER_HEIGHT),
             )
         });
         w.click(
@@ -58,8 +59,8 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
     });
     w.settle();
     let header = w.read(|t| {
-        t.layout.bounds.left()
-            + px(t.layout.column_left(col(3)).unwrap() + t.column_width(col(3)) / 2.)
+        t.layouts.drawn().bounds.left()
+            + px(t.layouts.drawn().column_left(col(3)).unwrap() + t.column_width(col(3)) / 2.)
     });
     let after =
         w.ui.update(|window, _| window.find("filter-editor").bounds());

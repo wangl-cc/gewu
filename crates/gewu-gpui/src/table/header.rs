@@ -127,8 +127,9 @@ impl TableView {
         self.measure_width(column, 0, INITIAL_MAX, window)
     }
 
-    pub(super) fn autofit(&mut self, column: VisibleCol, window: &Window) {
-        let width = self.measure_width(column, self.layout.vertical.anchor().row, FIT_MAX, window);
+    /// Fit `column` to the widest value in the rows from `first_row` on.
+    pub(super) fn autofit(&mut self, column: VisibleCol, first_row: u64, window: &Window) {
+        let width = self.measure_width(column, first_row, FIT_MAX, window);
         self.data
             .columns
             .set_width(column, ColumnWidth::Measured(width));

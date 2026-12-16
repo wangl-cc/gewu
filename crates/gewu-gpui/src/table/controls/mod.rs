@@ -111,7 +111,7 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.commit_grid_layout(cx);
+        let layout = self.layout(cx);
         let Some(cell) = self
             .data
             .view()
@@ -122,7 +122,7 @@ impl TableView {
         };
         self.set_selection(Some(Selection::single(cell)), cx);
         self.grid.center_if_outside(cell.row.0);
-        self.reveal(cell);
+        self.reveal(cell, &layout);
         window.focus(&self.focus, cx);
         cx.notify();
         true

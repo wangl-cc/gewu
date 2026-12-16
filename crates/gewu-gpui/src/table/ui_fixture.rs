@@ -90,19 +90,21 @@ impl TableWindow {
 
     pub fn cell(&self, row: u64, column: usize) -> Point<Pixels> {
         self.read(|t| {
-            t.layout.bounds.origin
+            t.layouts.drawn().bounds.origin
                 + point(
-                    px(t.layout.column_left(col(column)).unwrap() + 10.),
-                    px(HEADER_HEIGHT + t.layout.vertical.row_top(row) as f32 + ROW_HEIGHT / 2.),
+                    px(t.layouts.drawn().column_left(col(column)).unwrap() + 10.),
+                    px(HEADER_HEIGHT
+                        + t.layouts.drawn().vertical.row_top(row) as f32
+                        + ROW_HEIGHT / 2.),
                 )
         })
     }
 
     pub fn header(&self, column: usize) -> Point<Pixels> {
         self.read(|t| {
-            t.layout.bounds.origin
+            t.layouts.drawn().bounds.origin
                 + point(
-                    px(t.layout.column_left(col(column)).unwrap() + 10.),
+                    px(t.layouts.drawn().column_left(col(column)).unwrap() + 10.),
                     px(HEADER_HEIGHT / 2.),
                 )
         })

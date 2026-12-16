@@ -37,8 +37,8 @@ fn drag(window: &mut TableWindow, from: Point<Pixels>, to: Point<Pixels>) {
 fn wheel(window: &mut TableWindow, dx: f32, dy: f32) {
     window.ui.simulate_event(ScrollEvent {
         position: window.cell(
-            window.read(|t| t.layout.vertical.anchor().row),
-            window.read(|t| t.layout.columns[0].column.index()),
+            window.read(|t| t.layouts.drawn().vertical.anchor().row),
+            window.read(|t| t.layouts.drawn().columns[0].column.index()),
         ),
         delta: ScrollDelta::Pixels(point(px(dx), px(dy))),
         touch_phase: TouchPhase::Moved,
@@ -81,7 +81,7 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
         w.ui.update(|window, cx| {
             w.table.update(cx, |t, cx| {
                 t.scroll_to_row(row);
-                let geometry = t.prepare_grid_layout(t.layout.bounds, window, cx);
+                let geometry = t.prepare_grid_layout(t.layouts.drawn().bounds, window, cx);
                 let rows = geometry.layout.vertical.visible_rows();
                 let view = t.data.view().clone();
                 let count = (rows.end - rows.start) as u32;
@@ -127,7 +127,7 @@ fn selection_uses_the_column_widths_measured_for_this_frame() {
             let cell = cell(0, 2);
             table.set_selection(Some(Selection::single(cell)), cx);
             table.data.columns.invalidate_measurements();
-            let geometry = table.prepare_grid_layout(table.layout.bounds, window, cx);
+            let geometry = table.prepare_grid_layout(table.layouts.drawn().bounds, window, cx);
             let laid = *geometry.layout.laid(cell.column).unwrap();
             let (left, width) = (laid.x, laid.width);
             let frame = table.build_frame(geometry.layout, cx);
@@ -146,7 +146,7 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
     use crate::table::columns::ColumnWidth;
 
     let (_files, mut w) = open();
-    let previous = w.read(|table| Rc::clone(&table.layout));
+    let previous = w.read(|table| Rc::clone(table.layouts.drawn()));
     w.ui.update(|window, cx| {
         w.table.update(cx, |table, cx| {
             table
@@ -159,7 +159,7 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
         window.render_frame(cx);
         {
             let table = w.table.read(cx);
-            assert!(Rc::ptr_eq(&previous, &table.layout));
+            assert!(Rc::ptr_eq(&previous, table.layouts.drawn()));
             assert!(table.data.columns.entry(col(0)).width == ColumnWidth::Unmeasured);
         }
         let click = previous.bounds.origin
@@ -179,12 +179,15 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
         );
     });
     w.read(|table| {
-        assert_eq!(table.layout.vertical.anchor().row, 128);
+        assert_eq!(table.layouts.drawn().vertical.anchor().row, 128);
         assert!(matches!(
             table.data.columns.entry(col(0)).width,
             ColumnWidth::Measured(_)
         ));
-        assert_eq!(table.layout.columns[0].width, table.column_width(col(0)));
+        assert_eq!(
+            table.layouts.drawn().columns[0].width,
+            table.column_width(col(0))
+        );
     });
     assert_eq!(w.selection(), Some(Selection::single(cell(128, 0))));
 }
@@ -224,7 +227,7 @@ fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
         w.ui.update(|window, cx| {
             w.table.update(cx, |t, cx| {
                 t.scroll_to_row(row);
-                let geometry = t.prepare_grid_layout(t.layout.bounds, window, cx);
+                let geometry = t.prepare_grid_layout(t.layouts.drawn().bounds, window, cx);
                 let frame = t.build_frame(geometry.layout, cx);
                 assert!(
                     frame.columns[0].cells.iter().all(|c| !c.spans.is_empty()),
@@ -268,7 +271,13 @@ fn pointer_and_keyboard_input_reach_the_selection_and_copy() {
     assert_eq!(w.clipboard().unwrap(), expected);
     w.keys("end");
     assert_eq!(w.selection().unwrap().head.row.0, ROWS - 1);
-    assert!(w.read(|t| t.layout.vertical.visible_rows().contains(&(ROWS - 1))));
+    assert!(w.read(|t| {
+        t.layouts
+            .drawn()
+            .vertical
+            .visible_rows()
+            .contains(&(ROWS - 1))
+    }));
     w.keys("secondary-a");
     assert_eq!(w.ranges(), Some((0..ROWS, 0..COLUMNS)));
 }
@@ -285,7 +294,7 @@ fn selected_columns_keep_their_header_and_filter_affordance_when_rows_scroll_off
     w.settle();
     w.ui.update(|window, cx| {
         w.table.update(cx, |table, cx| {
-            let geometry = table.prepare_grid_layout(table.layout.bounds, window, cx);
+            let geometry = table.prepare_grid_layout(table.layouts.drawn().bounds, window, cx);
             let frame = table.build_frame(geometry.layout, cx);
             assert!(frame.selection_bounds().next().is_none());
             assert!(frame.rows.iter().all(|row| !row.selected));
@@ -305,9 +314,9 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
     let normal = Modifiers::default();
     let initial = w.read(|t| t.column_width(col(0)));
     let divider = w.read(|t| {
-        t.layout.bounds.origin
+        t.layouts.drawn().bounds.origin
             + point(
-                px(t.layout.column_left(col(0)).unwrap() + initial),
+                px(t.layouts.drawn().column_left(col(0)).unwrap() + initial),
                 px(HEADER_HEIGHT / 2.),
             )
     });
@@ -336,19 +345,26 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
 
     wheel(&mut w, 0., -2. * ROW_HEIGHT);
     w.settle();
-    assert_eq!(w.read(|t| t.layout.vertical.anchor().row), 2);
+    assert_eq!(w.read(|t| t.layouts.drawn().vertical.anchor().row), 2);
     let (thumb, bottom) = w.read(|t| {
-        let bar = t.layout.scrollbar(gpui_kit::Axis::Vertical).unwrap();
-        let origin = t.layout.bounds.origin;
+        let bar = t
+            .layouts
+            .drawn()
+            .scrollbar(gpui_kit::Axis::Vertical)
+            .unwrap();
+        let origin = t.layouts.drawn().bounds.origin;
         (
             origin + bar.thumb.center(),
             origin + point(bar.thumb.center().x, bar.track.bottom()),
         )
     });
     drag(&mut w, thumb, bottom);
-    assert_eq!(w.read(|t| t.layout.vertical.fraction()), 1.);
+    assert_eq!(w.read(|t| t.layouts.drawn().vertical.fraction()), 1.);
 
-    assert!(w.read(|t| t.layout.column_left(col(COLUMNS - 1))).is_none());
+    assert!(
+        w.read(|t| t.layouts.drawn().column_left(col(COLUMNS - 1)))
+            .is_none()
+    );
     wheel(&mut w, -10_000., 0.);
     w.settle();
     let header = w.header(COLUMNS - 1);

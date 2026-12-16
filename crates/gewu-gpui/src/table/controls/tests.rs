@@ -91,7 +91,7 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
     w.click(hit, Modifiers::default());
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (59, 1));
-    assert!(w.read(|table| table.layout.vertical.visible_rows().contains(&59)));
+    assert!(w.read(|table| table.layouts.drawn().vertical.visible_rows().contains(&59)));
     w.ui.update(|window, _| {
         assert_eq!(
             window.find("scatter-plot").label(),
@@ -151,7 +151,7 @@ fn inspector_drag_clamps_width_and_keeps_the_table_usable_in_a_narrow_window() {
     w.ui.simulate_resize(size(px(300.), px(600.)));
     w.settle();
     assert!(width(&mut w) <= px(180.));
-    assert!(w.read(|table| table.layout.bounds.size.width >= px(120.)));
+    assert!(w.read(|table| table.layouts.drawn().bounds.size.width >= px(120.)));
 }
 
 #[test]

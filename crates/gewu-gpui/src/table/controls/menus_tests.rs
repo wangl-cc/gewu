@@ -63,8 +63,10 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     )));
     assert_eq!(w.selection().unwrap().head.column, col(1));
     let row_bottom = w.read(|table| {
-        table.layout.bounds.top()
-            + gpui_kit::px(crate::table::HEADER_HEIGHT + table.layout.vertical.row_top(1) as f32)
+        table.layouts.drawn().bounds.top()
+            + gpui_kit::px(
+                crate::table::HEADER_HEIGHT + table.layouts.drawn().vertical.row_top(1) as f32,
+            )
     });
     let long = w.ui.update(|window, cx| {
         let preview = window.find("cell-preview").bounds();
@@ -233,8 +235,9 @@ fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
 fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_navigation() {
     let mut w = window();
     open_header_menu(&mut w);
-    let header_bottom =
-        w.read(|table| table.layout.bounds.top() + gpui_kit::px(crate::table::HEADER_HEIGHT));
+    let header_bottom = w.read(|table| {
+        table.layouts.drawn().bounds.top() + gpui_kit::px(crate::table::HEADER_HEIGHT)
+    });
     w.ui.update(|window, cx| {
         assert!(window.find("popup-menu").bounds().top() >= header_bottom);
         let binding = gpui_kit::component::kbd::Kbd::format(

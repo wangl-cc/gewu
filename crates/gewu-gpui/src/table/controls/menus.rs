@@ -103,9 +103,9 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.commit_grid_layout(cx);
-        let local = event.position - self.layout.bounds.origin;
-        let (column, cell) = match self.grid.hit(local, &self.layout, self.show_scrollbars(cx)) {
+        let layout = self.layout(cx);
+        let local = event.position - layout.bounds.origin;
+        let (column, cell) = match self.grid.hit(local, &layout, self.show_scrollbars(cx)) {
             GridHit::Cell(cell) => (cell.column, Some(cell)),
             GridHit::Header(part) => (part.column(), None),
             GridHit::Scrollbar(..) | GridHit::Outside => return,
@@ -223,7 +223,7 @@ impl TableView {
         } else {
             point(
                 event.position.x,
-                self.layout.bounds.top() + px(HEADER_HEIGHT + 2.),
+                layout.bounds.top() + px(HEADER_HEIGHT + 2.),
             )
         };
         self.present_menu(popup, anchor, window, cx);
@@ -301,17 +301,14 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.commit_grid_layout(cx);
+        let layout = self.layout(cx);
         let Some(value) = self.data.cell(cell) else {
             return;
         };
-        let anchor = self.layout.bounds.origin
+        let anchor = layout.bounds.origin
             + point(
-                px(self
-                    .layout
-                    .column_left(cell.column)
-                    .unwrap_or(self.layout.gutter)),
-                px(HEADER_HEIGHT + self.layout.vertical.row_top(cell.row.0 + 1) as f32 + 4.),
+                px(layout.column_left(cell.column).unwrap_or(layout.gutter)),
+                px(HEADER_HEIGHT + layout.vertical.row_top(cell.row.0 + 1) as f32 + 4.),
             );
         self.set_selection(Some(Selection::single(cell)), cx);
         self.focus_panel(window, cx);

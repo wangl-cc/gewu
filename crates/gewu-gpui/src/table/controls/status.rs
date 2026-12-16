@@ -261,9 +261,9 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         self.close_panel(window, cx);
-        self.commit_grid_layout(cx);
+        let layout = self.layout(cx);
         if let Some(column) = self.data.columns.position(id) {
-            self.reveal_column(column);
+            self.reveal_column(column, &layout);
         }
         self.filter_column(id, window, cx);
     }

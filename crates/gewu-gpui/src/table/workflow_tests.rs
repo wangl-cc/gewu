@@ -199,10 +199,11 @@ fn find_reveals_the_entire_column_after_measuring_its_neighbors() {
     assert_eq!(w.selection(), single(0, 29));
     w.read(|t| {
         let left = t
-            .layout
+            .layouts
+            .drawn()
             .column_left(col(29))
             .expect("the matching column must be painted");
-        assert!(left >= t.layout.gutter);
-        assert!(left + t.column_width(col(29)) <= t.layout.body_right());
+        assert!(left >= t.layouts.drawn().gutter);
+        assert!(left + t.column_width(col(29)) <= t.layouts.drawn().body_right());
     });
 }

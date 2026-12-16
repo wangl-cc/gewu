@@ -159,9 +159,9 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
                         if table.data.view().source_row_at(row) == Some(source)
                             && table.data.columns.get(column).is_some_and(|c| c.id == id)
                         {
-                            table.commit_grid_layout(cx);
+                            let layout = table.layout(cx);
                             table.set_selection(Some(Selection::single(cell)), cx);
-                            table.reveal(cell);
+                            table.reveal(cell, &layout);
                             window.focus(&table.focus, cx);
                             cx.notify();
                         }

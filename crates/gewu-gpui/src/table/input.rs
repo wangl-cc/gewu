@@ -1,6 +1,6 @@
-//! Pointer, wheel and keyboard input for the grid. Each handler accepts the frame that was
-//! drawn, hands the input to the [`GridModel`](super::grid::GridModel) and carries out the
-//! work it returns.
+//! Pointer, wheel and keyboard input for the grid. Each handler reads the layout on screen
+//! through [`TableView::layout`], hands the input to the
+//! [`GridModel`](super::grid::GridModel) and carries out the work it returns.
 use super::{
     grid::{DragUpdate, Geometry, GridEffect, HeaderAction, PressModifiers},
     *,
@@ -18,8 +18,9 @@ impl TableView {
         operation: impl FnOnce(&mut GridModel, &Geometry) -> R,
     ) -> R {
         let before = self.grid.selection().cloned();
+        let layout = self.layout(cx);
         let geometry = Geometry {
-            layout: &self.layout,
+            layout: &layout,
             columns: &self.data.columns,
             auto_hide_scrollbars: cx.should_auto_hide_scrollbars(),
         };
@@ -36,9 +37,9 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.commit_grid_layout(cx);
+        let layout = self.layout(cx);
         window.focus(&self.focus, cx);
-        let point = ev.position - self.layout.bounds.origin;
+        let point = ev.position - layout.bounds.origin;
         let show_scrollbars = self.show_scrollbars(cx);
         let modifiers = PressModifiers {
             extend: ev.modifiers.shift,
@@ -51,7 +52,9 @@ impl TableView {
             Some(GridEffect::EditFilter(column)) => {
                 self.filter_column(self.data.columns[column].id, window, cx)
             }
-            Some(GridEffect::Autofit(column)) => self.autofit(column, window),
+            Some(GridEffect::Autofit(column)) => {
+                self.autofit(column, layout.vertical.anchor().row, window)
+            }
             Some(GridEffect::ShowCell(cell)) => self.show_cell(cell, window, cx),
             None => {}
         }
@@ -64,14 +67,11 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.commit_grid_layout(cx);
-        let point = ev.position - self.layout.bounds.origin;
+        let layout = self.layout(cx);
+        let point = ev.position - layout.bounds.origin;
         if ev.pressed_button != Some(MouseButton::Left) {
             let show_scrollbars = self.show_scrollbars(cx);
-            if self
-                .grid
-                .pointer_hover(point, &self.layout, show_scrollbars)
-            {
+            if self.grid.pointer_hover(point, &layout, show_scrollbars) {
                 cx.notify();
             }
             return;
@@ -119,9 +119,9 @@ impl TableView {
     }
 
     pub(super) fn mouse_up(&mut self, ev: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        self.commit_grid_layout(cx);
-        let point = ev.position - self.layout.bounds.origin;
-        match self.grid.pointer_up(point, &self.layout) {
+        let layout = self.layout(cx);
+        let point = ev.position - layout.bounds.origin;
+        match self.grid.pointer_up(point, &layout) {
             Some(HeaderAction::CycleSort { column, multiple }) => {
                 self.cycle_sort(column, multiple, cx)
             }
@@ -137,14 +137,14 @@ impl TableView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.commit_grid_layout(cx);
+        let layout = self.layout(cx);
         // Trackpads send exact pixels, including the platform's momentum events
         // after the fingers lift (phase `Moved`); wheels send lines.
         let delta = ev.delta.pixel_delta(px(self.prefs.row_height));
         let (dx, dy) = (f64::from(delta.x.as_f32()), f64::from(delta.y.as_f32()));
         self.flash_scrollbars(cx);
         self.grid
-            .wheel(dx, dy, ev.modifiers.shift, &self.data.columns, &self.layout);
+            .wheel(dx, dy, ev.modifiers.shift, &self.data.columns, &layout);
         cx.notify();
         cx.stop_propagation();
     }
@@ -165,7 +165,6 @@ impl TableView {
     }
 
     pub(super) fn navigate(&mut self, action: &Navigate, _: &mut Window, cx: &mut Context<Self>) {
-        self.commit_grid_layout(cx);
         let rows = self.data.row_count();
         let scrolled = self.with_grid(cx, |grid, geometry| {
             grid.navigate(

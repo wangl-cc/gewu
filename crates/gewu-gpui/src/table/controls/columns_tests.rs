@@ -193,9 +193,9 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     w.keys("secondary-alt-shift-l");
     w.click(w.header(1), Modifiers::default());
     let score_divider = w.read(|t| {
-        t.layout.bounds.origin
+        t.layouts.drawn().bounds.origin
             + point(
-                px(t.layout.column_left(col(1)).unwrap() + t.data.columns.width(col(1))),
+                px(t.layouts.drawn().column_left(col(1)).unwrap() + t.data.columns.width(col(1))),
                 px(16.),
             )
     });

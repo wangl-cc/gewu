@@ -78,8 +78,7 @@ pub(crate) struct TableView {
     query_task: Option<Task<()>>,
     copy_task: Option<Task<()>>,
     /// The same committed geometry used to draw and hit-test the grid.
-    layout: Rc<Layout>,
-    pending_layout: Rc<RefCell<Option<layout::GridFrameLayout>>>,
+    layouts: layout::GridLayouts,
     _find_viewport: Subscription,
 }
 
@@ -160,10 +159,10 @@ impl TableView {
             crate::table::find::FindController::new(data.view().clone(), scope, window, cx)
         });
         let reveal = cx.subscribe(&find, |table, _, hit: &gewu_core::CellMatch, cx| {
-            table.commit_grid_layout(cx);
+            let layout = table.layout(cx);
             if let Some(cell) = table.data.display_cell(hit.display_row, hit.column) {
                 table.set_selection(Some(Selection::single(cell)), cx);
-                table.reveal(cell);
+                table.reveal(cell, &layout);
                 cx.notify();
             }
         });
@@ -174,7 +173,7 @@ impl TableView {
             _window_activation: cx
                 .observe_window_activation(window, Self::window_activation_changed),
             data,
-            layout: Rc::new(Layout {
+            layouts: layout::GridLayouts::new(Layout {
                 bounds: Bounds::default(),
                 viewport: Size::default(),
                 gutter: 0.,
@@ -184,7 +183,6 @@ impl TableView {
                 vertical: scroll.clone(),
             }),
             grid: GridModel::new(scroll),
-            pending_layout: Rc::default(),
             _find_viewport: cx.subscribe_self(|table, _: &layout::FindViewportChanged, cx| {
                 table.refresh_highlights(cx);
             }),
@@ -202,14 +200,14 @@ impl TableView {
     }
 
     fn refresh_highlights(&mut self, cx: &mut Context<Self>) {
-        let columns = self
-            .layout
+        let layout = self.layout(cx);
+        let columns = layout
             .columns
             .iter()
             .filter_map(|laid| self.data.columns.get(laid.column).map(|c| c.id))
             .collect();
         self.find.update(cx, |find, cx| {
-            find.set_viewport(self.layout.vertical.visible_rows(), columns, cx)
+            find.set_viewport(layout.vertical.visible_rows(), columns, cx)
         });
     }
 
@@ -231,7 +229,6 @@ impl TableView {
     }
 
     pub(crate) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commit_grid_layout(cx);
         self.find
             .update(cx, |find, cx| find.focus_input(window, cx));
         self.refresh_highlights(cx);
@@ -316,13 +313,14 @@ impl TableView {
     #[cfg(feature = "ui-capture")]
     pub(crate) fn capture_cell_point(&self, column: &str, row: u64) -> Option<Point<Pixels>> {
         let index = self.capture_column(column)?;
-        let left = self.layout.column_left(index)?;
-        let row_height = self.layout.vertical.row_height() as f32;
+        let layout = self.layouts.drawn();
+        let left = layout.column_left(index)?;
+        let row_height = layout.vertical.row_height() as f32;
         Some(
-            self.layout.bounds.origin
+            layout.bounds.origin
                 + point(
                     px(left + 10.),
-                    px(HEADER_HEIGHT + self.layout.vertical.row_top(row) as f32 + row_height / 2.),
+                    px(HEADER_HEIGHT + layout.vertical.row_top(row) as f32 + row_height / 2.),
                 ),
         )
     }
@@ -330,10 +328,11 @@ impl TableView {
     #[cfg(feature = "ui-capture")]
     pub(crate) fn capture_header_bounds(&self, column: &str) -> Option<Bounds<Pixels>> {
         let index = self.capture_column(column)?;
-        let left = self.layout.column_left(index)?;
+        let layout = self.layouts.drawn();
+        let left = layout.column_left(index)?;
         let width = self.data.columns.width(index);
         Some(Bounds::new(
-            self.layout.bounds.origin + point(px(left), px(0.)),
+            layout.bounds.origin + point(px(left), px(0.)),
             size(px(width), px(HEADER_HEIGHT)),
         ))
     }
@@ -351,13 +350,12 @@ impl TableView {
         (self.data.row_count(), self.data.columns.len())
     }
 
-    pub(crate) fn reveal(&mut self, cell: Cell) {
-        self.grid.reveal(cell, &self.data.columns, &self.layout);
+    fn reveal(&mut self, cell: Cell, layout: &Layout) {
+        self.grid.reveal(cell, &self.data.columns, layout);
     }
 
-    fn reveal_column(&mut self, column: columns::VisibleCol) {
-        self.grid
-            .reveal_column(column, &self.data.columns, &self.layout);
+    fn reveal_column(&mut self, column: columns::VisibleCol, layout: &Layout) {
+        self.grid.reveal_column(column, &self.data.columns, layout);
     }
 }
 

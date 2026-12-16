@@ -31,9 +31,9 @@ impl Render for TableView {
         let dragging = self.grid.is_dragging();
         let entity = cx.entity();
         let publish = entity.downgrade();
-        let pending_layout = Rc::clone(&self.pending_layout);
+        let pending_layout = self.layouts.painted_slot();
         let filter_anchor = self.filter_panel_column().map(|column| {
-            let current = self.filter_anchor(column, &self.layout);
+            let current = self.filter_anchor(column, self.layouts.drawn());
             (column, Rc::new(std::cell::Cell::new(current)))
         });
         let grid_anchor = filter_anchor.clone();
@@ -114,7 +114,7 @@ impl Render for TableView {
                             // Publish only the frame that actually painted, outside the draw cycle.
                             cx.defer(move |cx| {
                                 let _ = publish.update(cx, |table, cx| {
-                                    table.commit_grid_layout(cx);
+                                    table.commit_painted_layout(cx);
                                 });
                             });
                         }

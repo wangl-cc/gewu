@@ -1,6 +1,6 @@
 //! The grid's geometry for one frame: viewport, scrollbar tracks, visible columns and header
 //! parts. Drawing and hit testing share the committed layout; widths measured while laying
-//! out a frame are committed after it is drawn.
+//! out a frame are committed after it is drawn, or when input first reads the layout.
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use super::*;
@@ -404,6 +404,34 @@ pub(super) struct GridFrameLayout {
 
 pub(super) struct FindViewportChanged;
 
+/// The committed layout and the slot each painted frame queues its layout in. The fields
+/// are private to this module: input reads the layout only through [`TableView::layout`],
+/// which first commits the frame on screen, and rendering through [`Self::drawn`].
+pub(super) struct GridLayouts {
+    committed: Rc<Layout>,
+    painted: Rc<RefCell<Option<GridFrameLayout>>>,
+}
+
+impl GridLayouts {
+    pub(super) fn new(initial: Layout) -> Self {
+        Self {
+            committed: Rc::new(initial),
+            painted: Rc::default(),
+        }
+    }
+
+    /// The layout committed when this render began. Only rendering may use it, to place
+    /// parts around the grid; input must use [`TableView::layout`].
+    pub(super) fn drawn(&self) -> &Rc<Layout> {
+        &self.committed
+    }
+
+    /// Where the grid's canvas queues the layout of the frame it painted.
+    pub(super) fn painted_slot(&self) -> Rc<RefCell<Option<GridFrameLayout>>> {
+        Rc::clone(&self.painted)
+    }
+}
+
 impl EventEmitter<FindViewportChanged> for TableView {}
 
 impl TableView {
@@ -457,15 +485,22 @@ impl TableView {
     }
 
     pub(super) fn grid_layout_changed(&self, frame: &GridFrameLayout) -> bool {
-        self.layout != frame.layout
+        self.layouts.committed != frame.layout
             || !frame.measured.is_empty()
             || self.grid.horizontal() != HorizontalScroll::Offset(frame.layout.scroll_x)
     }
 
-    pub(super) fn commit_grid_layout(&mut self, cx: &mut Context<Self>) {
-        // GPUI may draw synchronously before dispatching input. The effect normally
-        // drains this slot first, but input must use that fresh frame if it hasn't.
-        let Some(frame) = self.pending_layout.take() else {
+    /// The layout on screen, which input must hit-test against. GPUI may paint and then
+    /// dispatch input before the deferred commit of that frame runs, so this commits the
+    /// queued frame first.
+    pub(super) fn layout(&mut self, cx: &mut Context<Self>) -> Rc<Layout> {
+        self.commit_painted_layout(cx);
+        Rc::clone(&self.layouts.committed)
+    }
+
+    /// Adopt the layout and column measurements of the last painted frame, if any.
+    pub(super) fn commit_painted_layout(&mut self, cx: &mut Context<Self>) {
+        let Some(frame) = self.layouts.painted.take() else {
             return;
         };
         if frame.font_size == self.prefs.font_size {
@@ -484,10 +519,10 @@ impl TableView {
             }
         }
         self.grid.commit(&frame.layout, frame.horizontal);
-        let find_viewport_changed = frame.layout.highlight_blocks()
-            != self.layout.highlight_blocks()
-            || frame.layout.visible_columns() != self.layout.visible_columns();
-        self.layout = frame.layout;
+        let committed = &self.layouts.committed;
+        let find_viewport_changed = frame.layout.highlight_blocks() != committed.highlight_blocks()
+            || frame.layout.visible_columns() != committed.visible_columns();
+        self.layouts.committed = frame.layout;
         if find_viewport_changed {
             cx.emit(FindViewportChanged);
         }
