@@ -101,7 +101,7 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> base::Popover {
         let colors = crate::theme::GewuPalette::get(cx);
-        let custom = self.settings.limit != 2048;
+        let custom = self.settings.limit != DEFAULT_SCATTER_LIMIT;
         let active = custom || self.scatter_options_open;
         let formatted_limit = crate::ui::messages::format_count(u64::from(self.settings.limit));
         let ink = if active {
@@ -130,8 +130,9 @@ impl Inspector {
         .child(crate::ui::chevron(crate::ui::ChevronDirection::Down, ink));
         let content = self.scatter_options_open.then(|| {
             let mut choices =
-                crate::ui::segmented_radios("scatter-limit-choices", "Maximum points", window, cx);
-            for limit in [512u32, 1024, 2048, 4096] {
+                crate::ui::segmented_radios("scatter-limit-choices", "Maximum points", window, cx)
+                    .h_compact();
+            for limit in [512u32, 1024, DEFAULT_SCATTER_LIMIT, 4096] {
                 let selected = self.settings.limit == limit;
                 let label = crate::ui::messages::format_count(u64::from(limit));
                 let pick = cx.listener(move |panel, _, _, cx| {

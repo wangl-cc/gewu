@@ -44,6 +44,8 @@ enum Showing {
     Failed(gewu_core::Error),
 }
 
+const DEFAULT_SCATTER_LIMIT: u32 = 2048;
+
 #[derive(Clone, Copy)]
 pub(crate) struct InspectorSettings {
     width: f32,
@@ -64,7 +66,7 @@ impl Default for InspectorSettings {
             bins: charts::DEFAULT_BINS,
             x_scale: AxisScale::Linear,
             y_scale: AxisScale::Linear,
-            limit: 2048,
+            limit: DEFAULT_SCATTER_LIMIT,
         }
     }
 }

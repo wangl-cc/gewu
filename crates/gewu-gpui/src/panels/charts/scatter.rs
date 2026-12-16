@@ -9,6 +9,7 @@ use super::axis::{Axis, seconds};
 use crate::{
     actions::{NextPoint, PreviousPoint, RevealPoint, RevealScatterPoint},
     preferences::Preferences,
+    theme::metrics,
     ui::{
         focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
@@ -17,7 +18,13 @@ use crate::{
 
 const TICK_LINE_HEIGHT: Pixels = px(14.);
 const TICK_LABEL_GAP: Pixels = px(4.);
+const Y_LABEL_WIDTH: Pixels = px(50.);
+const PLOT_MARGIN: Pixels = px(8.);
 const PLOT_INSET_FRACTION: f32 = 0.045;
+/// Hover and click use the same search radius, in logical pixels.
+const HIT_RADIUS: f32 = 10.;
+/// Moving farther than this during a press cancels the click, even if the pointer returns.
+const CLICK_TOLERANCE: f64 = 3.;
 
 struct Plot {
     x: Axis,
@@ -45,26 +52,24 @@ fn tick_label_top(tick: Pixels, vertical: bool) -> Pixels {
 }
 
 fn plot_bounds(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
-    let left = px(50.).min(bounds.size.width);
-    let top = px(8.).min(bounds.size.height);
+    let left = Y_LABEL_WIDTH.min(bounds.size.width);
+    let top = PLOT_MARGIN.min(bounds.size.height);
     // The lowest Y label straddles its tick; the X labels sit below it.
     let bottom = tick_label_top(px(0.), false) + TICK_LINE_HEIGHT;
     Bounds::new(
         bounds.origin + point(left, top),
         size(
-            (bounds.size.width - left - px(8.)).max(px(0.)),
+            (bounds.size.width - left - PLOT_MARGIN).max(px(0.)),
             (bounds.size.height - top - bottom).max(px(0.)),
         ),
     )
 }
 
 fn data_bounds(drawing: Bounds<Pixels>) -> Bounds<Pixels> {
-    let pad_x = (drawing.size.width * PLOT_INSET_FRACTION)
-        .max(px(6.))
-        .min(drawing.size.width * 0.25);
-    let pad_y = (drawing.size.height * PLOT_INSET_FRACTION)
-        .max(px(6.))
-        .min(drawing.size.height * 0.25);
+    // In a small plot reserve at least half the span for data.
+    let inset = |span: Pixels| (span * PLOT_INSET_FRACTION).max(px(6.)).min(span * 0.25);
+    let pad_x = inset(drawing.size.width);
+    let pad_y = inset(drawing.size.height);
     Bounds::new(
         drawing.origin + point(pad_x, pad_y),
         size(
@@ -72,6 +77,10 @@ fn data_bounds(drawing: Bounds<Pixels>) -> Bounds<Pixels> {
             (drawing.size.height - pad_y * 2.).max(px(0.)),
         ),
     )
+}
+
+fn circle_bounds(center: Point<Pixels>, radius: Pixels) -> Bounds<Pixels> {
+    Bounds::centered_at(center, size(radius * 2., radius * 2.))
 }
 
 /// Bounds occupied by the data inside the scatter canvas, excluding labels and padding.
@@ -231,7 +240,7 @@ impl Plot {
             return None;
         }
         let mut nearest = None;
-        let mut best = 10f32.powi(2);
+        let mut best = HIT_RADIUS.powi(2);
         for (i, xy) in self.points.iter().enumerate() {
             let p = Self::point(data_bounds, *xy);
             let distance =
@@ -296,9 +305,12 @@ impl Render for ScatterChart {
                         underline: None,
                         strikethrough: None,
                     };
-                    let line = window
-                        .text_system()
-                        .shape_line(label.into(), px(11.), &[run], None);
+                    let line = window.text_system().shape_line(
+                        label.into(),
+                        metrics::TEXT_SECONDARY,
+                        &[run],
+                        None,
+                    );
                     let left = if vertical {
                         x - px(3.) - line.width
                     } else {
@@ -352,7 +364,7 @@ impl Render for ScatterChart {
                     let r = px(if active { 3.5 } else { 2.5 });
                     window.paint_quad(
                         fill(
-                            Bounds::new(point(p.x - r, p.y - r), size(r * 2., r * 2.)),
+                            circle_bounds(p, r),
                             if active {
                                 colors.chart_primary_hover
                             } else {
@@ -364,18 +376,20 @@ impl Render for ScatterChart {
                 }
                 if let Some(i) = selected {
                     let center = Plot::point(data, plot.points[i]);
-                    let halo =
-                        Bounds::new(center - point(px(7.5), px(7.5)), size(px(15.), px(15.)));
-                    window.paint_quad(fill(halo, colors.canvas).corner_radii(px(7.5)));
-                    let ring =
-                        Bounds::new(center - point(px(6.5), px(6.5)), size(px(13.), px(13.)));
+                    let halo = px(7.5);
+                    let ring = px(6.5);
+                    let core = px(3.);
                     window.paint_quad(
-                        outline(ring, ring_color, BorderStyle::Solid)
-                            .border_widths(ring_width.max(px(1.75)))
-                            .corner_radii(px(6.5)),
+                        fill(circle_bounds(center, halo), colors.canvas).corner_radii(halo),
                     );
-                    let core = Bounds::new(center - point(px(3.), px(3.)), size(px(6.), px(6.)));
-                    window.paint_quad(fill(core, ring_color).corner_radii(px(3.)));
+                    window.paint_quad(
+                        outline(circle_bounds(center, ring), ring_color, BorderStyle::Solid)
+                            .border_widths(ring_width.max(px(1.75)))
+                            .corner_radii(ring),
+                    );
+                    window.paint_quad(
+                        fill(circle_bounds(center, core), ring_color).corner_radii(core),
+                    );
                 }
                 Self::bind_pointer(handle, plot, drawing, data, hitbox, window);
             },
@@ -465,7 +479,7 @@ impl ScatterChart {
             let index = hit(event.position, w);
             let _ = chart.update(cx, |chart, cx| {
                 if let Some((_, down)) = chart.press
-                    && (event.position - down).magnitude() > 3.
+                    && (event.position - down).magnitude() > CLICK_TOLERANCE
                 {
                     chart.press = None;
                 }
@@ -481,7 +495,7 @@ impl ScatterChart {
             }
             let _ = entity.update(cx, |chart, cx| {
                 if let Some((index, down)) = chart.press.take()
-                    && (event.position - down).magnitude() <= 3.
+                    && (event.position - down).magnitude() <= CLICK_TOLERANCE
                     && nearest(event.position, w) == Some(index)
                 {
                     chart.reveal(index, w, cx);
