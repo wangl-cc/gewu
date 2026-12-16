@@ -2,10 +2,7 @@
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
-use crate::ui::{button, container, disclosure, segment, style::RoleStyles};
-
-/// The width of the histogram options popover.
-const BINS_WIDTH: Pixels = px(236.);
+use crate::ui::{button, disclosure, style::RoleStyles};
 
 fn show_storage(col: &ColumnInfo) -> bool {
     if col.technical_type.eq_ignore_ascii_case(&col.display_type) {
@@ -228,7 +225,7 @@ impl Inspector {
             }
             SectionData::Distribution(h) => body.child(charts::histogram(
                 &h.histogram,
-                self.settings.log_counts,
+                self.histogram.log_counts,
                 |i| charts::bin_interval(&h.ranges, i, col.floating_point),
                 window,
                 cx,
@@ -259,7 +256,7 @@ impl Inspector {
                 }
                 body.child(charts::histogram(
                     &s.histogram,
-                    self.settings.log_counts,
+                    self.histogram.log_counts,
                     |i| match s.bin_range(i) {
                         Some(range) if range.start() == range.end() => {
                             format!("Length {} ({units})", range.start())
@@ -334,80 +331,16 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> base::Popover {
-        let colors = crate::theme::GewuPalette::get(cx);
-        let custom = self.settings.bins != 40
-            || self.settings.log_counts
-            || (supports_log && self.settings.bin_scale == AxisScale::Log10);
-        let trigger =
-            crate::ui::options_trigger("histogram-options", custom, self.chart_options_open, cx);
-        let content = self.chart_options_open.then(|| {
-            let mut choices =
-                crate::ui::segmented_radios("histogram-bins", "Number of bins", window, cx);
-            for bins in [10u32, 20, 40, 60, 100] {
-                let selected = self.settings.bins == bins;
-                let pick = cx.listener(move |panel, _, _, cx| {
-                    panel.settings.bins = bins;
-                    panel.load(cx);
-                    cx.notify();
-                });
-                let radio = base::Radio::new(("bins", bins as usize))
-                    .checked(selected)
-                    .accessibility_label(format!("{bins} bins"))
-                    .on_change(move |_, ev, w, cx| pick(ev, w, cx));
-                choices = choices.child(segment(radio, bins.to_string(), selected, cx));
-            }
-            let mut body =
-                container::content_popover("histogram-options", "Histogram options", window, cx)
-                    .w(BINS_WIDTH)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_secondary()
-                                    .text_color(colors.muted_foreground)
-                                    .child("Bins"),
-                            )
-                            .child(choices),
-                    );
-            let mut flags = div().flex().flex_col().gap_2();
-            if supports_log {
-                flags = flags.child(crate::ui::checkbox(
-                    "inspector-log-bins",
-                    "Log bins",
-                    self.settings.bin_scale == AxisScale::Log10,
-                    cx,
-                    cx.listener(|panel, _, _, cx| {
-                        panel.settings.bin_scale = charts::toggle_scale(panel.settings.bin_scale);
-                        panel.load(cx);
-                        cx.notify();
-                    }),
-                ));
-            }
-            flags = flags.child(crate::ui::checkbox(
-                "inspector-log-counts",
-                "Log frequency",
-                self.settings.log_counts,
-                cx,
-                cx.listener(|panel, _, _, cx| {
-                    panel.settings.log_counts = !panel.settings.log_counts;
-                    cx.notify();
-                }),
-            ));
-            body = body.child(flags);
-            body
-        });
-        base::Popover::new("histogram-options-popover")
-            .anchor(Anchor::TopRight)
-            .offset(px(4.))
-            .open(self.chart_options_open)
-            .trigger(trigger)
-            .on_open_change(cx.listener(|panel, open: &bool, _, cx| {
-                panel.chart_options_open = *open;
-                cx.notify();
-            }))
-            .content(move |_, _, _| div().children(content))
+        self.histogram.popover(
+            supports_log,
+            Some(charts::BinChoices {
+                count: self.settings.bins,
+                set: |panel: &mut Self, bins| panel.settings.bins = bins,
+            }),
+            window,
+            cx,
+            |panel| &mut panel.histogram,
+            Self::load,
+        )
     }
 }

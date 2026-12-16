@@ -50,8 +50,6 @@ pub(crate) struct InspectorSettings {
     expansion: [Option<bool>; 6],
     page: Page,
     bins: u32,
-    bin_scale: AxisScale,
-    log_counts: bool,
     x_scale: AxisScale,
     y_scale: AxisScale,
     limit: u32,
@@ -63,9 +61,7 @@ impl Default for InspectorSettings {
             width: 300.,
             expansion: [None; 6],
             page: Page::Column,
-            bins: 40,
-            bin_scale: AxisScale::Linear,
-            log_counts: false,
+            bins: charts::DEFAULT_BINS,
             x_scale: AxisScale::Linear,
             y_scale: AxisScale::Linear,
             limit: 2048,
@@ -85,7 +81,7 @@ pub(crate) struct Inspector {
     /// changes.
     marked_point: Option<(ColumnId, SourceRow)>,
     settings: InspectorSettings,
-    chart_options_open: bool,
+    histogram: charts::HistogramDisplay,
     scatter_options_open: bool,
     showing: Showing,
     _chart_observation: Option<Subscription>,
@@ -107,7 +103,7 @@ impl Inspector {
             y: None,
             marked_point: None,
             settings: InspectorSettings::default(),
-            chart_options_open: false,
+            histogram: charts::HistogramDisplay::default(),
             scatter_options_open: false,
             showing: Showing::Empty,
             _chart_observation: None,
@@ -179,7 +175,7 @@ impl Inspector {
         self.columns = visible_columns;
         (self.selected, self.x, self.y) = (None, None, None);
         self.marked_point = None;
-        self.chart_options_open = false;
+        self.histogram.open = false;
         self.scatter_options_open = false;
         self.repair_selection();
         self.load(cx);
@@ -264,7 +260,7 @@ impl Inspector {
         let limit = self.settings.limit;
         let settings = self.settings;
         let bin_scale = if col.capabilities.logarithmic {
-            self.settings.bin_scale
+            self.histogram.scale
         } else {
             AxisScale::Linear
         };

@@ -15,8 +15,8 @@ use crate::theme::metrics;
 
 type Surface = ObservedElement<Stateful<Div>>;
 
-/// Where a table popover paints among deferred elements: above the window's content and the
-/// component library's own popups. A popover opened from inside one paints above it.
+/// Table popovers paint above the grid. Nested toolkit popovers use their own
+/// higher priority so display options remain interactive inside an editor.
 pub(crate) const POPOVER_PRIORITY: usize = 8;
 
 /// Narrowed to fit the window beside the margin that containers keep to its edges.

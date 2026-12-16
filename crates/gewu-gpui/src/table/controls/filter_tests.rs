@@ -126,6 +126,27 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
     });
 }
 
+#[test]
+fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
+    let mut w = window();
+    w.click(w.cell(0, 1), Modifiers::default());
+    action(&mut w, EditFilter);
+    click(&mut w, "Range");
+    click(&mut w, ("range-bin", 0usize));
+    click(&mut w, "range-display-options");
+    click(&mut w, "filter-log-counts");
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("filter-log-counts").checked(), Some(true));
+    });
+    w.keys("escape");
+    w.ui.update(|window, _| {
+        assert!(window.try_find("filter-log-counts").is_none());
+        assert!(window.find("filter-editor").visible());
+    });
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0]);
+}
+
 fn open_many_distinct_values() -> TableWindow {
     use std::io::Write;
 

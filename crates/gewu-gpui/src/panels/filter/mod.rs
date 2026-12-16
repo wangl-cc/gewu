@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use choices::ChoiceRow;
 use gewu_app::AppliedView;
-use gewu_core::{
-    AxisScale, ColumnId, ColumnInfo, Filter, FilterChoices, RangeHistogram, TextMatch,
-};
+use gewu_core::{ColumnId, ColumnInfo, Filter, FilterChoices, RangeHistogram, TextMatch};
 use gpui_kit::{
     base::{
         self,
@@ -23,8 +21,6 @@ use super::{
     draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode},
     row,
 };
-
-const PREVIEW_BINS: u32 = 40;
 
 pub(crate) enum FilterEvent {
     Apply(ColumnId, Option<Filter>),
@@ -108,9 +104,7 @@ pub(crate) struct FilterEditor {
     bins_focus: FocusHandle,
     focused_bin: usize,
     hovered_handle: Option<&'static str>,
-    scale: AxisScale,
-    log_counts: bool,
-    display_options: bool,
+    display: charts::HistogramDisplay,
     value_search: Entity<InputState>,
     text: Entity<InputState>,
     low: Entity<InputState>,
@@ -178,13 +172,11 @@ impl FilterEditor {
             matches: Vec::new(),
             search_task: None,
             load: Load::Ready { preview: None },
-            scale: AxisScale::Linear,
+            display: charts::HistogramDisplay::default(),
             drag: None,
             bins_focus: cx.focus_handle().tab_stop(true),
             focused_bin: 0,
             hovered_handle: None,
-            log_counts: false,
-            display_options: false,
             value_search,
             text,
             low,
@@ -231,7 +223,7 @@ impl FilterEditor {
         let snapshot = self.snapshot.clone();
         let id = self.column.id;
         let capabilities = self.column.capabilities;
-        let scale = self.scale;
+        let scale = self.display.scale;
         let mode = self.draft.mode;
         let keep_exact = self.draft.has_exact_condition();
         self.drag = None;
@@ -248,7 +240,7 @@ impl FilterEditor {
                         modes[0]
                     };
                     let preview = if mode == Mode::Range {
-                        Some(cache.filter_distribution(id, PREVIEW_BINS, scale)?)
+                        Some(cache.filter_distribution(id, charts::DEFAULT_BINS, scale)?)
                     } else {
                         None
                     };

@@ -6,7 +6,6 @@ use crate::{
     actions::{ChooseBin, ExtendToBin, FirstBin, LastBin, NextBin, PreviousBin},
     theme::GewuPalette,
     ui::{
-        container,
         focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
     },
@@ -18,9 +17,6 @@ const HANDLE_WIDTH: f32 = 7.;
 const HANDLE_HEIGHT: f32 = 22.;
 /// The line down a handle's middle.
 const GRIP_HEIGHT: f32 = 10.;
-/// The display options hang under the button that opens them.
-const OPTIONS_TOP: Pixels = px(26.);
-const OPTIONS_WIDTH: Pixels = px(176.);
 
 /// A handle under the pointer or being dragged. Its fill stays the same.
 fn lifted<T: Styled>(handle: T, colors: GewuPalette) -> T {
@@ -115,7 +111,7 @@ impl FilterEditor {
         }
     }
 
-    pub(super) fn range(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn range(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut content = div().flex().flex_col().gap_2();
         if let Some(preview) = self.preview() {
             content = content.child(self.range_plot(preview, window, cx));
@@ -129,345 +125,215 @@ impl FilterEditor {
         )
     }
 
-    fn range_plot(&self, h: &RangeHistogram, window: &Window, cx: &mut Context<Self>) -> Div {
-        let colors = crate::theme::GewuPalette::get(cx);
+    fn range_plot(&self, h: &RangeHistogram, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let options_host = self.display.popover(
+            self.column.capabilities.logarithmic,
+            None,
+            window,
+            cx,
+            |editor| &mut editor.display,
+            Self::load,
+        );
+        let plot = charts::HistogramPlot::new(&h.histogram, self.display.log_counts, window, cx);
+        plot.render(px(PLOT_HEIGHT), Some(options_host), |bars| {
+            self.range_bars(h, &plot, bars, window, cx)
+        })
+    }
+
+    fn range_bars(
+        &self,
+        h: &RangeHistogram,
+        plot: &charts::HistogramPlot<'_>,
+        bars: Div,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = GewuPalette::get(cx);
         let cues = crate::theme::VisualCues::get(cx);
         let hairline = px(1. / window.scale_factor());
-        let has_bins = h.histogram.lo.is_some() && h.histogram.hi.is_some();
-        let peak = h.histogram.counts.iter().copied().max().unwrap_or(0);
-        let custom = self.scale == AxisScale::Log10 || self.log_counts;
-        let mut options_host = div()
-            .relative()
-            .flex_none()
-            .child(
-                crate::ui::options_trigger(
-                    "range-display-options",
-                    custom,
-                    self.display_options,
-                    cx,
-                )
-                .on_click(cx.listener(|editor, _, _, cx| {
-                    editor.display_options = !editor.display_options;
-                    cx.notify();
-                })),
+        let bins = h.histogram.counts.len();
+        let focused_bin = self.focused_bin.min(bins - 1);
+        let keyboard = shows_focus(self.bins_focus.is_focused(window), window);
+        let interval = |i| charts::bin_interval(&h.ranges, i, self.column.floating_point);
+        let focused_hint = plot.hint(focused_bin, interval(focused_bin));
+        let mut bars = bars
+            .id("range-plot")
+            .test_support()
+            .track_focus(&self.bins_focus)
+            .key_context(crate::keymap::context::HISTOGRAM)
+            .role(Role::Slider)
+            .aria_label("Distribution")
+            .aria_value(focused_hint)
+            .on_action(cx.listener(|editor, _: &PreviousBin, _, cx| {
+                editor.step_bin(|at, _| at.saturating_sub(1), cx)
+            }))
+            .on_action(
+                cx.listener(|editor, _: &NextBin, _, cx| editor.step_bin(|at, _| at + 1, cx)),
             )
-            .on_mouse_down_out(cx.listener(|editor, _, _, cx| {
-                if editor.display_options {
-                    editor.display_options = false;
-                    cx.notify();
+            .on_action(cx.listener(|editor, _: &FirstBin, _, cx| editor.step_bin(|_, _| 0, cx)))
+            .on_action(cx.listener(|editor, _: &LastBin, _, cx| editor.step_bin(|_, n| n - 1, cx)))
+            .on_action(cx.listener(|editor, _: &ChooseBin, window, cx| {
+                editor.choose_focused_bin(false, window, cx)
+            }))
+            .on_action(cx.listener(|editor, _: &ExtendToBin, window, cx| {
+                editor.choose_focused_bin(true, window, cx)
+            }))
+            .on_a11y_action(AccessibleAction::Increment, {
+                let editor = cx.weak_entity();
+                move |_, _, cx| {
+                    _ = editor.update(cx, |editor, cx| editor.step_bin(|at, _| at + 1, cx));
                 }
-            }));
-        if self.display_options {
-            let mut popover =
-                container::content_popover("range-options-popover", "Display options", window, cx)
-                    .occlude()
-                    .absolute()
-                    .top(OPTIONS_TOP)
-                    .right_0()
-                    .w(OPTIONS_WIDTH)
-                    .gap_2();
-            if self.column.capabilities.logarithmic {
-                popover = popover.child(crate::ui::checkbox(
-                    "filter-log-bins",
-                    "Log bins",
-                    self.scale == AxisScale::Log10,
-                    cx,
-                    cx.listener(|editor, _, _, cx| {
-                        editor.scale = charts::toggle_scale(editor.scale);
-                        editor.load(cx);
-                        cx.notify();
-                    }),
-                ));
-            }
-            popover = popover.child(crate::ui::checkbox(
-                "filter-log-counts",
-                "Log frequency",
-                self.log_counts,
-                cx,
-                cx.listener(|editor, _, _, cx| {
-                    editor.log_counts = !editor.log_counts;
-                    cx.notify();
-                }),
-            ));
-            // Painted after the plot below, which would otherwise cover it.
-            options_host = options_host
-                .child(deferred(popover).with_priority(container::POPOVER_PRIORITY + 1));
-        }
-        let header = div()
-            .w_full()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_2()
-            .child(div().children(
-                (has_bins && peak > 0).then(|| charts::histogram_peak_label(peak, self.log_counts)),
-            ))
-            .child(options_host);
-        let mut body = div().flex().flex_col().gap_1();
-        if has_bins {
-            let bins = h.histogram.counts.len();
-            let focused_bin = self.focused_bin.min(bins.saturating_sub(1));
-            let keyboard = shows_focus(self.bins_focus.is_focused(window), window);
-            let focused_hint = format!(
-                "{} · {}",
-                charts::bin_interval(&h.ranges, focused_bin, self.column.floating_point),
-                crate::counted(
-                    h.histogram.counts.get(focused_bin).copied().unwrap_or(0),
-                    "row"
-                )
-            );
-            let mut bars = div()
-                .id("range-plot")
-                .test_support()
-                .track_focus(&self.bins_focus)
-                .key_context(crate::keymap::context::HISTOGRAM)
-                .role(Role::Slider)
-                .aria_label("Distribution")
-                .aria_value(focused_hint)
-                .on_action(cx.listener(|editor, _: &PreviousBin, _, cx| {
-                    editor.step_bin(|at, _| at.saturating_sub(1), cx)
-                }))
-                .on_action(
-                    cx.listener(|editor, _: &NextBin, _, cx| editor.step_bin(|at, _| at + 1, cx)),
-                )
-                .on_action(cx.listener(|editor, _: &FirstBin, _, cx| editor.step_bin(|_, _| 0, cx)))
-                .on_action(
-                    cx.listener(|editor, _: &LastBin, _, cx| editor.step_bin(|_, n| n - 1, cx)),
-                )
-                .on_action(cx.listener(|editor, _: &ChooseBin, window, cx| {
-                    editor.choose_focused_bin(false, window, cx)
-                }))
-                .on_action(cx.listener(|editor, _: &ExtendToBin, window, cx| {
-                    editor.choose_focused_bin(true, window, cx)
-                }))
-                .on_a11y_action(AccessibleAction::Increment, {
-                    let editor = cx.weak_entity();
-                    move |_, _, cx| {
-                        _ = editor.update(cx, |editor, cx| editor.step_bin(|at, _| at + 1, cx));
-                    }
-                })
-                .on_a11y_action(AccessibleAction::Decrement, {
-                    let editor = cx.weak_entity();
-                    move |_, _, cx| {
-                        _ = editor.update(cx, |editor, cx| {
-                            editor.step_bin(|at, _| at.saturating_sub(1), cx)
-                        });
-                    }
-                })
-                .on_a11y_action(AccessibleAction::Click, {
-                    let editor = cx.weak_entity();
-                    move |_, window, cx| {
-                        _ = editor.update(cx, |editor, cx| {
-                            editor.choose_focused_bin(false, window, cx)
-                        });
-                    }
-                })
-                .relative()
-                .w_full()
-                .h(px(PLOT_HEIGHT))
-                .flex()
-                .items_end()
-                .border_b(hairline)
-                .border_color(colors.grid)
-                .child(
-                    div()
-                        .absolute()
-                        .top(relative(0.55))
-                        .w_full()
-                        .h(hairline)
-                        .bg(colors.grid),
-                );
-            let edges = self.bin_edges(cx);
-            let selected = edges.span();
-            for (i, count) in h.histogram.counts.iter().enumerate() {
-                let height = charts::bar_height(*count, peak, self.log_counts) * 0.90;
-                let (a, b) = charts::bin_fraction(&h.histogram, i);
-                let active = selected.is_some_and(|(lo, hi)| (lo..=hi).contains(&i));
-                // The ring around the bin the keyboard is on also shows that the plot has focus.
-                let marked = keyboard && i == focused_bin;
-                let interval = charts::bin_interval(&h.ranges, i, self.column.floating_point);
-                let hint = format!("{interval} · {}", crate::counted(*count, "row"));
-                let cursor = match selected {
-                    Some((lo, hi)) if i == lo || i == hi => CursorStyle::ResizeLeftRight,
-                    Some((lo, hi)) if lo < i && i < hi => {
-                        if self.drag.is_some() {
-                            CursorStyle::ClosedHand
-                        } else {
-                            CursorStyle::OpenHand
-                        }
-                    }
-                    _ => CursorStyle::Crosshair,
-                };
-                bars = bars.child(
-                    div()
-                        .id(("range-bin", i))
-                        .flex_none()
-                        .w(relative(b - a))
-                        .h_full()
-                        .flex()
-                        .items_end()
-                        .group("range-bin")
-                        .when(active, |bin| bin.bg(colors.brush_fill))
-                        .pr(hairline)
-                        .cursor(cursor)
-                        .role(Role::Image)
-                        .aria_label(hint.clone())
-                        // A handle over a bin would otherwise raise the bin's tooltip.
-                        .when(self.hovered_handle.is_none(), |bin| {
-                            bin.tooltip(crate::ui::tooltip(hint))
-                        })
-                        .child(
-                            div()
-                                .w_full()
-                                .h(relative(height))
-                                .rounded_t(px(1.))
-                                .bg(if active {
-                                    colors.chart_primary
-                                } else {
-                                    colors.chart_muted
-                                })
-                                .when(!active && *count > 0, |bar| {
-                                    bar.border(cues.unselected_bin_outline)
-                                        .border_color(colors.chart_muted)
-                                })
-                                .group_hover("range-bin", move |s| {
-                                    s.bg(colors.chart_primary_hover)
-                                }),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |editor, event: &MouseDownEvent, window, cx| {
-                                window.focus(&editor.bins_focus, cx);
-                                editor.focused_bin = i;
-                                editor.start_brush(i, event.modifiers.shift, window, cx);
-                            }),
-                        )
-                        .on_mouse_move(cx.listener(
-                            move |editor, event: &MouseMoveEvent, window, cx| {
-                                if editor.drag.is_some()
-                                    && event.pressed_button == Some(MouseButton::Left)
-                                {
-                                    editor.brush(i, window, cx);
-                                }
-                            },
-                        ))
-                        .children(marked.then(|| ring(px(0.), STRADDLE, colors.focus_ring)))
-                        .test_support(),
-                );
-            }
-            let first = edges.first.unwrap_or(0);
-            let last = edges.last.unwrap_or(bins - 1);
-            let (left, right) = if first <= last {
-                (
-                    charts::bin_fraction(&h.histogram, first).0,
-                    charts::bin_fraction(&h.histogram, last).1,
-                )
+            })
+            .on_a11y_action(AccessibleAction::Decrement, {
+                let editor = cx.weak_entity();
+                move |_, _, cx| {
+                    _ = editor.update(cx, |editor, cx| {
+                        editor.step_bin(|at, _| at.saturating_sub(1), cx)
+                    });
+                }
+            })
+            .on_a11y_action(AccessibleAction::Click, {
+                let editor = cx.weak_entity();
+                move |_, window, cx| {
+                    _ = editor.update(cx, |editor, cx| {
+                        editor.choose_focused_bin(false, window, cx)
+                    });
+                }
+            });
+        let edges = self.bin_edges(cx);
+        let selected = edges.span();
+        for i in 0..bins {
+            let active = selected.is_some_and(|(lo, hi)| (lo..=hi).contains(&i));
+            // The ring around the bin the keyboard is on also shows that the plot has focus.
+            let marked = keyboard && i == focused_bin;
+            let style = if active {
+                charts::BinStyle::Brushed
             } else {
-                // Keep both handles reachable while the typed range is reversed.
-                (0., 1.)
+                charts::BinStyle::Unbrushed
             };
-            let (edge, ink) = if selected.is_some() {
-                (cues.brush_outline.max(px(1.5)), colors.accent_ink)
-            } else {
-                (hairline, colors.muted_foreground)
+            let cursor = match selected {
+                Some((lo, hi)) if i == lo || i == hi => CursorStyle::ResizeLeftRight,
+                Some((lo, hi)) if lo < i && i < hi => {
+                    if self.drag.is_some() {
+                        CursorStyle::ClosedHand
+                    } else {
+                        CursorStyle::OpenHand
+                    }
+                }
+                _ => CursorStyle::Crosshair,
             };
-            for (id, label, position, is_end) in [
-                ("range-handle-min", "Adjust minimum bound", left, false),
-                ("range-handle-max", "Adjust maximum bound", right, true),
-            ] {
-                let gesture = if is_end {
-                    Brush::Maximum { first }
-                } else {
-                    Brush::Minimum { last }
-                };
-                let anchor = if is_end { first } else { last };
-                let dragged = self.drag == Some(gesture)
-                    || (selected.is_some() && self.drag == Some(Brush::Extend { anchor }));
-                let line = div()
-                    .absolute()
-                    .top_0()
-                    .left(relative(position))
-                    .ml(-edge / 2.)
-                    .w(edge)
-                    .h_full()
-                    .bg(ink);
-                let handle = div()
-                    .id(id)
-                    .role(Role::Slider)
-                    .aria_label(label)
-                    .absolute()
-                    .top(relative(0.5))
-                    .mt(px(-HANDLE_HEIGHT / 2.))
-                    .left(relative(position))
-                    .ml(px(-HANDLE_WIDTH / 2.))
-                    .w(px(HANDLE_WIDTH))
-                    .h(px(HANDLE_HEIGHT))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(colors.knob)
-                    .border(px(1.))
-                    .border_color(ink)
-                    .shadow(colors.control_shadows())
-                    .when(dragged, |knob| lifted(knob, colors))
-                    .hover(move |knob| lifted(knob, colors))
-                    .cursor(CursorStyle::ResizeLeftRight)
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(1.))
-                            .h(px(GRIP_HEIGHT))
-                            .bg(colors.muted_foreground),
-                    )
-                    .on_hover(cx.listener(move |editor, hovered: &bool, _, cx| {
-                        if *hovered {
-                            editor.hovered_handle = Some(id);
-                        } else if editor.hovered_handle == Some(id) {
-                            editor.hovered_handle = None;
-                        }
-                        cx.notify();
-                    }))
+            // A handle over a bin would otherwise raise the bin's tooltip.
+            bars = bars.child(
+                plot.bin(i, interval(i), style, self.hovered_handle.is_none())
+                    .cursor(cursor)
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |editor, _, _, cx| {
-                            editor.drag = Some(gesture);
-                            cx.notify();
-                            cx.stop_propagation();
+                        cx.listener(move |editor, event: &MouseDownEvent, window, cx| {
+                            window.focus(&editor.bins_focus, cx);
+                            editor.focused_bin = i;
+                            editor.start_brush(i, event.modifiers.shift, window, cx);
                         }),
-                    );
-                bars = bars.child(line).child(handle.test_support());
-            }
-            bars = bars
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
-                )
-                .on_mouse_up_out(
-                    MouseButton::Left,
-                    cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
-                );
-            body = body.child(bars).child(charts::histogram_axis(&h.histogram));
-        } else {
-            body = body.child(if self.scale == AxisScale::Log10 {
-                "No positive finite values to plot"
-            } else {
-                "No values to plot"
-            });
+                    )
+                    .on_mouse_move(cx.listener(
+                        move |editor, event: &MouseMoveEvent, window, cx| {
+                            if editor.drag.is_some()
+                                && event.pressed_button == Some(MouseButton::Left)
+                            {
+                                editor.brush(i, window, cx);
+                            }
+                        },
+                    ))
+                    .children(marked.then(|| ring(px(0.), STRADDLE, colors.focus_ring)))
+                    .test_support(),
+            );
         }
-        body = body.children(crate::ui::messages::omitted_values(
-            h.histogram.non_positive_count,
-            h.histogram.infinite_count,
-        ));
-        // The header comes first, so the display options precede the plot in the tab order.
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .font_features(crate::theme::tabular_digits())
-            .text_secondary()
-            .text_color(colors.muted_foreground)
-            .child(header)
-            .child(body)
+        let first = edges.first.unwrap_or(0);
+        let last = edges.last.unwrap_or(bins - 1);
+        let (left, right) = if first <= last {
+            (plot.fraction(first).0, plot.fraction(last).1)
+        } else {
+            // Keep both handles reachable while the typed range is reversed.
+            (0., 1.)
+        };
+        let (edge, ink) = if selected.is_some() {
+            (cues.brush_outline.max(px(1.5)), colors.accent_ink)
+        } else {
+            (hairline, colors.muted_foreground)
+        };
+        for (id, label, position, is_end) in [
+            ("range-handle-min", "Adjust minimum bound", left, false),
+            ("range-handle-max", "Adjust maximum bound", right, true),
+        ] {
+            let gesture = if is_end {
+                Brush::Maximum { first }
+            } else {
+                Brush::Minimum { last }
+            };
+            let anchor = if is_end { first } else { last };
+            let dragged = self.drag == Some(gesture)
+                || (selected.is_some() && self.drag == Some(Brush::Extend { anchor }));
+            let line = div()
+                .absolute()
+                .top_0()
+                .left(relative(position))
+                .ml(-edge / 2.)
+                .w(edge)
+                .h_full()
+                .bg(ink);
+            let handle = div()
+                .id(id)
+                .role(Role::Slider)
+                .aria_label(label)
+                .absolute()
+                .top(relative(0.5))
+                .mt(px(-HANDLE_HEIGHT / 2.))
+                .left(relative(position))
+                .ml(px(-HANDLE_WIDTH / 2.))
+                .w(px(HANDLE_WIDTH))
+                .h(px(HANDLE_HEIGHT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(colors.knob)
+                .border(px(1.))
+                .border_color(ink)
+                .shadow(colors.control_shadows())
+                .when(dragged, |knob| lifted(knob, colors))
+                .hover(move |knob| lifted(knob, colors))
+                .cursor(CursorStyle::ResizeLeftRight)
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(1.))
+                        .h(px(GRIP_HEIGHT))
+                        .bg(colors.muted_foreground),
+                )
+                .on_hover(cx.listener(move |editor, hovered: &bool, _, cx| {
+                    if *hovered {
+                        editor.hovered_handle = Some(id);
+                    } else if editor.hovered_handle == Some(id) {
+                        editor.hovered_handle = None;
+                    }
+                    cx.notify();
+                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |editor, _, _, cx| {
+                        editor.drag = Some(gesture);
+                        cx.notify();
+                        cx.stop_propagation();
+                    }),
+                );
+            bars = bars.child(line).child(handle.test_support());
+        }
+        bars.on_mouse_up(
+            MouseButton::Left,
+            cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
+        )
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(|editor, _, _, cx| editor.end_drag(cx)),
+        )
     }
 }
