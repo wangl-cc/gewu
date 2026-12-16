@@ -1,8 +1,8 @@
 //! Row-order-independent analyses, shared across windows and orderings of the same result.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::Entry},
     hash::Hash,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
 use gewu_core::{
@@ -14,38 +14,77 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-type Entry<V> = Arc<Mutex<Option<Arc<V>>>>;
+struct Scan<P, V> {
+    params: P,
+    result: Mutex<Option<Arc<V>>>,
+}
 
-/// Keep one parameter set per column. Concurrent requests share a calculation, but a new
-/// parameter set can proceed independently. An old completion fills only its own entry.
-struct Slots<K, P, V>(Mutex<HashMap<K, (P, Entry<V>)>>);
+impl<P, V> Scan<P, V> {
+    fn new(params: P) -> Arc<Self> {
+        Arc::new(Self {
+            params,
+            result: Mutex::default(),
+        })
+    }
+}
+
+/// Keep one result per column. Displaced scans remain discoverable only as
+/// long as a caller still holds them. Finishing a scan never changes this slot.
+struct Slot<P, V> {
+    current: Arc<Scan<P, V>>,
+    displaced: Vec<Weak<Scan<P, V>>>,
+}
+
+struct Slots<K, P, V>(Mutex<HashMap<K, Slot<P, V>>>);
 impl<K, P, V> Default for Slots<K, P, V> {
     fn default() -> Self {
         Self(Mutex::default())
     }
 }
 impl<K: Eq + Hash, P: PartialEq, V> Slots<K, P, V> {
+    fn entry(&self, key: K, params: P) -> Arc<Scan<P, V>> {
+        let mut slots = lock(&self.0);
+        let slot = match slots.entry(key) {
+            Entry::Vacant(entry) => {
+                let current = Scan::new(params);
+                entry.insert(Slot {
+                    current: current.clone(),
+                    displaced: Vec::new(),
+                });
+                return current;
+            }
+            Entry::Occupied(entry) => entry.into_mut(),
+        };
+        if slot.current.params == params {
+            return slot.current.clone();
+        }
+
+        let mut resuming = None;
+        slot.displaced.retain(|weak| {
+            let Some(scan) = weak.upgrade() else {
+                return false;
+            };
+            if scan.params == params {
+                resuming = Some(scan);
+                return false;
+            }
+            true
+        });
+        if Arc::strong_count(&slot.current) > 1 {
+            slot.displaced.push(Arc::downgrade(&slot.current));
+        }
+        slot.current = resuming.unwrap_or_else(|| Scan::new(params));
+        slot.current.clone()
+    }
+
     fn read<E>(
         &self,
         key: K,
         params: P,
         compute: impl FnOnce() -> std::result::Result<V, E>,
     ) -> std::result::Result<Arc<V>, E> {
-        let entry = {
-            let mut entries = lock(&self.0);
-            match entries.entry(key) {
-                std::collections::hash_map::Entry::Occupied(mut existing) => {
-                    if existing.get().0 != params {
-                        existing.insert((params, Entry::default()));
-                    }
-                    existing.get().1.clone()
-                }
-                std::collections::hash_map::Entry::Vacant(missing) => {
-                    missing.insert((params, Entry::default())).1.clone()
-                }
-            }
-        };
-        let mut result = lock(&entry);
+        let entry = self.entry(key, params);
+        let mut result = lock(&entry.result);
         if let Some(value) = &*result {
             return Ok(value.clone());
         }

@@ -59,3 +59,16 @@ fn an_obsolete_calculation_cannot_evict_a_new_parameter_set() {
         assert!(Arc::ptr_eq(&cached, &current));
     });
 }
+
+#[test]
+fn a_request_can_rejoin_a_scan_after_an_intervening_parameter_change() {
+    let slots = Slots::default();
+    // Hold the first reader's entry while a different scan runs to completion.
+    let first = slots.entry(0, 16);
+    let other = slots.read(0, 64, || Ok::<_, ()>(64)).unwrap();
+    let returning = slots.entry(0, 16);
+    assert!(Arc::ptr_eq(&first, &returning));
+
+    // The cache should release the displaced result when its last scan reader leaves.
+    assert_eq!(Arc::strong_count(&other), 1);
+}
