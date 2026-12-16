@@ -310,7 +310,7 @@ fn high_contrast_text_and_control_ink_remain_legible_in_painted_states() {
 
 #[test]
 fn changing_contrast_and_theme_preference_restyles_an_open_window() {
-    use gpui_kit::TestAppContext;
+    use gpui_kit::{AppContext, TestAppContext};
 
     use crate::{
         platform,
@@ -321,7 +321,7 @@ fn changing_contrast_and_theme_preference_restyles_an_open_window() {
     app.update(gpui_kit::init);
     let window = app.add_empty_window();
     window.update(|w, cx| {
-        platform::follow_appearance(w, cx);
+        let _owner = cx.new(|cx| platform::follow_appearance(w, cx));
         let appearance = gpui_kit::base::Theme::global(cx).appearance;
         for (choice, expected) in [
             (

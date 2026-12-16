@@ -22,7 +22,7 @@ Hover over a scatter point to read its values. Click the point to select its Y-c
 
 File > Open Recent lists successfully opened documents in most-recent-first order. If Gewu cannot save a change to the list, it reports the error and keeps the last saved list. On macOS, Clear Menu removes the application’s system recent documents, including entries available to the Dock. After clearing the list, it stays empty across restarts until another document opens. Other running instances refresh their menus when they next save a change to the list or restart.
 
-High contrast in Settings defaults to Follow System and can be switched On or Off. On Windows, Follow System reads the contrast setting when installing or refreshing the theme. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
+High contrast in Settings defaults to Follow System and can be switched On or Off. On Windows, Follow System checks the contrast setting when the theme changes and whenever a Gewu window becomes active. Stronger outlines also follow the macOS Differentiate Without Color setting independently.
 
 ## Status bar
 

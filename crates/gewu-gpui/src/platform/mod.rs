@@ -54,9 +54,9 @@ pub(crate) fn open_utility_window(
     let content = content.into();
     let options = sized_window(width, height, cx);
     let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
-        follow_appearance(window, cx);
         window.set_window_title(title);
         cx.new(|cx| {
+            follow_appearance(window, cx);
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             UtilityWindow {
@@ -106,11 +106,21 @@ impl Render for UtilityWindow {
 }
 
 /// Register on the window so appearance continues to update when only an auxiliary window is open.
-pub(crate) fn follow_appearance(window: &Window, cx: &mut App) {
+pub(crate) fn follow_appearance<V: 'static>(window: &mut Window, cx: &mut Context<V>) {
     apply_appearance(window, cx);
     window
         .observe_window_appearance(|w, cx| apply_appearance(w, cx))
         .detach();
+    // Windows can switch contrast schemes without changing light/dark appearance.
+    // Re-read the system setting on return from Settings, including in utility windows.
+    if cx.platform_info().os == OperatingSystem::Windows {
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                apply_appearance(window, cx);
+            }
+        })
+        .detach();
+    }
 }
 
 fn apply_appearance(window: &Window, cx: &mut App) {

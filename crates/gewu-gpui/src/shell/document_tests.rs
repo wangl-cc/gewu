@@ -218,3 +218,26 @@ fn document_title_search_and_inspector_share_the_top_row_in_narrow_windows() {
         );
     });
 }
+
+#[test]
+fn windows_activation_refreshes_contrast_without_a_light_dark_transition() {
+    use crate::theme::VisualCues;
+    let session = Session::on(OperatingSystem::Windows);
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (_, mut ui) = session.viewer(0);
+    ui.deactivate_window();
+    let expected = ui.update(|w, cx| {
+        // Simulate stale styling while away, independent of the host's contrast setting.
+        let expected = VisualCues::get(cx);
+        cx.set_global(VisualCues::for_enhancement(
+            expected == VisualCues::for_enhancement(false),
+        ));
+        assert_ne!(VisualCues::get(cx), expected);
+        w.activate_window();
+        expected
+    });
+    ui.run_until_parked();
+    session
+        .app
+        .read(|cx| assert_eq!(VisualCues::get(cx), expected));
+}
