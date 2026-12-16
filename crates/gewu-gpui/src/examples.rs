@@ -11,7 +11,7 @@ use crate::{preferences::Preferences, shell};
 mod tests;
 
 /// Install Gewu's actions and globals for an example: default preferences with the Inspector
-/// hidden, and recent documents kept in memory.
+/// hidden, recent documents kept in memory, and GPUI's portable dialogs and clipboard.
 pub fn init(cx: &mut App) {
     shell::init_session(
         Preferences {

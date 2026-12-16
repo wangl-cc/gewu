@@ -24,7 +24,7 @@ pub(super) struct FilePicker {
 impl FilePicker {
     pub fn show(cx: &mut App) -> Result<Self, PickerError> {
         #[cfg(target_os = "macos")]
-        if !cx.is_test() {
+        if crate::platform::Services::get(cx) == crate::platform::Services::System {
             let main = objc2::MainThreadMarker::new().ok_or(PickerError::NotMainThread)?;
             let (panel, chosen) =
                 crate::platform::macos::panels::open_files(main, super::supports_header)

@@ -1,4 +1,9 @@
-//! Native window defaults and persistent settings and state storage.
+//! Native window defaults, system services, and persistent settings and state storage.
+//!
+//! Interface conventions such as menus, shortcuts and window lifetime follow
+//! `cx.platform_info().os`, so tests can exercise each platform's conventions anywhere.
+//! Calls into the operating system are compiled only for their platform, and windows use
+//! them only when the application entry point selects [`Services::System`].
 pub(crate) mod clipboard;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
@@ -10,6 +15,26 @@ mod windows;
 
 use gpui_kit::{base::ThemeAppearance, *};
 pub(crate) use recent::RecentDocuments;
+
+/// Which services windows use for file dialogs and the clipboard. The application entry
+/// point selects the operating system's own: on macOS its open and save panels and its
+/// pasteboard, and on Windows the clipboard's change counter. Sessions that tools,
+/// examples and tests drive keep GPUI's portable prompts and clipboard, which its test
+/// platform can drive.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Services {
+    System,
+    #[default]
+    Portable,
+}
+
+impl Global for Services {}
+
+impl Services {
+    pub(crate) fn get(cx: &App) -> Self {
+        cx.try_global::<Self>().copied().unwrap_or_default()
+    }
+}
 
 pub(crate) fn window_options(cx: &mut App) -> WindowOptions {
     let options = sized_window(1280., 800., cx);

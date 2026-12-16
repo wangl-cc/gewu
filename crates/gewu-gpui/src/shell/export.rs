@@ -112,7 +112,7 @@ impl ExportController {
         cx: &mut Context<Self>,
     ) -> Pin<Box<dyn Future<Output = Result<Option<Destination>, ExportFailure>>>> {
         #[cfg(target_os = "macos")]
-        if !cx.is_test() {
+        if crate::platform::Services::get(cx) == crate::platform::Services::System {
             return Box::pin(Self::save_panel(
                 source,
                 directory,

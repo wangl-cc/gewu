@@ -104,18 +104,16 @@ enum ClipboardState {
     ChangeCount(isize),
     #[cfg(windows)]
     Sequence(u32),
-    #[cfg(test)]
-    TestContents(Option<ClipboardItem>),
+    /// GPUI's portable clipboard exposes only its contents.
+    Portable(Option<ClipboardItem>),
     #[cfg(not(any(target_os = "macos", windows)))]
     Untracked,
 }
 
 impl ClipboardState {
-    fn read(_cx: &App) -> Self {
-        // The GPUI test platform only exposes the contents of its in-memory clipboard.
-        #[cfg(test)]
-        if _cx.is_test() {
-            return Self::TestContents(_cx.read_from_clipboard());
+    fn read(cx: &App) -> Self {
+        if super::Services::get(cx) == super::Services::Portable {
+            return Self::Portable(cx.read_from_clipboard());
         }
         #[cfg(target_os = "macos")]
         {
@@ -141,7 +139,7 @@ pub(crate) fn write_text(value: String, cx: &mut App) {
 
 pub(crate) fn write_tsv(value: String, cx: &mut App) -> Result<(), PasteboardError> {
     #[cfg(target_os = "macos")]
-    if !cx.is_test() {
+    if super::Services::get(cx) == super::Services::System {
         return super::macos::pasteboard::write_tsv(&value);
     }
     cx.write_to_clipboard(ClipboardItem::new_string(value));

@@ -84,6 +84,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
         .collect();
     app.run(move |cx| {
         gpui_kit::init(cx);
+        cx.set_global(platform::Services::System);
         // Unpackaged Windows apps need an identity before the first notification.
         if cx.platform_info().os == OperatingSystem::Windows {
             cx.set_app_identity("cc.loongw.Gewu", "Gewu");
@@ -254,11 +255,12 @@ pub(crate) fn open_paths(paths: Vec<PathBuf>, cx: &mut App) {
 }
 
 /// Install the app's actions, globals and document handling for a session that tools,
-/// examples and tests drive: the given preferences, recent documents kept in memory and no
-/// opened-URL events.
+/// examples and tests drive: the given preferences, recent documents kept in memory,
+/// portable dialogs and clipboard, and no opened-URL events.
 pub(crate) fn init_session(preferences: crate::preferences::Preferences, cx: &mut App) {
     gpui_kit::init(cx);
     crate::keymap::init(cx);
+    cx.set_global(platform::Services::Portable);
     cx.set_global(preferences);
     let (_, receive) = async_channel::unbounded();
     install_file_actions(platform::RecentDocuments::session(), receive, cx);
