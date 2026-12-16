@@ -150,10 +150,7 @@ impl ExportController {
         compression: ParquetCompression,
         window: &Window,
     ) -> impl Future<Output = Result<Option<Destination>, ExportFailure>> + 'static {
-        use crate::platform::macos::{
-            ns_window,
-            panels::{ExportPanelOptions, choose_export},
-        };
+        use crate::platform::macos::panels::{ExportPanelOptions, choose_export};
 
         /// The formats offered, in menu order.
         const FORMATS: [FileType; 4] = [
@@ -192,13 +189,10 @@ impl ExportController {
             compressions: &COMPRESSIONS,
             compression,
         };
-        let chosen = objc2::MainThreadMarker::new().and_then(|main| {
-            // The panel belongs to this document: attach it as a sheet on the document's window.
-            let sheet = ns_window(window);
-            choose_export(main, sheet.as_deref(), &options)
-        });
+        // The panel belongs to this document: it opens as a sheet on the document's window.
+        let chosen = choose_export(window, &options);
         async move {
-            let Some(chosen) = chosen else {
+            let Ok(chosen) = chosen else {
                 return Err(ExportFailure::Destination(
                     "macOS could not open the save panel".into(),
                 ));

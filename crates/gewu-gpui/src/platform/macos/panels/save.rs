@@ -149,7 +149,7 @@ fn compression_options(
     unsafe_code,
     reason = "AppKit's panel constructor and weak delegate are checked here"
 )]
-pub(crate) fn choose_export(
+pub(super) fn choose_export_on(
     main: MainThreadMarker,
     window: Option<&NSWindow>,
     options: &ExportPanelOptions,

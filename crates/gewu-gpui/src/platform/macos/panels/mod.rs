@@ -9,8 +9,38 @@ use objc2_uniform_type_identifiers::UTType;
 
 mod open;
 mod save;
-pub(crate) use open::{OpenPanel, open_files};
-pub(crate) use save::{ExportPanelOptions, choose_export};
+pub(crate) use open::OpenPanel;
+use open::open_files_on;
+pub(crate) use save::ExportPanelOptions;
+use save::choose_export_on;
+
+/// Why a system panel was not shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PanelError {
+    /// AppKit panels can only be created on the main thread.
+    NotMainThread,
+    /// AppKit did not create the panel.
+    Unavailable,
+}
+
+/// Show the open panel for documents. `supports_header` decides whether the header option
+/// applies to the current selection.
+pub(crate) fn open_files(
+    supports_header: fn(&std::path::Path) -> bool,
+) -> Result<(OpenPanel, Choice<open::OpenedFiles>), PanelError> {
+    let main = MainThreadMarker::new().ok_or(PanelError::NotMainThread)?;
+    open_files_on(main, supports_header).ok_or(PanelError::Unavailable)
+}
+
+/// Show the export panel as a sheet on `window`'s AppKit window.
+pub(crate) fn choose_export(
+    window: &gpui_kit::Window,
+    options: &ExportPanelOptions,
+) -> Result<Choice<save::ExportChoice>, PanelError> {
+    let main = MainThreadMarker::new().ok_or(PanelError::NotMainThread)?;
+    let sheet = super::ns_window(window);
+    choose_export_on(main, sheet.as_deref(), options).ok_or(PanelError::Unavailable)
+}
 
 /// What a panel delivers when it closes: the choice, or `None` when cancelled.
 pub(crate) type Choice<T> = async_channel::Receiver<Option<T>>;

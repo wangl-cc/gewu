@@ -25,10 +25,12 @@ impl FilePicker {
     pub fn show(cx: &mut App) -> Result<Self, PickerError> {
         #[cfg(target_os = "macos")]
         if crate::platform::Services::get(cx) == crate::platform::Services::System {
-            let main = objc2::MainThreadMarker::new().ok_or(PickerError::NotMainThread)?;
+            use crate::platform::macos::panels::{PanelError, open_files};
             let (panel, chosen) =
-                crate::platform::macos::panels::open_files(main, super::supports_header)
-                    .ok_or(PickerError::Unavailable)?;
+                open_files(super::supports_header).map_err(|error| match error {
+                    PanelError::NotMainThread => PickerError::NotMainThread,
+                    PanelError::Unavailable => PickerError::Unavailable,
+                })?;
             let selection = async move {
                 Ok(chosen
                     .recv()

@@ -80,7 +80,7 @@ mod delegate {
     }
 }
 
-/// An open panel shown by [`open_files`].
+/// An open panel shown by [`super::open_files`].
 pub(crate) struct OpenPanel(Retained<NSOpenPanel>);
 
 impl OpenPanel {
@@ -101,7 +101,7 @@ impl OpenPanel {
     unsafe_code,
     reason = "AppKit's panel constructor, action and weak delegate are checked here"
 )]
-pub(crate) fn open_files(
+pub(super) fn open_files_on(
     main: MainThreadMarker,
     supports_header: fn(&Path) -> bool,
 ) -> Option<(OpenPanel, Choice<OpenedFiles>)> {
