@@ -1,27 +1,24 @@
 # Find and filtering
 
-Column filters narrow the displayed rows. Toolbar Find is separate: it highlights and navigates matching cells without filtering rows, changing exports or recomputing Inspector statistics. [Data types](data-types.md) defines how Find and filters parse and compare values of each type.
+Filters choose rows, sorting orders them and Find navigates cells in that result. See [data types](data-types.md) for parsing and comparison rules and the [interface](interface.md#filter-editors) for editing a condition.
 
 ## Find
 
-Find searches every visible column of the displayed rows, including rows and columns outside the viewport. Matches follow display-row order, then visible-column order. Next and Previous wrap at either end, and navigation reveals the matching cell. Highlights cover the cells on screen. Navigation searches the whole result with no hit-count ceiling, and presses made while a search is running are all applied. After the first hit, a background count supplies the current position and total inside the Find field (for example, `3/12`). Each matching cell counts once, even if its text contains the query several times. Navigation remains available while counting.
+Find searches all visible columns of the displayed rows, including cells outside the viewport. Matches follow display-row order, then visible-column order. Each matching cell counts once, even if it contains several hits. Next and Previous wrap at either end and reveal the matching cell. Navigation has no hit-count limit and honors repeated requests while a search or count is running.
 
-Find never changes filters, sorting, rows, exports or Inspector statistics. Sorting, filtering, showing or hiding columns, or closing the file restarts Find; reordering visible columns keeps the current match when possible.
+Find leaves filters, sorting, exports and Inspector statistics unchanged. Sorting, filtering or changing column visibility restarts the search. Reordering columns retains the current match when possible. Closing the document ends the search.
 
 ## Filtering and sorting
 
-Filters always apply to the whole table, never to the rows currently shown, so relaxing a filter brings rows back. Changing only the sort reorders the same rows and keeps their Inspector results. Reordering, showing or hiding a column without conditions changes no rows.
+Filters apply to the whole source table, so relaxing one can bring rows back. A sort-only change preserves the filtered rows and their statistics.
 
-Hiding a column clears its filter and sort. A column with active conditions stays visible until the query that clears them succeeds. Showing it again brings it back without those conditions. The app asks for confirmation before hiding a sorted or filtered column, with an optional "Do not ask again". Find and export follow the visible columns in their current order.
+Sort keys apply in priority order. Each successive key breaks ties from the preceding keys. Nulls sort last in both directions. Rows tied on all keys stay in source order. Clearing the sort restores source order.
 
-Sorting supports multiple keys in priority order: the first key orders the rows, and each later key orders only rows tied on the keys before it. Nulls sort last in both directions, and rows with equal keys keep their source order. Clearing all sorting restores source order.
-
-A header click clears other keys and cycles unsorted → ascending → descending → unsorted. Shift-click cycles only that column: new keys are appended, and changing direction keeps priority.
+Moving or showing columns leaves the rows unchanged. Hiding a column removes its filter and sort key. The column stays visible until that change succeeds. Showing it later does not restore the discarded conditions.
 
 ## Combining filters
 
 - Each column has at most one filter. Filters on different columns combine with **AND**.
-- A value selection matches **any selected value**, or excludes the selected values.
 - Every condition has its own option to include missing values. It never bypasses another column's filter.
 - Invalid filter input is reported as an error, and the displayed rows stay as they were.
 
@@ -30,25 +27,21 @@ A header click clears other keys and cycles unsorted → ascending → descendin
 | Condition | Meaning |
 | --- | --- |
 | Range | Inclusive minimum and maximum, each optional. A minimum above the maximum is an error. |
-| Text | Contains matches a substring; Equals matches the whole value, so `A1` does not match `A10`. Either can be case-sensitive. Only text values match. |
-| Values | Selects, or excludes, exact values of the column's type. |
+| Text | For text values, Contains matches a substring. Equals matches the whole string, so `A1` does not match `A10`. Both support case-sensitive and case-insensitive matching. |
+| Values | Includes or excludes a row if the cell equals any selected value in the column’s type. |
 
-A column can also be filtered to only missing values or only present values. Missing is never one of the selected values: selecting nothing matches no present values, and excluding nothing matches every present value; whether missing values are included is the separate option.
+A filter can select only missing or only present values. Selecting nothing matches no present values. Excluding nothing matches every present value. The missing-value option applies independently in both cases.
 
-Find's period and precision expansion (see [data types](data-types.md)) does not apply to filters. Values and range bounds chosen in an editor are applied exactly as stored, never reconstructed from display labels or chart positions.
-
-## Choosing an editor
-
-Value selection is offered when the column has a complete, bounded list of values, and is then shown first. Otherwise ordered columns open in Range and text columns in Text (Contains). An existing exact filter reopens in Current selection when the complete list is unavailable. Apply preserves its exact values, and users can change whether it includes missing values, switch modes to replace it, or reset it. Other existing filters reopen in their own mode when available. Each mode keeps its own draft; Apply submits only the current mode, with the shared missing-values option. Columns without content filters offer only the missing-value options.
+Find’s period and precision expansion does not apply to filters. Selected values and range bounds retain their exact stored values even when labels or plot coordinates are approximate.
 
 ## Values and counts in an editor
 
-A column's filter editor describes the rows that pass the filters on **other** columns, ignoring the column's own filter and sorting. Its own condition therefore never hides its alternatives: after selecting `bj` in a city column, the city editor still lists every city the other filters allow.
+Editor counts and choices use rows passing the filters on **other** columns. They ignore sorting and the edited column’s own filter. For example, after selecting `bj`, the city editor still lists every city allowed by the other filters.
 
-Only values present in those rows are listed, as in a spreadsheet AutoFilter. A selected value that no longer appears stays in the filter without being listed. Missing values are counted separately. Searching within the list only narrows what is shown; it is case-insensitive and does not change the table. Selecting a value uses its exact, case-sensitive text.
+Previously selected values absent from those rows stay in the filter but disappear from the list. Missing values are counted separately. Searching the list is case-insensitive and leaves the table unchanged. Selecting text uses its exact, case-sensitive value.
 
-Range charts take their domain and counts from the same rows, on linear and logarithmic scales. Filters on other columns can change the axis; the column's own range does not narrow it, and an empty result does not fall back to the whole table. Selecting bins applies their exact inclusive bounds. Linear floating-point charts prefer decimal cuts where they fit without merging bins. Each cut belongs to the bin on its right. The bin on its left uses the exact representable value immediately below the cut as its inclusive maximum.
+Range charts take their domain and counts from the same rows, on linear and logarithmic scales. Only other columns’ filters can narrow the axis. An empty result stays empty. Selecting bins applies their exact inclusive bounds. Linear floating-point charts prefer decimal cuts where they fit without merging bins. Each cut belongs to the bin on its right. The bin on its left uses the exact representable value immediately below the cut as its inclusive maximum.
 
 ## Inspector statistics
 
-Inspector statistics describe the displayed rows: **all** filters apply, while sorting and Find do not matter. Filter editor counts ignore the column's own filter, so the two can differ when the column is filtered. The Values section marks its results as estimated, and can omit values that rank high across the whole table.
+Inspector statistics use **all** filters. They can differ from editor counts for a filtered column. The Inspector’s estimated value frequencies can omit values that rank highly across the full table.

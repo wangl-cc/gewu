@@ -55,14 +55,16 @@ Gewu reads the file at launch and reports unusable entries.
 | Find | `input::Search` | Command-F | Ctrl+F |
 | Find Next | `gewu::FindNext` | Command-G | Ctrl+G |
 | Find Previous | `gewu::FindPrevious` | Command-Shift-G | Ctrl+Shift+G |
-| Clear the search, or return focus to the table | `input::Escape` | Escape | Escape |
+| Dismiss the innermost overlay or close Find | `input::Escape` | Escape | Escape |
 | Filter Column… | `gewu::EditFilter` | Command-Option-F | Ctrl+Alt+F |
 | Clear All Filters | `gewu::ClearFilters` | Command-Shift-L, Command-Option-L | Ctrl+Shift+L |
 | Analyze Selected Column | `gewu::AnalyzeSelectedColumn` | Command-Option-I | Ctrl+Alt+I |
 | Show Row Numbers | `gewu::ToggleRowNumbers` | Command-Option-R | Ctrl+Alt+R |
 | Export… | `gewu::ExportTable` | Command-Shift-E | Ctrl+Shift+E |
 
-Linux desktops lock the screen with Ctrl+Alt+L, so Clear All Filters has no second shortcut there.
+The dismiss command closes one level at a time. For example, cancelling a hide confirmation from Visible columns returns to that list. With no overlay, it clears an open Find and focuses the grid.
+
+Some Linux desktops reserve Ctrl+Alt+L for locking the screen.
 
 ## Table grid
 

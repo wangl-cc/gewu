@@ -4,7 +4,7 @@ A column's type determines how Gewu displays values and interprets Find and filt
 
 ## Text
 
-Find uses case-insensitive substring matching. Explicit equality and selected values use exact, case-sensitive strings; an empty string is distinct from null. A Text filter matches only text values: Contains matches a substring and Equals the whole value. Either can choose case sensitivity; case-insensitive matching uses Unicode simple case folding, so the Kelvin sign `K` equals `k` and `ς` equals `Σ`. These rules also apply to dictionary-encoded text.
+Find uses case-insensitive substring matching. Text filters can vary [how they match](search-and-filter.md#conditions). Case-insensitive comparisons use Unicode simple case folding, so the Kelvin sign `K` matches `k` and `ς` matches `Σ`. Selecting a value requires an exact, case-sensitive match. Empty strings are distinct from nulls. Dictionary-encoded text follows the same rules.
 
 ## Integers
 
@@ -22,7 +22,9 @@ Float16, Float32 and Float64 Find uses the precision of the input:
 
 The lower edge is included and the upper edge is excluded. Matching also includes the exact parsed target, so a precision interval that collapses at the column's floating-point resolution still finds that value. Find accepts `nan` and `inf`. Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN option, so a column never shows duplicate zero or NaN choices.
 
-Explicit equality parses to the native floating-point type, including Float32 rounding for a Float32 column. Explicit range filters use inclusive endpoints and do not widen with input precision. NaN is distinct from null; histograms count it separately. Linear histograms include infinities in the outer bins; logarithmic histograms exclude them and report their count.
+Explicit equality parses to the native floating-point type, including Float32 rounding for a Float32 column. Range filters use inclusive endpoints without widening them to the input precision.
+
+Statistics count NaNs separately from nulls. Histograms omit NaNs. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
 
 Numeric charts offer Linear and Log10 scales. Scatter X and Y scales are independent; logarithmic axes omit nonpositive values before sampling. Distribution and range-filter charts can use logarithmic binning, with a separate Linear/Log10 frequency scale. Zero-count bins remain empty. Omission counts are shown explicitly, and tooltips and filters keep original values. Displaying a chart with logarithmic scales does not modify the document's rows, values or filters.
 
