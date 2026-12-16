@@ -1,12 +1,34 @@
 use std::path::Path;
 
 use gpui_kit::{
-    Entity, Modifiers, OperatingSystem, Pixels, PlatformInfo, PlatformTarget, Point,
-    TestAppContext, VisualTestContext, point, px, size, test::TestWindowExt,
+    Bounds, Entity, Modifiers, MouseButton, OperatingSystem, Pixels, PlatformInfo, PlatformTarget,
+    Point, TestAppContext, VisualTestContext, point, px, size,
+    test::{TestEventExt, TestWindowExt},
 };
 
-use super::{HEADER_HEIGHT, ROW_HEIGHT, TableView};
+use super::{Frame, HEADER_HEIGHT, Layout, PaintCell, TableData, TableView};
 use crate::table::{columns::fixture::col, selection::Selection};
+
+pub(super) const ROW_HEIGHT: f32 = 32.;
+const WORKFLOW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/workflow.csv");
+
+pub(super) fn workflow_data() -> TableData {
+    TableData::from_dataset(std::sync::Arc::new(
+        gewu_core::Dataset::open(WORKFLOW).unwrap(),
+    ))
+}
+
+pub(super) fn workflow() -> TableWindow {
+    TableWindow::open(Path::new(WORKFLOW))
+}
+
+/// The text that will receive Find highlighting in this cell.
+pub(super) fn highlights<'a>(frame: &Frame, cell: &'a PaintCell) -> Vec<&'a str> {
+    frame.text_matches[cell.spans.clone()]
+        .iter()
+        .map(|span| &cell.text[span.clone()])
+        .collect()
+}
 
 /// A document window opened the way the app opens a file, driven through its table.
 pub(super) struct TableWindow {
@@ -88,6 +110,31 @@ impl TableWindow {
         self.settle();
     }
 
+    pub fn filter_by_cell(&mut self, row: u64, column: usize) {
+        self.click(self.cell(row, column), Modifiers::default());
+        self.keys("secondary-alt-shift-l");
+    }
+
+    /// Send the entire burst before GPUI can finish the first background sort.
+    pub fn click_header_before_settling(&mut self, column: usize, count: usize) {
+        let position = self.header(column);
+        self.ui.update(|window, cx| {
+            for _ in 0..count {
+                window.pointer_down(position, MouseButton::Left, cx);
+                window.pointer_up(position, MouseButton::Left, cx);
+            }
+        });
+    }
+
+    /// The paint data for the last settled layout, without measuring a new frame.
+    pub fn frame(&mut self) -> Frame {
+        self.app.update(|cx| {
+            self.table.update(cx, |table, cx| {
+                table.build_frame(table.layouts.drawn().clone(), cx)
+            })
+        })
+    }
+
     pub fn cell(&self, row: u64, column: usize) -> Point<Pixels> {
         self.read(|t| {
             t.layouts.drawn().bounds.origin
@@ -100,14 +147,33 @@ impl TableWindow {
         })
     }
 
-    pub fn header(&self, column: usize) -> Point<Pixels> {
+    pub fn header_bounds(&self, column: usize) -> Bounds<Pixels> {
         self.read(|t| {
-            t.layouts.drawn().bounds.origin
-                + point(
-                    px(t.layouts.drawn().column_left(col(column)).unwrap() + 10.),
-                    px(HEADER_HEIGHT / 2.),
-                )
+            let layout = t.layouts.drawn();
+            let laid = layout.laid(col(column)).unwrap();
+            Bounds::new(
+                layout.bounds.origin + point(px(laid.x), px(0.)),
+                size(px(laid.width), px(HEADER_HEIGHT)),
+            )
         })
+    }
+
+    pub fn header(&self, column: usize) -> Point<Pixels> {
+        self.header_bounds(column).center()
+    }
+
+    pub fn divider(&self, column: usize) -> Point<Pixels> {
+        let bounds = self.header_bounds(column);
+        point(bounds.right(), bounds.center().y)
+    }
+
+    pub fn funnel(&self, column: usize) -> Point<Pixels> {
+        let bounds = self.header_bounds(column);
+        let left = Layout::funnel_left(bounds.right().as_f32());
+        point(
+            px(left + crate::ui::marks::MARK_SIZE / 2.),
+            bounds.center().y,
+        )
     }
 
     pub fn selection(&self) -> Option<Selection> {

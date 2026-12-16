@@ -6,7 +6,7 @@ use super::{
 use crate::{
     actions::Motion,
     table::{
-        HEADER_HEIGHT, MIN_COLUMN, PAD, ROW_HEIGHT, SCROLLBAR,
+        HEADER_HEIGHT, MIN_COLUMN, PAD, SCROLLBAR,
         columns::{
             ColumnWidth, TableColumns,
             fixture::{cell, col, columns},
@@ -15,6 +15,7 @@ use crate::{
         scroll::VerticalScroll,
         selection::Selection,
         size_,
+        ui_fixture::ROW_HEIGHT,
     },
 };
 

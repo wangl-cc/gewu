@@ -194,11 +194,6 @@ pub(crate) struct TableData {
 }
 
 impl TableData {
-    #[cfg(test)]
-    pub(super) fn open(path: &str) -> gewu_core::Result<Self> {
-        Ok(Self::from_dataset(Arc::new(Dataset::open(path)?)))
-    }
-
     pub(crate) fn from_dataset(dataset: Arc<Dataset>) -> Self {
         let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
         Self {

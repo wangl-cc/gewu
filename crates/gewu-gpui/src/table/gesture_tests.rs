@@ -1,11 +1,14 @@
 use std::{fmt::Write, fs};
 
 use gpui_kit::{
-    Modifiers, MouseButton, MouseDownEvent, OperatingSystem, Pixels, PlatformInput, Point,
-    ScrollDelta, ScrollEvent, TouchPhase, point, px, test::TestWindowExt,
+    InputEvent, Modifiers, MouseButton, MouseDownEvent, OperatingSystem, Pixels, PlatformInput,
+    Point, ScrollDelta, ScrollEvent, TouchPhase, point, px, size, test::TestWindowExt,
 };
 
-use super::{HEADER_HEIGHT, ROW_HEIGHT, ui_fixture::TableWindow};
+use super::{
+    HEADER_HEIGHT,
+    ui_fixture::{ROW_HEIGHT, TableWindow, workflow},
+};
 use crate::table::{
     columns::fixture::{cell, col},
     selection::Selection,
@@ -122,13 +125,15 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
 #[test]
 fn selection_uses_the_column_widths_measured_for_this_frame() {
     let (_files, mut w) = open();
+    w.click(w.cell(0, 2), Modifiers::default());
+    let previous = w.header_bounds(1).size.width;
+    w.app
+        .update(|cx| crate::preferences::Preferences::update(cx, |p| p.font_size = 20.));
     w.ui.update(|window, cx| {
         w.table.update(cx, |table, cx| {
-            let cell = cell(0, 2);
-            table.set_selection(Some(Selection::single(cell)), cx);
-            table.data.columns.invalidate_measurements();
             let geometry = table.prepare_grid_layout(table.layouts.drawn().bounds, window, cx);
-            let laid = *geometry.layout.laid(cell.column).unwrap();
+            assert!(px(geometry.layout.laid(col(1)).unwrap().width) > previous);
+            let laid = *geometry.layout.laid(col(2)).unwrap();
             let (left, width) = (laid.x, laid.width);
             let frame = table.build_frame(geometry.layout, cx);
             let bounds = frame.head.unwrap();
@@ -141,32 +146,40 @@ fn selection_uses_the_column_widths_measured_for_this_frame() {
 
 #[test]
 fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
-    use std::rc::Rc;
-
     use crate::table::columns::ColumnWidth;
 
     let (_files, mut w) = open();
-    let previous = w.read(|table| Rc::clone(table.layouts.drawn()));
+    let previous = w.read(|table| table.layouts.drawn().clone());
+    w.app
+        .update(|cx| crate::preferences::Preferences::update(cx, |p| p.font_size = 20.));
+    let last = col(COLUMNS - 1);
+    let click = previous.bounds.origin
+        + point(
+            px(previous.body_right() - super::MIN_COLUMN / 2.),
+            px(HEADER_HEIGHT + ROW_HEIGHT / 2.),
+        );
     w.ui.update(|window, cx| {
-        w.table.update(cx, |table, cx| {
-            table
-                .data
-                .columns
-                .set_width(col(0), ColumnWidth::Unmeasured);
-            table.scroll_to_row(128);
-            cx.notify();
-        });
+        // Scroll to the far right, where layout must measure a new column.
+        window.dispatch_event(
+            ScrollEvent {
+                position: click,
+                delta: ScrollDelta::Pixels(point(
+                    px(-previous.content_width),
+                    px(-128. * ROW_HEIGHT),
+                )),
+                touch_phase: TouchPhase::Moved,
+                ..Default::default()
+            }
+            .to_platform_input(),
+            cx,
+        );
         window.render_frame(cx);
         {
             let table = w.table.read(cx);
-            assert!(Rc::ptr_eq(&previous, table.layouts.drawn()));
-            assert!(table.data.columns.entry(col(0)).width == ColumnWidth::Unmeasured);
+            assert_eq!(table.layouts.drawn().vertical.anchor().row, 0);
+            assert!(table.layouts.drawn().laid(last).is_none());
+            assert!(table.data.columns.entry(last).width == ColumnWidth::Unmeasured);
         }
-        let click = previous.bounds.origin
-            + point(
-                px(previous.gutter + 10.),
-                px(HEADER_HEIGHT + ROW_HEIGHT / 2.),
-            );
         // Dispatch within the same app update, before GPUI can flush the deferred commit.
         window.dispatch_event(
             PlatformInput::MouseDown(MouseDownEvent {
@@ -181,65 +194,18 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
     w.read(|table| {
         assert_eq!(table.layouts.drawn().vertical.anchor().row, 128);
         assert!(matches!(
-            table.data.columns.entry(col(0)).width,
+            table.data.columns.entry(last).width,
             ColumnWidth::Measured(_)
         ));
         assert_eq!(
-            table.layouts.drawn().columns[0].width,
-            table.column_width(col(0))
+            table.layouts.drawn().laid(last).unwrap().width,
+            table.data.columns.width(last)
         );
     });
-    assert_eq!(w.selection(), Some(Selection::single(cell(128, 0))));
-}
-
-#[test]
-fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
-    use std::{cell::Cell as Counter, rc::Rc};
-
-    use super::layout::FindViewportChanged;
-
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("matches.csv");
-    fs::write(&path, format!("label\n{}", "needle\n".repeat(160))).unwrap();
-    let mut w = TableWindow::open(&path);
-    w.keys("secondary-f");
-    w.type_in_find("needle");
-    let column = w.read(|t| t.data.columns[col(0)].id);
-    let matched = |w: &TableWindow, row| {
-        w.app.read(|cx| {
-            w.table
-                .read(cx)
-                .find_bar()
-                .read(cx)
-                .cached_match(column, gewu_core::ViewRow(row))
-        })
-    };
-    assert_eq!(matched(&w, 0), Some(true));
-    assert_eq!(matched(&w, 128), None);
-    let changes = Rc::new(Counter::new(0));
-    let _subscription = w.app.update(|cx| {
-        let changes = Rc::clone(&changes);
-        cx.subscribe(&w.table, move |_, _: &FindViewportChanged, _| {
-            changes.set(changes.get() + 1)
-        })
-    });
-    for (row, expected_changes) in [(1, 0), (128, 1), (130, 1)] {
-        w.ui.update(|window, cx| {
-            w.table.update(cx, |t, cx| {
-                t.scroll_to_row(row);
-                let geometry = t.prepare_grid_layout(t.layouts.drawn().bounds, window, cx);
-                let frame = t.build_frame(geometry.layout, cx);
-                assert!(
-                    frame.columns[0].cells.iter().all(|c| !c.spans.is_empty()),
-                    "visible text hits should be painted on the first frame at row {row}"
-                );
-                cx.notify();
-            })
-        });
-        w.settle();
-        assert_eq!(changes.get(), expected_changes);
-        assert_eq!(matched(&w, row), Some(true));
-    }
+    assert_eq!(
+        w.selection(),
+        Some(Selection::single(cell(128, COLUMNS - 1)))
+    );
 }
 
 #[test]
@@ -312,23 +278,17 @@ fn selected_columns_keep_their_header_and_filter_affordance_when_rows_scroll_off
 fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
     let (_files, mut w) = open();
     let normal = Modifiers::default();
-    let initial = w.read(|t| t.column_width(col(0)));
-    let divider = w.read(|t| {
-        t.layouts.drawn().bounds.origin
-            + point(
-                px(t.layouts.drawn().column_left(col(0)).unwrap() + initial),
-                px(HEADER_HEIGHT / 2.),
-            )
-    });
+    let initial = w.header_bounds(0).size.width.as_f32();
+    let divider = w.divider(0);
     let end = divider + point(px(60.), px(0.));
     drag(&mut w, divider, end);
-    assert_eq!(w.read(|t| t.column_width(col(0))), initial + 60.);
-    let automatic = w.read(|t| t.column_width(col(1)));
+    assert_eq!(w.header_bounds(0).size.width.as_f32(), initial + 60.);
+    let automatic = w.header_bounds(1).size.width.as_f32();
     w.app
         .update(|cx| crate::preferences::Preferences::update(cx, |p| p.font_size = 20.));
     w.settle();
-    assert_eq!(w.read(|t| t.column_width(col(0))), initial + 60.);
-    assert!(w.read(|t| t.column_width(col(1))) > automatic);
+    assert_eq!(w.header_bounds(0).size.width.as_f32(), initial + 60.);
+    assert!(w.header_bounds(1).size.width.as_f32() > automatic);
     w.app
         .update(|cx| crate::preferences::Preferences::update(cx, |p| p.font_size = 12.));
     w.settle();
@@ -341,7 +301,7 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
     });
     w.ui.simulate_mouse_up(end, MouseButton::Left, normal);
     w.settle();
-    assert!(w.read(|t| t.column_width(col(0))) < initial + 60.);
+    assert!(w.header_bounds(0).size.width.as_f32() < initial + 60.);
 
     wheel(&mut w, 0., -2. * ROW_HEIGHT);
     w.settle();
@@ -437,4 +397,18 @@ fn primary_modifier_click_toggles_rows_and_copy_keeps_display_order() {
         w.click(w.cell(2, 0), toggle);
         assert!(w.selection().is_none(), "{os:?}");
     }
+}
+
+#[test]
+fn resizing_below_the_header_and_gutter_restores_the_same_selection() {
+    let mut w = workflow();
+    w.click(w.cell(2, 1), Modifiers::default());
+    let selected = w.selection();
+    w.ui.simulate_resize(size(px(14.), px(14.)));
+    w.settle();
+    w.ui.simulate_resize(size(px(680.), px(420.)));
+    w.settle();
+    assert_eq!(w.selection(), selected);
+    w.keys("secondary-c");
+    assert_eq!(w.clipboard().unwrap().lines().count(), 1);
 }

@@ -1,0 +1,218 @@
+use std::fs;
+
+use gpui_kit::{Modifiers, px, test::TestWindowExt};
+
+use crate::table::{
+    columns::fixture::{cell, col},
+    selection::Selection,
+    ui_fixture::{TableWindow, highlights, workflow},
+};
+
+#[test]
+fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
+    use std::{cell::Cell as Counter, rc::Rc};
+
+    use crate::table::layout::FindViewportChanged;
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("matches.csv");
+    fs::write(
+        &path,
+        format!(
+            "label,hidden\n{}",
+            "needle,\"prefix\nneedle\"\n".repeat(160)
+        ),
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    w.keys("secondary-f");
+    w.type_in_find("needle");
+    // A match beyond the first line requires the completed background scan.
+    let assert_hidden_hits = |frame: &crate::table::Frame| {
+        assert!(!frame.rows.is_empty());
+        for cell in &frame.columns[1].cells {
+            assert_eq!(highlights(frame, cell), ["…"]);
+        }
+    };
+    assert_hidden_hits(&w.frame());
+    let changes = Rc::new(Counter::new(0));
+    let _subscription = w.app.update(|cx| {
+        let changes = Rc::clone(&changes);
+        cx.subscribe(&w.table, move |_, _: &FindViewportChanged, _| {
+            changes.set(changes.get() + 1)
+        })
+    });
+    for (row, expected_changes) in [(1, 0), (128, 1), (130, 1)] {
+        w.ui.update(|window, cx| {
+            w.table.update(cx, |t, cx| {
+                t.scroll_to_row(row);
+                let geometry = t.prepare_grid_layout(t.layouts.drawn().bounds, window, cx);
+                let frame = t.build_frame(geometry.layout, cx);
+                assert!(
+                    frame.columns[0].cells.iter().all(|c| !c.spans.is_empty()),
+                    "visible text hits should be painted on the first frame at row {row}"
+                );
+                if row == 128 {
+                    assert!(frame.columns[1].cells.iter().all(|c| c.spans.is_empty()));
+                }
+                cx.notify();
+            })
+        });
+        w.settle();
+        assert_eq!(changes.get(), expected_changes);
+        assert_hidden_hits(&w.frame());
+    }
+}
+
+#[test]
+fn reversing_a_pending_sort_restores_find_on_the_original_view() {
+    let mut w = workflow();
+    w.keys("secondary-f");
+    w.type_in_find("marker");
+    let original = w.read(|t| t.data.view().clone());
+    w.click_header_before_settling(1, 3);
+    w.settle();
+    assert!(w.read(|t| std::sync::Arc::ptr_eq(&original, t.data.view())));
+    w.keys("secondary-g");
+    assert_eq!(w.selection().unwrap().head.row.0, 2);
+}
+
+#[test]
+fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hidden.csv");
+    let long = "α".repeat(crate::table::data::GRID_PREVIEW_BYTES);
+    std::fs::write(
+        &path,
+        format!("note\n{long}needle\n\"prefix\nneedle\"\nplain\n"),
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    w.keys("secondary-f");
+    w.type_in_find("needle");
+    let frame = w.frame();
+    let cells = &frame.columns[0].cells;
+    assert_eq!(cells.len(), 3);
+    for cell in &cells[..2] {
+        assert_eq!(highlights(&frame, cell), ["…"]);
+    }
+    assert!(cells[0].current_match);
+    assert!(!cells[1].current_match);
+    assert!(cells[2].spans.is_empty());
+}
+
+#[test]
+fn find_outline_tracks_the_current_result_independently_of_the_grid_selection() {
+    let mut w = workflow();
+    w.keys("secondary-f");
+    w.type_in_find("marker");
+    let initial = w.frame();
+    assert_eq!(initial.text_matches.len(), 3);
+    let first = initial.current_match.unwrap();
+    assert_eq!(initial.head, Some(first));
+
+    w.click(w.cell(0, 0), Modifiers::default());
+    let after_click = w.frame();
+    assert_eq!(after_click.current_match, Some(first));
+    assert_ne!(after_click.head, after_click.current_match);
+    assert_eq!(after_click.text_matches, initial.text_matches);
+
+    w.keys("secondary-g");
+    let next = w.frame();
+    let second_y = initial.columns[2].cells[2].y;
+    assert_eq!(next.current_match.unwrap().origin.y, px(second_y));
+    assert_eq!(next.head, next.current_match);
+    w.keys("escape");
+    let closed = w.frame();
+    assert!(closed.current_match.is_none());
+    assert!(closed.text_matches.is_empty());
+}
+
+#[test]
+fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matches.csv");
+    std::fs::write(
+        &path,
+        "a,b,note\n1,x,plain\n2,x,marker\n3,marker,marker marker\n",
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    w.keys("secondary-f");
+    w.ui.update(|window, cx| window.input("mar", cx));
+    w.ui.run_until_parked();
+    assert_eq!(w.selection(), None);
+    w.type_in_find("ker");
+    assert_eq!(w.selection().unwrap().head.row.0, 1);
+    w.keys("secondary-g secondary-g");
+    assert_eq!(w.selection().unwrap().head.row.0, 2);
+    w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 3 of 3")));
+    let note = w.read(|t| t.data.columns[col(2)].id.into_raw() as usize);
+    w.ui.update(|window, cx| window.dispatch_action(Box::new(crate::actions::ManageColumns), cx));
+    w.settle();
+    w.ui.update(|window, cx| window.right_click(("column-rule", note), cx));
+    w.settle();
+    crate::ui_fixture::click_open_item(&mut w.ui, "Move Up");
+    w.settle();
+    let head = w.selection().unwrap().head;
+    assert_eq!((head.row.0, head.column.index()), (2, 1));
+    w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 2 of 3")));
+    w.ui.update(|window, cx| window.click("close-dialog", cx));
+    w.keys("secondary-g");
+    let head = w.selection().unwrap().head;
+    assert_eq!((head.row.0, head.column.index()), (2, 2));
+}
+
+#[test]
+fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
+    let mut w = workflow();
+    w.keys("secondary-f");
+    w.type_in_find("marker");
+    let group = w.read(|t| t.data.columns[col(0)].id.into_raw() as usize);
+    w.ui.update(|window, cx| window.dispatch_action(Box::new(crate::actions::ManageColumns), cx));
+    w.settle();
+    w.ui.update(|window, cx| window.click(("toggle-column", group), cx));
+    w.settle();
+    let frame = w.frame();
+    assert_eq!(frame.header[1].name.as_ref(), "note");
+    let first = &frame.columns[1].cells[1];
+    assert!(first.current_match);
+    assert_eq!(highlights(&frame, first), ["marker"]);
+    // The first press shows the hidden column, as for any mixed selection; the second hides all.
+    for _ in 0..2 {
+        w.ui.update(|window, cx| window.click("all-columns", cx));
+        w.settle();
+    }
+    assert_eq!(w.read(|t| t.data.columns.len()), 0);
+    assert_eq!(w.selection(), None);
+    w.ui.update(|window, cx| window.click("close-dialog", cx));
+    w.keys("escape secondary-a down secondary-c");
+    assert_eq!(w.selection(), None);
+}
+
+#[test]
+fn find_reveals_the_entire_column_after_measuring_its_neighbors() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("wide.csv");
+    let headers = (0..30).map(|i| format!("col{i}")).collect::<Vec<_>>();
+    let mut values = vec!["W".repeat(80); headers.len()];
+    values[29].push_str("needle");
+    std::fs::write(
+        &file,
+        format!("{}\n{}\n", headers.join(","), values.join(",")),
+    )
+    .unwrap();
+
+    let mut w = TableWindow::open(&file);
+    w.keys("secondary-f");
+    w.type_in_find("needle");
+    assert_eq!(w.selection(), Some(Selection::single(cell(0, 29))));
+    w.read(|t| {
+        let layout = t.layouts.drawn();
+        let column = layout
+            .laid(col(29))
+            .expect("the matching column must be painted");
+        assert!(column.x >= layout.gutter);
+        assert!(column.right() <= layout.body_right());
+    });
+}

@@ -77,19 +77,8 @@ impl FindController {
         self.session.is_open()
     }
 
-    #[cfg(test)]
-    pub(crate) fn input_focused(&self, window: &Window, cx: &App) -> bool {
-        self.input.read(cx).focus_handle(cx).is_focused(window)
-    }
-
     pub(crate) fn can_navigate(&self) -> bool {
         self.session.can_navigate()
-    }
-
-    /// None means the background search has not classified this cell yet.
-    #[cfg(test)]
-    pub(crate) fn cached_match(&self, column: ColumnId, row: gewu_core::ViewRow) -> Option<bool> {
-        self.session.cached_match(column, row)
     }
 
     pub(crate) fn current_match(&self) -> Option<CellMatch> {
@@ -343,3 +332,7 @@ impl Render for FindController {
         field.test_support()
     }
 }
+
+#[cfg(test)]
+#[path = "find_tests.rs"]
+mod tests;

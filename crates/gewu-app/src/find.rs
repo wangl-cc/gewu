@@ -338,7 +338,7 @@ impl FindSession {
     }
 
     /// `None` means the background search has not classified this cell yet.
-    pub fn cached_match(&self, column: ColumnId, row: ViewRow) -> Option<bool> {
+    fn cached_match(&self, column: ColumnId, row: ViewRow) -> Option<bool> {
         self.highlights.cached_match(column, row)
     }
 

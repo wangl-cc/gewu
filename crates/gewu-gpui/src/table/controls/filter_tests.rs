@@ -1,13 +1,11 @@
-use gpui_kit::{Modifiers, test::TestWindowExt};
+use gpui_kit::{Modifiers, px, size, test::TestWindowExt};
 
 use super::{TableWindow, action, click, window};
 use crate::{actions::EditFilter, table::columns::fixture::col, ui_fixture::tab_to};
 
 #[test]
 fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
-    use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase, point, px, size};
-
-    use crate::table::HEADER_HEIGHT;
+    use gpui_kit::{ScrollDelta, ScrollEvent, TouchPhase, point};
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("columns.csv");
@@ -17,21 +15,10 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
     w.settle();
 
     for index in [3, 0, 6] {
-        let column = col(index);
-        let (center, right, bottom) = w.read(|t| {
-            let left = t.layouts.drawn().bounds.left()
-                + px(t.layouts.drawn().column_left(column).unwrap());
-            let width = px(t.column_width(column));
-            (
-                left + width / 2.,
-                left + width,
-                t.layouts.drawn().bounds.top() + px(HEADER_HEIGHT),
-            )
-        });
-        w.click(
-            point(right - px(11.), bottom - px(16.)),
-            Modifiers::default(),
-        );
+        let header = w.header_bounds(index);
+        let center = header.center().x;
+        let bottom = header.bottom();
+        w.click(w.funnel(index), Modifiers::default());
         w.ui.update(|window, _| {
             let panel = window.find("filter-editor").bounds();
             let width = window.viewport_size().width;
@@ -58,10 +45,7 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
         ..Default::default()
     });
     w.settle();
-    let header = w.read(|t| {
-        t.layouts.drawn().bounds.left()
-            + px(t.layouts.drawn().column_left(col(3)).unwrap() + t.column_width(col(3)) / 2.)
-    });
+    let header = w.header_bounds(3).center().x;
     let after =
         w.ui.update(|window, _| window.find("filter-editor").bounds());
     assert!(after.left() < before.left());
@@ -97,8 +81,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
     assert_eq!(w.read(|t| t.filter_panel_column()), Some(ids[0]));
     w.keys("escape");
     assert_eq!(w.read(|t| t.filter_panel_column()), None);
-    w.click(w.cell(0, 1), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 1);
     click(&mut w, "filter-count");
     let grid = w.read(|t| t.focus.clone());
     click(&mut w, ("clear-filter", ids[0].into_raw() as usize));
@@ -111,8 +94,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
         assert!(window.try_find("filter-summary").is_none());
         assert!(grid.is_focused(window));
     });
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     click(&mut w, "filter-count");
     click(&mut w, "clear-all-filters");
     w.ui.update(|window, _| assert!(grid.is_focused(window)));
@@ -142,4 +124,213 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
     w.ui.update(|window, cx| {
         assert!(!grid.is_focused(window) && window.focused(cx).is_some());
     });
+}
+
+fn open_many_distinct_values() -> TableWindow {
+    use std::io::Write;
+
+    let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    writeln!(file, "tag,id\n,0").unwrap();
+    for i in 1..=300 {
+        writeln!(file, "station{i},{i}").unwrap();
+    }
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w
+}
+
+#[test]
+fn reapplying_an_exact_filter_without_a_value_list_preserves_its_rows() {
+    let mut w = open_many_distinct_values();
+    w.filter_by_cell(1, 0);
+    assert_eq!(w.source_rows(), [1]);
+    w.keys("secondary-alt-f");
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [1]);
+
+    w.keys("secondary-alt-f");
+    w.ui.update(|window, cx| {
+        assert_eq!(window.find("Current selection").selected(), Some(true));
+        window.click("Text", cx);
+        window.click("only-missing", cx);
+        window.click("Current selection", cx);
+        assert_eq!(window.find("include-missing").checked(), Some(false));
+        window.click("include-missing", cx);
+        window.click("apply-filter", cx);
+    });
+    w.settle();
+    assert_eq!(w.source_rows(), [0, 1]);
+
+    w.keys("secondary-alt-f");
+    w.ui.update(|window, cx| {
+        window.click("reset-filter", cx);
+        window.click("apply-filter", cx);
+    });
+    w.settle();
+    assert_eq!(w.source_rows().len(), 301);
+}
+
+#[test]
+fn resetting_a_numeric_exact_filter_loads_its_range_preview() {
+    let mut w = open_many_distinct_values();
+    w.filter_by_cell(1, 1);
+    w.click(w.cell(0, 1), Modifiers::default());
+    w.keys("secondary-alt-f");
+    w.ui.update(|window, cx| {
+        assert_eq!(window.find("Current selection").selected(), Some(true));
+        window.click("reset-filter", cx);
+    });
+    w.settle();
+    w.ui.update(|window, _| assert!(window.try_find(("range-bin", 0usize)).is_some()));
+    assert_eq!(w.source_rows(), [1]);
+}
+
+#[test]
+fn only_missing_survives_a_round_trip_through_the_values_checklist() {
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), "number,id\n10,0\n,1\n20,2\n").unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.keys("secondary-alt-f");
+    w.ui.update(|window, cx| {
+        window.click("Range", cx);
+        window.click("only-missing", cx);
+        window.click("Values", cx);
+        assert_eq!(window.find(("facet", 0usize)).checked(), Some(false));
+        assert_eq!(window.find("include-missing").checked(), Some(true));
+        window.click("Range", cx);
+        assert_eq!(window.find("only-missing").checked(), Some(true));
+        window.click("apply-filter", cx);
+    });
+    w.settle();
+    assert_eq!(w.source_rows(), [1]);
+}
+
+#[test]
+fn clicking_include_missing_after_only_missing_includes_rows_of_both_kinds() {
+    use std::io::Write;
+
+    let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    writeln!(file, "tag,id\nfound,1\n,2").unwrap();
+    let mut w = TableWindow::open(file.path());
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w.keys("secondary-alt-f");
+    w.ui.update(|window, cx| {
+        window.click("Text", cx);
+        window.click("only-missing", cx);
+        assert_eq!(window.find("include-missing").checked(), Some(false));
+        window.click("include-missing", cx);
+        assert_eq!(window.find("include-missing").checked(), Some(true));
+        assert_eq!(window.find("only-missing").checked(), Some(false));
+        window.click("apply-filter", cx);
+    });
+    w.settle();
+    assert_eq!(w.source_rows(), [0, 1]);
+}
+
+fn apply_score_range(w: &mut TableWindow, minimum: &str, maximum: Option<&str>) {
+    w.click(w.cell(0, 1), Modifiers::default());
+    action(w, EditFilter);
+    click(w, "Range");
+    w.ui.update(|window, cx| {
+        window.click("Minimum", cx);
+        window.input(minimum, cx);
+        if let Some(value) = maximum {
+            window.click("Maximum", cx);
+            window.input(value, cx);
+        }
+        window.click("apply-filter", cx);
+    });
+    w.settle();
+}
+
+#[test]
+fn invalid_filter_preserves_the_displayed_query_and_recovers_on_edit() {
+    use std::sync::Arc;
+
+    let mut w = window();
+    let original = w.read(|t| t.data.view().clone());
+    apply_score_range(&mut w, "20", Some("3"));
+    w.read(|t| {
+        assert!(Arc::ptr_eq(&original, t.data.view()));
+        assert!(t.data.requested_query().filters.is_empty());
+        assert_eq!(
+            t.data
+                .queries()
+                .error()
+                .map(crate::ui::errors::message)
+                .as_deref(),
+            Some("The minimum 20 is greater than the maximum 3.")
+        );
+        assert!(!t.data.queries().is_running());
+    });
+    w.filter_by_cell(0, 1);
+    assert!(w.read(|t| t.data.queries().error().is_none()));
+    assert_eq!(w.source_rows(), [0]);
+}
+
+#[test]
+fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_applies() {
+    let mut w = window();
+    let base_footer_height =
+        w.ui.update(|window, _| window.find("document-footer").bounds().size.height);
+    let score = w.read(|t| t.data.columns[col(1)].id);
+    let raw = score.into_raw() as usize;
+    apply_score_range(&mut w, "0", None);
+    assert_eq!(w.source_rows().len(), 5);
+    w.ui.update(|window, cx| {
+        let footer = window.find("document-footer").bounds();
+        let pill = window.find("filter-count").bounds();
+        assert_eq!(footer.size.height, base_footer_height);
+        assert!(pill.top() > footer.top() && pill.bottom() < footer.bottom());
+        assert_eq!(window.find("filter-count").label(), Some("1 filter"));
+        window.click("filter-count", cx);
+    });
+    w.settle();
+    click(&mut w, ("edit-filter", raw));
+    assert_eq!(w.read(|t| t.filter_panel_column()), Some(score));
+    w.keys("escape");
+    click(&mut w, "filter-count");
+    w.ui.update(|window, cx| {
+        window.click(("clear-filter", raw), cx);
+        let table = w.table.read(cx);
+        assert!(table.data.queries().is_running());
+        assert!(table.data.requested_query().filters.is_empty());
+        assert_eq!(table.data.applied_query().filters.len(), 1);
+        window.render_frame(cx);
+        assert_eq!(window.find("filter-count").label(), Some("1 filter"));
+    });
+    w.settle();
+    assert!(w.ui.update(|window, _| window.try_find("filter-count").is_none()));
+    assert_eq!(w.source_rows().len(), 5);
+}
+
+#[test]
+fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
+    let mut w = window();
+    action(&mut w, EditFilter);
+    click(&mut w, "all-values");
+    click(&mut w, "apply-filter");
+    assert!(w.source_rows().is_empty());
+    w.keys("secondary-a down end");
+    assert_eq!(w.selection(), None);
+    w.keys("secondary-f");
+    w.type_in_find("marker");
+    w.ui.update(|window, _| assert_eq!(window.find("find-notice").label(), Some("No matches")));
+    w.keys("escape");
+    click(&mut w, "empty-edit-filter");
+    click(&mut w, "reset-filter");
+    click(&mut w, "cancel-filter");
+    assert!(w.source_rows().is_empty());
+    action(&mut w, EditFilter);
+    click(&mut w, "reset-filter");
+    click(&mut w, "apply-filter");
+    assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
+    action(&mut w, EditFilter);
+    click(&mut w, "all-values");
+    click(&mut w, "apply-filter");
+    click(&mut w, "empty-clear-filters");
+    assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
 }

@@ -1,9 +1,8 @@
 use super::*;
-use crate::table::columns::fixture::{cell, col};
-
-fn sample() -> TableData {
-    TableData::open(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/workflow.csv")).unwrap()
-}
+use crate::table::{
+    columns::fixture::{cell, col},
+    ui_fixture::workflow_data as sample,
+};
 
 #[test]
 fn cached_blocks_are_replaced_with_the_sorted_view() {

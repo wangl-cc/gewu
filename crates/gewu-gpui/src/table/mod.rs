@@ -41,8 +41,6 @@ use crate::{
     preferences::Preferences,
 };
 
-#[cfg(test)]
-const ROW_HEIGHT: f32 = 32.;
 pub const HEADER_HEIGHT: f32 = 32.;
 const SCROLLBAR: f32 = 12.;
 const MIN_THUMB: f32 = 24.;
@@ -301,11 +299,6 @@ impl TableView {
         )
     }
 
-    #[cfg(test)]
-    fn column_width(&self, column: columns::VisibleCol) -> f32 {
-        self.data.columns.width(column)
-    }
-
     pub(crate) fn scroll_to_row(&mut self, row: u64) {
         self.grid.scroll_to_row(row);
     }
@@ -363,8 +356,6 @@ fn size_(w: f32, h: f32) -> Size<Pixels> {
     size(px(w), px(h))
 }
 
-#[cfg(test)]
-mod edge_tests;
 #[cfg(test)]
 mod gesture_tests;
 #[cfg(test)]

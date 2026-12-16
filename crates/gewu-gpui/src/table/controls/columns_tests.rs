@@ -17,8 +17,7 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     w.ui.simulate_resize(size(px(960.), px(840.)));
     w.settle();
     let group = w.read(|t| t.data.columns[col(0)].id);
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     assert_eq!(w.source_rows(), [0, 2, 4]);
     w.click(w.cell(0, 1), Modifiers::default());
     w.keys("secondary-alt-f");
@@ -53,10 +52,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
     for sort_already_displayed in [false, true] {
         let mut w = window();
         let group = w.read(|t| t.data.columns[col(0)].id);
-        w.ui.update(|_, cx| {
-            w.table
-                .update(cx, |table, cx| table.cycle_sort(col(0), false, cx))
-        });
+        w.click_header_before_settling(0, 1);
         if sort_already_displayed {
             w.settle();
         }
@@ -82,8 +78,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     let mut w = window();
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     let group = ids[0].into_raw() as usize;
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     assert_eq!(w.source_rows(), [0, 2, 4]);
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", group));
@@ -121,8 +116,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
 #[test]
 fn batch_hide_counts_all_columns_but_names_only_those_losing_conditions() {
     let mut w = window();
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     w.click(w.header(1), Modifiers::default());
     action(&mut w, ManageColumns);
     click(&mut w, "all-columns");
@@ -189,16 +183,9 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     let mut w = window();
     let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
     let note = ids[2].into_raw() as usize;
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     w.click(w.header(1), Modifiers::default());
-    let score_divider = w.read(|t| {
-        t.layouts.drawn().bounds.origin
-            + point(
-                px(t.layouts.drawn().column_left(col(1)).unwrap() + t.data.columns.width(col(1))),
-                px(16.),
-            )
-    });
+    let score_divider = w.divider(1);
     w.ui.update(|window, cx| {
         window.drag(score_divider, score_divider + point(px(80.), px(0.)), cx)
     });

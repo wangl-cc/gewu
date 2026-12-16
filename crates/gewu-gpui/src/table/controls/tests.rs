@@ -1,25 +1,25 @@
 //! Shared controls fixtures and workflows spanning the table and its document.
-use std::path::Path;
 
 use gpui_kit::{Action, ElementId, Modifiers, test::TestWindowExt};
 
 use crate::{
-    actions::{ExportTable, ManageColumns},
-    table::{columns::fixture::col, ui_fixture::TableWindow},
+    actions::ManageColumns,
+    table::{
+        columns::fixture::col,
+        ui_fixture::{TableWindow, workflow as window},
+    },
 };
 
 #[path = "columns_tests.rs"]
 mod columns;
+#[path = "export_tests.rs"]
+mod export;
 #[path = "filter_tests.rs"]
 mod filter;
 #[path = "menus_tests.rs"]
 mod menus;
 #[path = "sorting_tests.rs"]
 mod sorting;
-
-fn window() -> TableWindow {
-    TableWindow::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/workflow.csv"))
-}
 
 fn action(w: &mut TableWindow, action: impl Action) {
     w.ui.update(|window, cx| window.dispatch_action(Box::new(action), cx));
@@ -68,8 +68,7 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
     let mut w = TableWindow::open(&path);
     w.ui.simulate_resize(size(px(800.), px(720.)));
     w.settle();
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
+    w.filter_by_cell(0, 0);
     w.click(w.header(1), Modifiers::default());
     assert_eq!(w.source_rows().len(), 60);
     assert_eq!(w.source_rows()[59], 24);
@@ -152,33 +151,4 @@ fn inspector_drag_clamps_width_and_keeps_the_table_usable_in_a_narrow_window() {
     w.settle();
     assert!(width(&mut w) <= px(180.));
     assert!(w.read(|table| table.layouts.drawn().bounds.size.width >= px(120.)));
-}
-
-#[test]
-fn export_uses_the_displayed_snapshot_from_before_the_save_panel() {
-    let mut w = window();
-    w.click(w.cell(0, 0), Modifiers::default());
-    w.keys("secondary-alt-shift-l");
-    action(&mut w, ExportTable);
-    assert!(w.app.did_prompt_for_new_path());
-    w.ui.update(|window, cx| assert!(!window.is_action_available(&ExportTable, cx)));
-    w.keys("secondary-shift-l");
-    assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
-    let dir = tempfile::tempdir().unwrap();
-    let dest = dir.path().join("filtered.csv");
-    w.app.simulate_new_path_selection(|_| Some(dest.clone()));
-    w.settle();
-    w.ui.update(|window, cx| assert!(window.is_action_available(&ExportTable, cx)));
-    assert_eq!(
-        std::fs::read_to_string(dest)
-            .unwrap()
-            .lines()
-            .collect::<Vec<_>>(),
-        [
-            "group,score,note",
-            "keep,2,plain",
-            "keep,5,marker-low",
-            "keep,9,marker-high"
-        ]
-    );
 }

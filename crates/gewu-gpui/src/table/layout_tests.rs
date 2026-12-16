@@ -1,6 +1,6 @@
 use gpui_kit::{Axis, Bounds, Point};
 
-use super::{HEADER_HEIGHT, Layout, ROW_HEIGHT, SCROLLBAR, VerticalScroll, size_};
+use super::{HEADER_HEIGHT, Layout, SCROLLBAR, VerticalScroll, size_, ui_fixture::ROW_HEIGHT};
 use crate::table::{
     PAD,
     columns::fixture::{cell, col, columns},
