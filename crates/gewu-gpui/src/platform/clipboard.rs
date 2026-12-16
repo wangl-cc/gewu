@@ -1,5 +1,5 @@
 //! A pending table copy loses priority to any newer Gewu copy. On macOS and Windows
-//! also check for writes by text fields or other apps before publishing the result.
+//! also check for writes by other apps before publishing the result.
 use std::sync::{Arc, OnceLock, Weak};
 
 use gewu_core::Export;
@@ -66,7 +66,17 @@ impl CurrentCopy {
     }
 }
 
-/// Toolkit text fields write the native pasteboard without going through `write_text`.
+pub(crate) fn has_pending_copy(cx: &App) -> bool {
+    cx.try_global::<CurrentCopy>()
+        .is_some_and(|current| current.0.strong_count() > 0)
+}
+
+/// Toolkit text fields write directly to the pasteboard. Join their actions
+/// to the same ordering as copies initiated by the table and other windows.
+pub(crate) fn supersede(cx: &mut App) {
+    cx.default_global::<CurrentCopy>().replace(Weak::new());
+}
+
 pub(crate) struct CopyRequest {
     pub(crate) encoder: Arc<CopyEncoder>,
     clipboard: ClipboardState,
@@ -121,8 +131,8 @@ impl ClipboardState {
         }
         #[cfg(windows)]
         {
-            // Compare for changes only. Two zero readings carry no evidence of a newer
-            // copy, so toolkit writes are still allowed when the counter is unavailable.
+            // Two zero readings give no evidence of an external change.
+            // In-app copies still participate in CurrentCopy ordering.
             Self::Sequence(super::windows::clipboard_sequence())
         }
         #[cfg(not(any(target_os = "macos", windows)))]
@@ -133,7 +143,7 @@ impl ClipboardState {
 }
 
 pub(crate) fn write_text(value: String, cx: &mut App) {
-    cx.default_global::<CurrentCopy>().replace(Weak::new());
+    supersede(cx);
     cx.write_to_clipboard(ClipboardItem::new_string(value));
 }
 

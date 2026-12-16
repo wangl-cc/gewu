@@ -8,6 +8,7 @@ use menus::update_menus;
 use crate::platform;
 
 pub(crate) mod assets;
+mod clipboard;
 pub(crate) mod document;
 mod export;
 mod import;
@@ -141,6 +142,7 @@ pub(crate) fn install_file_actions(
         picker: None,
         _events: events,
     });
+    clipboard::init(cx);
     update::init(cx);
     cx.on_action(|_: &OpenFiles, cx| choose_files(cx));
     cx.on_action(|_: &ClearRecent, cx| {

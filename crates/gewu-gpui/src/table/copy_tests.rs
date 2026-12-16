@@ -79,10 +79,16 @@ fn copy_and_cut_in_the_find_field_supersede_pending_row_copies() {
     w.click(w.cell(1, 2), Modifiers::default());
     w.keys("secondary-f");
     w.type_in_find("marker");
-    for command in ["secondary-c", "secondary-x"] {
+    // A real copy can leave the clipboard contents unchanged. A platform
+    // without a native change counter must still give it priority.
+    for (command, previous) in [
+        ("secondary-c", "previous"),
+        ("secondary-c", "marker"),
+        ("secondary-x", "marker"),
+    ] {
         w.keys("secondary-a");
         w.ui.update(|window, cx| {
-            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("previous".into()));
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(previous.into()));
             w.table.update(cx, |table, cx| table.copy(window, cx));
             window.press(command, cx);
             assert_eq!(
@@ -93,10 +99,11 @@ fn copy_and_cut_in_the_find_field_supersede_pending_row_copies() {
         w.settle();
         assert_eq!(w.clipboard().as_deref(), Some("marker"));
     }
-    // Cut left no text selected. A subsequent no-op Copy must let the row copy finish.
+    // Cut left no text selected. Neither command should cancel the row copy.
     w.ui.update(|window, cx| {
         w.table.update(cx, |table, cx| table.copy(window, cx));
         window.press("secondary-c", cx);
+        window.press("secondary-x", cx);
     });
     w.settle();
     assert_eq!(
