@@ -6,17 +6,16 @@
 //! compression below it. Elsewhere, and in tests, the toolkit's save prompt is used: the
 //! chosen file name's extension selects the format, and Parquet uses the remembered
 //! compression.
-use std::{
-    path::{Path, PathBuf},
-    pin::Pin,
-    sync::Arc,
-    time::Duration,
-};
+use std::{path::Path, sync::Arc, time::Duration};
 
-use gewu_core::{Export, ExportOptions, FileType, ParquetCompression};
+use gewu_core::{Export, ExportOptions, FileType};
 use gpui_kit::*;
 
-use crate::{preferences::Preferences, table::ExportSource};
+use crate::{
+    platform::dialogs::{self, ExportChoice, ExportPrompt, SaveError},
+    preferences::Preferences,
+    table::ExportSource,
+};
 
 #[derive(Default)]
 pub(super) enum ExportController {
@@ -32,18 +31,18 @@ pub(super) enum ExportController {
     Failed(ExportFailure),
 }
 
-pub(crate) enum ExportFailure {
-    /// The save panel could not be shown.
-    Destination(Box<dyn std::error::Error + Send + Sync>),
-    UnsupportedExtension,
+pub(super) enum ExportFailure {
+    Destination(SaveError),
     Write(gewu_core::Error),
 }
 
-/// Where and how to write the captured view.
-struct Destination {
-    path: PathBuf,
-    format: FileType,
-    compression: ParquetCompression,
+impl ExportFailure {
+    fn message(&self) -> String {
+        match self {
+            Self::Destination(error) => crate::ui::errors::destination_message(error),
+            Self::Write(error) => crate::ui::errors::message(error),
+        }
+    }
 }
 
 pub(super) struct WorkingExport {
@@ -74,7 +73,7 @@ impl ExportController {
             FileType::Parquet
         };
         let compression = prefs.parquet_compression;
-        let directory = source.path.parent().unwrap_or(Path::new(".")).to_owned();
+        let directory = source.path.parent().unwrap_or(Path::new("."));
         let stem = format!(
             "{}-export",
             source
@@ -83,7 +82,22 @@ impl ExportController {
                 .unwrap_or_default()
                 .to_string_lossy()
         );
-        let chosen = Self::destination(&source, &directory, &stem, format, compression, window, cx);
+        let message = format!(
+            "Export {} · visible columns in display order",
+            crate::counted(source.view.row_count(), "row")
+        );
+        let chosen = dialogs::choose_export(
+            ExportPrompt {
+                directory,
+                stem: &stem,
+                format,
+                compression,
+            },
+            &message,
+            crate::ui::messages::format_choice_label,
+            window,
+            cx,
+        );
         *self = ExportController::Choosing {
             _task: cx.spawn(async move |this, cx| {
                 let destination = chosen.await;
@@ -92,7 +106,9 @@ impl ExportController {
                     match destination {
                         Ok(Some(destination)) => model.write_export(source, destination, cx),
                         Ok(None) => {}
-                        Err(error) => *model = ExportController::Failed(error),
+                        Err(error) => {
+                            *model = ExportController::Failed(ExportFailure::Destination(error))
+                        }
                     }
                     cx.notify();
                 });
@@ -101,122 +117,13 @@ impl ExportController {
         cx.notify();
     }
 
-    /// The destination the person chooses, or `None` when they cancel.
-    fn destination(
-        source: &ExportSource,
-        directory: &Path,
-        stem: &str,
-        format: FileType,
-        compression: ParquetCompression,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<Destination>, ExportFailure>>>> {
-        #[cfg(target_os = "macos")]
-        if crate::platform::Services::get(cx) == crate::platform::Services::System {
-            return Box::pin(Self::save_panel(
-                source,
-                directory,
-                stem,
-                format,
-                compression,
-                window,
-            ));
-        }
-        let _ = (source, window);
-        let receiver = cx.prompt_for_new_path(
-            dunce::simplified(directory),
-            Some(&format!("{stem}.{}", format.extension())),
-        );
-        Box::pin(async move {
-            match receiver.await {
-                Ok(Ok(Some(path))) => Ok(Some(Destination {
-                    format: FileType::from_path(&path)
-                        .ok_or(ExportFailure::UnsupportedExtension)?,
-                    path,
-                    compression,
-                })),
-                Ok(Ok(None)) | Err(_) => Ok(None),
-                Ok(Err(error)) => Err(ExportFailure::Destination(error.into())),
-            }
-        })
-    }
-
-    #[cfg(target_os = "macos")]
-    fn save_panel(
-        source: &ExportSource,
-        directory: &Path,
-        stem: &str,
-        format: FileType,
-        compression: ParquetCompression,
-        window: &Window,
-    ) -> impl Future<Output = Result<Option<Destination>, ExportFailure>> + 'static {
-        use crate::platform::macos::panels::{ExportPanelOptions, choose_export};
-
-        /// The formats offered, in menu order.
-        const FORMATS: [FileType; 4] = [
-            FileType::Parquet,
-            FileType::Csv,
-            FileType::Tsv,
-            FileType::Xlsx,
-        ];
-
-        /// Parquet compressions offered, in menu order, with their names.
-        const COMPRESSIONS: [(ParquetCompression, &str); 6] = [
-            (ParquetCompression::Zstd, "Zstd"),
-            (ParquetCompression::Snappy, "Snappy"),
-            (ParquetCompression::Gzip, "Gzip"),
-            (ParquetCompression::Brotli, "Brotli"),
-            (ParquetCompression::Lz4, "LZ4"),
-            (ParquetCompression::Uncompressed, "Uncompressed"),
-        ];
-
-        let formats: Vec<_> = FORMATS
-            .iter()
-            .map(|&format| (format, crate::ui::messages::format_choice_label(format)))
-            .collect();
-        let message = format!(
-            "Export {} · visible columns in display order",
-            crate::counted(source.view.row_count(), "row")
-        );
-        let options = ExportPanelOptions {
-            title: "Export",
-            message: &message,
-            directory,
-            stem,
-            formats: &formats,
-            format,
-            compression_label: "Compression:",
-            compressions: &COMPRESSIONS,
-            compression,
-        };
-        // The panel belongs to this document: it opens as a sheet on the document's window.
-        let chosen = choose_export(window, &options);
-        async move {
-            let Ok(chosen) = chosen else {
-                return Err(ExportFailure::Destination(
-                    "macOS could not open the save panel".into(),
-                ));
-            };
-            Ok(chosen
-                .recv()
-                .await
-                .ok()
-                .flatten()
-                .map(|choice| Destination {
-                    path: choice.path,
-                    format: choice.format,
-                    compression: choice.compression,
-                }))
-        }
-    }
-
     fn write_export(
         &mut self,
         source: ExportSource,
-        destination: Destination,
+        destination: ExportChoice,
         cx: &mut Context<Self>,
     ) {
-        let Destination {
+        let ExportChoice {
             path,
             format,
             compression,
@@ -294,12 +201,18 @@ impl Render for ExportController {
                 bar.child(status(format!("Exported {name}").into()))
             }
             ExportController::Cancelled => bar.child(status("Export cancelled".into())),
-            ExportController::Failed(failure) => bar
-                .text_color(crate::theme::GewuPalette::get(cx).danger_text)
-                .child(crate::ui::errors::warning_icon())
-                .child(status(
-                    crate::ui::errors::export_failure_message(failure).into(),
-                )),
+            ExportController::Failed(failure) => {
+                let message: SharedString = failure.message().into();
+                bar.text_color(crate::theme::GewuPalette::get(cx).danger_text)
+                    .child(crate::ui::errors::warning_icon())
+                    .child(
+                        status(message.clone())
+                            .id("export-failure")
+                            .role(Role::Alert)
+                            .aria_label(message)
+                            .test_support(),
+                    )
+            }
             ExportController::Writing(active) => {
                 let progress = active.job.progress();
                 bar.child(status(

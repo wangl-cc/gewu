@@ -51,27 +51,33 @@ pub(crate) fn storage_message(error: &crate::platform::storage::StorageError) ->
     }
 }
 
-pub(crate) fn export_failure_message(failure: &crate::shell::ExportFailure) -> String {
-    use crate::shell::ExportFailure;
-    match failure {
-        ExportFailure::Destination(error) => {
-            format!("Could not choose export destination: {error}")
-        }
-        ExportFailure::UnsupportedExtension => {
+pub(crate) fn destination_message(error: &crate::platform::dialogs::SaveError) -> String {
+    use crate::platform::dialogs::SaveError;
+    match error {
+        SaveError::Prompt(error) => format!("Could not choose export destination: {error}"),
+        SaveError::UnsupportedExtension => {
             "Use a filename ending in .parquet, .csv, .tsv or .xlsx.".into()
         }
-        ExportFailure::Write(error) => message(error),
+        #[cfg(target_os = "macos")]
+        SaveError::Native(error) => panel_message(*error, "save panel"),
     }
 }
 
-pub(crate) fn picker_message(error: &crate::shell::PickerError) -> String {
-    use crate::shell::PickerError;
+pub(crate) fn picker_message(error: &crate::platform::dialogs::PickerError) -> String {
+    use crate::platform::dialogs::PickerError;
     match error {
         #[cfg(target_os = "macos")]
-        PickerError::NotMainThread => "The file picker needs the main thread.".into(),
-        #[cfg(target_os = "macos")]
-        PickerError::Unavailable => "macOS could not open the file picker.".into(),
+        PickerError::Native(error) => panel_message(*error, "file picker"),
         PickerError::Prompt(error) => format!("Could not show the file picker. {error}"),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn panel_message(error: crate::platform::dialogs::PanelError, panel: &str) -> String {
+    use crate::platform::dialogs::PanelError;
+    match error {
+        PanelError::NotMainThread => format!("The {panel} needs the main thread."),
+        PanelError::Unavailable => format!("macOS could not open the {panel}."),
     }
 }
 

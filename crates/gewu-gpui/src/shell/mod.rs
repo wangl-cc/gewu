@@ -10,12 +10,10 @@ use crate::platform;
 pub(crate) mod assets;
 pub(crate) mod document;
 mod export;
-pub(crate) use export::ExportFailure;
 mod import;
 mod info;
 mod menus;
 mod picker;
-pub(crate) use picker::PickerError;
 mod update;
 
 fn reveal_file_label(cx: &App) -> &'static str {
@@ -85,7 +83,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
         .collect();
     app.run(move |cx| {
         gpui_kit::init(cx);
-        cx.set_global(platform::Services::System);
+        platform::init_system(cx);
         // Unpackaged Windows apps need an identity before the first notification.
         if cx.platform_info().os == OperatingSystem::Windows {
             cx.set_app_identity("cc.loongw.Gewu", "Gewu");
@@ -95,8 +93,6 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             initial.extend(paths);
         }
         crate::preferences::init(cx);
-        #[cfg(target_os = "macos")]
-        platform::observe_display_options(cx);
         install_file_actions(platform::RecentDocuments::system(), receive, cx);
         cx.activate(true);
         if initial.is_empty() {
@@ -242,7 +238,7 @@ impl Render for StartupError {
 
 fn choose_files(cx: &mut App) {
     if let Some(picker) = &cx.global::<Documents>().picker {
-        picker.activate();
+        picker.panel.activate();
         return;
     }
     match picker::FilePicker::show(cx) {
@@ -315,7 +311,7 @@ fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
     if !paths.is_empty()
         && let Some(picker) = cx.global_mut::<Documents>().picker.take()
     {
-        picker.dismiss();
+        picker.panel.dismiss();
     }
     let windows = cx.windows();
     cx.global_mut::<Documents>()

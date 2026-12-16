@@ -7,6 +7,7 @@ use objc2_app_kit::{NSStackView, NSUserInterfaceLayoutOrientation, NSView};
 use objc2_foundation::{NSArray, NSString};
 use objc2_uniform_type_identifiers::UTType;
 
+use crate::platform::dialogs::{ExportChoice, OpenedFiles};
 mod open;
 mod save;
 pub(crate) use open::OpenPanel;
@@ -27,7 +28,7 @@ pub(crate) enum PanelError {
 /// applies to the current selection.
 pub(crate) fn open_files(
     supports_header: fn(&std::path::Path) -> bool,
-) -> Result<(OpenPanel, Choice<open::OpenedFiles>), PanelError> {
+) -> Result<(OpenPanel, Choice<OpenedFiles>), PanelError> {
     let main = MainThreadMarker::new().ok_or(PanelError::NotMainThread)?;
     open_files_on(main, supports_header).ok_or(PanelError::Unavailable)
 }
@@ -36,7 +37,7 @@ pub(crate) fn open_files(
 pub(crate) fn choose_export(
     window: &gpui_kit::Window,
     options: &ExportPanelOptions,
-) -> Result<Choice<save::ExportChoice>, PanelError> {
+) -> Result<Choice<ExportChoice>, PanelError> {
     let main = MainThreadMarker::new().ok_or(PanelError::NotMainThread)?;
     let sheet = super::ns_window(window);
     choose_export_on(main, sheet.as_deref(), options).ok_or(PanelError::Unavailable)

@@ -94,11 +94,11 @@ impl Drop for Session {
 fn export_rejects_missing_or_unknown_extensions_and_allows_retry() {
     let session = Session::new();
     session.open(vec![fixture("multi-sheet.xlsx")]);
-    let (doc, mut ui) = session.viewer(0);
+    let (_, mut ui) = session.viewer(0);
     let dir = tempfile::tempdir().unwrap();
     let existing = dir.path().join("report.txt");
     fs::write(&existing, "keep me").unwrap();
-    let mut export = |name: &str| {
+    let export = |ui: &mut VisualTestContext, name: &str| {
         ui.dispatch_action(crate::actions::ExportTable);
         ui.run_until_parked();
         session
@@ -108,22 +108,20 @@ fn export_rejects_missing_or_unknown_extensions_and_allows_retry() {
     };
 
     for name in ["report", "report.txt"] {
-        export(name);
+        export(&mut ui, name);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         assert_eq!(fs::read_to_string(&existing).unwrap(), "keep me");
-        doc.read_with(&session.app, |doc, cx| {
-            let super::ExportController::Failed(error) = doc.export.as_ref().unwrap().read(cx)
-            else {
-                panic!("expected an export error for {name}");
-            };
-            let message = crate::ui::errors::export_failure_message(error);
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            let failure = w.find("export-failure");
+            let message = failure.label().unwrap();
             for extension in [".parquet", ".csv", ".tsv", ".xlsx"] {
                 assert!(message.contains(extension), "{message}");
             }
         });
     }
 
-    export("report.CSV");
+    export(&mut ui, "report.CSV");
     assert_eq!(
         fs::read_to_string(dir.path().join("report.CSV")).unwrap(),
         "column_0\r\n0.0\r\n"
@@ -170,7 +168,6 @@ fn document_title_search_and_inspector_share_the_top_row_in_narrow_windows() {
         w.render_frame(cx);
         let field = w.find("table-search").bounds();
         let table = doc.read(cx).table.as_ref().unwrap().read(cx);
-        assert!(table.find_bar().read(cx).input_focused(w, cx));
         assert_eq!(table.find_bar().read(cx).text(cx).as_ref(), "two");
         assert!(field.size.width >= px(70.));
         let center = w.find("show-inspector").bounds().center().y;

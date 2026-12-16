@@ -1,7 +1,7 @@
 //! The open panel for documents. It offers the first-row option while the selection includes
 //! a file that can read its first row as column names. It does not filter by type: Parquet
 //! is also recognized by content, without an extension.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use block2::RcBlock;
 use objc2::{
@@ -16,19 +16,13 @@ use objc2_app_kit::{
 use objc2_foundation::{NSObject, NSObjectProtocol, ns_string};
 
 use super::{Choice, accessory, choice};
+use crate::platform::dialogs::OpenedFiles;
 
 struct Options {
     header: Retained<NSButton>,
     /// The header option as the panel shows it.
     accessory: Retained<NSView>,
     supports_header: fn(&Path) -> bool,
-}
-
-/// The files chosen in a completed open panel.
-pub(crate) struct OpenedFiles {
-    pub paths: Vec<PathBuf>,
-    /// Whether eligible files read their first row as column names.
-    pub has_header: bool,
 }
 
 #[expect(

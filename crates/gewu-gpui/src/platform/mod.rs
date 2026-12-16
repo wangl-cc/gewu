@@ -5,8 +5,9 @@
 //! Calls into the operating system are compiled only for their platform, and windows use
 //! them only when the application entry point selects [`Services::System`].
 pub(crate) mod clipboard;
+pub(crate) mod dialogs;
 #[cfg(target_os = "macos")]
-pub(crate) mod macos;
+mod macos;
 mod recent;
 pub(crate) mod storage;
 pub(crate) mod update;
@@ -34,6 +35,12 @@ impl Services {
     pub(crate) fn get(cx: &App) -> Self {
         cx.try_global::<Self>().copied().unwrap_or_default()
     }
+}
+
+pub(crate) fn init_system(cx: &mut App) {
+    cx.set_global(Services::System);
+    #[cfg(target_os = "macos")]
+    observe_display_options(cx);
 }
 
 pub(crate) fn window_options(cx: &mut App) -> WindowOptions {
@@ -190,7 +197,7 @@ pub(crate) fn install_theme(appearance: ThemeAppearance, cx: &mut App) {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) fn observe_display_options(cx: &mut App) {
+fn observe_display_options(cx: &mut App) {
     struct DisplayUpdates {
         _observation: macos::DisplayObservation,
         _updates: Task<()>,

@@ -12,10 +12,6 @@ pub(crate) fn format_name(format: gewu_core::FileType) -> &'static str {
 }
 
 /// A format as offered for export: its full name and the extension it writes.
-#[cfg_attr(
-    not(target_os = "macos"),
-    allow(dead_code, reason = "only the macOS save panel lists formats by name")
-)]
 pub(crate) fn format_choice_label(format: gewu_core::FileType) -> String {
     use gewu_core::FileType;
     let name = match format {

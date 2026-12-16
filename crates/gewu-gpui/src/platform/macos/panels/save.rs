@@ -1,6 +1,6 @@
 //! The export save panel: the system format menu offers each export format, the file name's
 //! extension follows the chosen format, and Parquet adds its compression choice below.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use block2::RcBlock;
 use gewu_core::{FileType, ParquetCompression};
@@ -19,6 +19,7 @@ use objc2_foundation::{
 use objc2_uniform_type_identifiers::UTType;
 
 use super::{Choice, accessory, choice, content_type};
+use crate::platform::dialogs::ExportChoice;
 
 /// What the panel offers and starts with. Labels are the interface's names for each choice.
 pub(crate) struct ExportPanelOptions<'a> {
@@ -31,13 +32,6 @@ pub(crate) struct ExportPanelOptions<'a> {
     pub format: FileType,
     pub compression_label: &'a str,
     pub compressions: &'a [(ParquetCompression, &'static str)],
-    pub compression: ParquetCompression,
-}
-
-/// What the person chose in a completed panel.
-pub(crate) struct ExportChoice {
-    pub path: PathBuf,
-    pub format: FileType,
     pub compression: ParquetCompression,
 }
 
