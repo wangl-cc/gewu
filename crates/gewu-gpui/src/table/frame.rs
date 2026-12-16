@@ -13,8 +13,8 @@ impl TableView {
 
         let find = self.find.read(cx);
         let row_y = |row: u64| HEADER_HEIGHT + layout.vertical.row_top(row) as f32;
-        let visible_count = u32::try_from(visible_rows.end - visible_rows.start)
-            .expect("a viewport shows fewer than 2^32 rows");
+        let visible_count =
+            u32::try_from(visible_rows.end - visible_rows.start).unwrap_or(u32::MAX);
         let sources = self
             .data
             .view()
