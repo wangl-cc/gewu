@@ -148,10 +148,8 @@ impl TableView {
             .anchor(Anchor::BottomRight)
             .offset(px(4.))
             .open(open)
-            .overlay_closable(self.controls.menu.is_none())
-            .when_some(self.controls.panel_focus.as_ref(), |popover, focus| {
-                popover.track_focus(focus)
-            })
+            .overlay_closable(self.controls.menu().is_none())
+            .track_focus(&self.controls.panel_focus)
             .trigger(crate::ui::status_trigger(id, mark, label, open, cx))
             .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
                 if *open {
@@ -170,7 +168,7 @@ impl TableView {
     }
 
     fn open_summary(&self) -> Option<Summary> {
-        match &self.controls.panel {
+        match self.controls.panel() {
             Some(Panel::Filters) => Some(Summary::Filters),
             Some(Panel::Sort) => Some(Summary::Sorts),
             _ => None,
@@ -182,7 +180,7 @@ impl TableView {
         let mut panel = container::list_popover(
             "filter-summary",
             "Active filters",
-            self.controls.panel_focus.as_ref(),
+            &self.controls.panel_focus,
             window,
             cx,
         );
@@ -279,7 +277,7 @@ impl TableView {
         if emptied {
             self.close_panel(window, cx);
         } else {
-            self.focus_panel(window, cx);
+            window.focus(&self.controls.panel_focus, cx);
         }
     }
 }

@@ -6,7 +6,6 @@
 //! - [`dialog`] is modal, with a title and at most one primary button.
 use gpui_kit::{
     base::{ObservedElement, TestSupportExt},
-    prelude::FluentBuilder,
     *,
 };
 
@@ -46,12 +45,12 @@ fn surface(id: &'static str, label: impl Into<SharedString>, window: &Window, cx
 pub(crate) fn list_popover(
     id: &'static str,
     label: &'static str,
-    focus: Option<&FocusHandle>,
+    focus: &FocusHandle,
     window: &Window,
     cx: &App,
 ) -> Surface {
     surface(id, label, window, cx)
-        .when_some(focus, |surface, focus| surface.track_focus(focus))
+        .track_focus(focus)
         .min_w(fit_width(px(240.), window))
         .max_w(fit_width(px(320.), window))
         .max_h(fit_height(metrics::CONTAINER_MAX_HEIGHT, window))

@@ -4,7 +4,7 @@ use gpui_kit::{ElementId, Modifiers, test::TestWindowExt};
 
 use super::{TableWindow, action, click, move_column, window};
 use crate::{
-    actions::{EditFilter, ManageColumns},
+    actions::{DismissPanelOrFind, EditFilter, ManageColumns},
     table::columns::fixture::col,
     ui_fixture::tab_to,
 };
@@ -111,6 +111,21 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
         w.clipboard().unwrap().lines().next().unwrap(),
         "plain\t2\tkeep"
     );
+}
+
+#[test]
+fn dismissing_a_hide_confirmation_keeps_the_columns_dialog() {
+    let mut w = window();
+    w.filter_by_cell(0, 0);
+    action(&mut w, ManageColumns);
+    click(&mut w, "all-columns");
+    w.ui.update(|window, _| assert!(window.find("confirm-hide").visible()));
+    action(&mut w, DismissPanelOrFind);
+    w.ui.update(|window, _| {
+        assert_eq!(window.find("dialog-title").label(), Some("Visible columns"));
+        assert_eq!(window.find("all-columns").checked(), Some(true));
+    });
+    assert_eq!(w.source_rows(), [0, 2, 4]);
 }
 
 #[test]

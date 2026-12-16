@@ -1,6 +1,6 @@
 //! The grid's context menus and the cell detail popover.
 
-use gpui_kit::{base, component::menu::PopupMenu, prelude::FluentBuilder, *};
+use gpui_kit::{base, prelude::FluentBuilder, *};
 
 use super::{Cell, Panel, Selection, TableView, button};
 use crate::{
@@ -19,26 +19,6 @@ const MIN_WIDTH: Pixels = px(194.);
 const CELL_MIN_WIDTH: Pixels = px(160.);
 const CELL_MAX_WIDTH: Pixels = px(420.);
 const CELL_MAX_HEIGHT: Pixels = px(280.);
-
-pub(super) struct OpenMenu {
-    position: Point<Pixels>,
-    popup: Entity<PopupMenu>,
-    return_focus: FocusHandle,
-    _dismiss: Subscription,
-}
-
-impl OpenMenu {
-    pub(super) fn element(&self, window: &Window, cx: &App) -> AnyElement {
-        deferred(
-            anchored()
-                .position(self.position)
-                .snap_to_window()
-                .child(container::menu(self.popup.clone(), window, cx)),
-        )
-        .with_priority(base::POPUP_PRIORITY + 1)
-        .into_any_element()
-    }
-}
 
 impl TableView {
     pub(in crate::table) fn context_menu(
@@ -70,7 +50,15 @@ impl TableView {
         let has_sort = query.sorts.iter().any(|s| s.column == column_id);
         let sorted = !query.sorts.is_empty();
         let filtered = query.filters.iter().any(|f| f.column == column_id);
-        let popup = PopupMenu::build(window, cx, |menu, window, _| {
+        let anchor = if target.is_some() {
+            event.position + point(px(4.), px(12.))
+        } else {
+            point(
+                event.position.x,
+                layout.bounds.top() + px(HEADER_HEIGHT + 2.),
+            )
+        };
+        self.present_menu(anchor, focus.clone(), window, cx, |menu, window| {
             let item = |label: &'static str,
                         action: Box<dyn Action>,
                         enabled: bool,
@@ -79,7 +67,7 @@ impl TableView {
                 menu::item(label, enabled, shortcut).action(action)
             };
             let column = column_id;
-            let menu = menu.min_w(MIN_WIDTH).action_context(focus.clone());
+            let menu = menu.min_w(MIN_WIDTH);
             let menu = if let Some((row, column)) = target {
                 menu.item(item(
                     "Copy Cell",
@@ -159,51 +147,7 @@ impl TableView {
                 menu
             }
         });
-        let anchor = if target.is_some() {
-            event.position + point(px(4.), px(12.))
-        } else {
-            point(
-                event.position.x,
-                layout.bounds.top() + px(HEADER_HEIGHT + 2.),
-            )
-        };
-        self.present_menu(popup, anchor, window, cx);
         cx.stop_propagation();
-    }
-
-    pub(in crate::table) fn window_activation_changed(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !window.is_window_active()
-            && let Some(menu) = self.controls.menu.take()
-        {
-            window.focus(&menu.return_focus, cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn present_menu(
-        &mut self,
-        popup: Entity<PopupMenu>,
-        position: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let dismiss = cx.subscribe(&popup, |t, _, _: &DismissEvent, cx| {
-            t.controls.menu = None;
-            cx.notify();
-        });
-        let return_focus = window.focused(cx).unwrap_or_else(|| self.focus.clone());
-        window.focus(&popup.focus_handle(cx), cx);
-        self.controls.menu = Some(OpenMenu {
-            position,
-            popup,
-            return_focus,
-            _dismiss: dismiss,
-        });
-        cx.notify();
     }
 
     /// Handlers for the context menu's commands, on the table's root.

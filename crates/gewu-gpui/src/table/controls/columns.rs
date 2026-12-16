@@ -9,7 +9,6 @@ use gpui_kit::{
         self, CheckboxState, TestSupportExt,
         input::{InputAccessibility, InputEvent, InputState},
     },
-    component::menu::PopupMenu,
     *,
 };
 
@@ -57,7 +56,7 @@ pub(super) struct HideConfirmation {
     ids: HashSet<ColumnId>,
     skip_future: bool,
     /// Only a hide requested in the Columns dialog should return there.
-    return_to: Option<ColumnList>,
+    pub(super) return_to: Option<ColumnList>,
 }
 
 impl TableView {
@@ -307,10 +306,8 @@ impl TableView {
         let weak = cx.weak_entity();
         let return_focus = window
             .focused(cx)
-            .or_else(|| self.controls.panel_focus.clone())
-            .unwrap_or_else(|| self.focus.clone());
-        let popup = PopupMenu::build(window, cx, |menu, _, _| {
-            let mut menu = menu.action_context(return_focus);
+            .unwrap_or_else(|| self.controls.panel_focus.clone());
+        self.present_menu(at, return_focus, window, cx, |mut menu, _| {
             for (label, target) in targets {
                 let target = target.filter(|&target| target != position);
                 let table = weak.clone();
@@ -328,7 +325,6 @@ impl TableView {
             }
             menu
         });
-        self.present_menu(popup, at, window, cx);
     }
 
     fn hide_warning(&self, ids: &HashSet<ColumnId>) -> (String, String) {
@@ -397,7 +393,7 @@ impl TableView {
                 confirmation.skip_future,
                 cx,
                 cx.listener(|t, _, _, cx| {
-                    if let Some(Panel::ConfirmHide(confirm)) = &mut t.controls.panel {
+                    if let Some(confirm) = t.controls.confirmation_mut() {
                         confirm.skip_future = !confirm.skip_future;
                     }
                     cx.notify();
@@ -427,14 +423,14 @@ impl TableView {
         if drag.document != cx.entity_id() || drag.order != Order::Columns {
             return;
         }
-        if let Some(Panel::Columns(list)) = &mut self.controls.panel {
+        if let Some(list) = self.controls.columns_mut() {
             let delta = event
                 .bounds
                 .contains(&event.event.position)
                 .then(|| base::AutoScroll::compute_delta(event.event.position.y, event.bounds))
                 .flatten();
             list.edge.set(delta, cx, |delta, table, cx| {
-                if let Some(Panel::Columns(list)) = &mut table.controls.panel {
+                if let Some(list) = table.controls.columns_mut() {
                     let mut offset = list.scroll.offset();
                     let next = (offset.y - delta).clamp(-list.scroll.max_offset().y, px(0.));
                     if offset.y == next {
@@ -450,13 +446,13 @@ impl TableView {
     }
 
     fn stop_column_scroll(&mut self) {
-        if let Some(Panel::Columns(list)) = &mut self.controls.panel {
+        if let Some(list) = self.controls.columns_mut() {
             list.edge.stop();
         }
     }
 
     pub(super) fn dismiss_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::ConfirmHide(confirm)) = &mut self.controls.panel else {
+        let Some(confirm) = self.controls.confirmation_mut() else {
             return;
         };
         if let Some(list) = confirm.return_to.take() {
@@ -467,7 +463,7 @@ impl TableView {
     }
 
     pub(super) fn confirm_hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Panel::ConfirmHide(confirmation)) = &mut self.controls.panel else {
+        let Some(confirmation) = self.controls.confirmation_mut() else {
             return;
         };
         if confirmation.skip_future {
@@ -486,14 +482,10 @@ impl TableView {
     ) {
         let ids = ids.iter().copied().collect();
         if self.data.conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning {
-            let return_to = match self.controls.panel.take() {
-                Some(Panel::Columns(list)) => Some(list),
-                _ => None,
-            };
             let confirmation = HideConfirmation {
                 ids,
                 skip_future: false,
-                return_to,
+                return_to: None,
             };
             self.open_panel(Panel::ConfirmHide(confirmation), window, cx);
         } else {
@@ -520,7 +512,7 @@ impl TableView {
         if !self.edit_columns(ColumnEdit::Move { from, to }, cx) {
             return;
         }
-        if let Some(Panel::Columns(list)) = &self.controls.panel {
+        if let Some(Panel::Columns(list)) = self.controls.panel() {
             // The list skips nonmatches and puts hidden columns after all shown columns.
             let query = list.search.read(cx).value().to_lowercase();
             let row = if query.is_empty() {

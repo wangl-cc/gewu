@@ -196,7 +196,7 @@ impl TableView {
             _find_changed: changed,
             _find_reveal: reveal,
             notice: None,
-            controls: Default::default(),
+            controls: controls::Controls::new(cx),
             query_task: None,
             copy_task: None,
         }
@@ -246,10 +246,10 @@ impl TableView {
             .update(cx, |find, cx| find.find_match(previous, cx));
     }
 
-    /// Close the innermost open popover, or else the search, returning focus to the grid.
+    /// Close the innermost overlay, or else the search, restoring focus to its parent.
     /// Returns false when nothing was open.
     pub(crate) fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.close_panel(window, cx) {
+        if self.dismiss_overlay(window, cx) {
             return true;
         }
         if !self.find.read(cx).is_open() {

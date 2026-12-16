@@ -5,7 +5,6 @@ use gewu_core::{ColumnId, ColumnSort};
 use gpui_kit::{
     assets::IconName,
     base::{self, TestSupportExt},
-    component::menu::PopupMenu,
     *,
 };
 
@@ -124,10 +123,8 @@ impl TableView {
                     let weak = cx.weak_entity();
                     let return_focus = window
                         .focused(cx)
-                        .or_else(|| t.controls.panel_focus.clone())
-                        .unwrap_or_else(|| t.focus.clone());
-                    let popup = PopupMenu::build(window, cx, |menu, _, _| {
-                        let mut menu = menu.action_context(return_focus);
+                        .unwrap_or_else(|| t.controls.panel_focus.clone());
+                    t.present_menu(event.position, return_focus, window, cx, |mut menu, _| {
                         for (label, step, enabled) in
                             [("Move Up", -1, at > 0), ("Move Down", 1, at + 1 < len)]
                         {
@@ -140,7 +137,6 @@ impl TableView {
                         }
                         menu
                     });
-                    t.present_menu(popup, event.position, window, cx);
                     cx.stop_propagation();
                 }),
             )
@@ -172,7 +168,7 @@ impl TableView {
         let mut panel = container::list_popover(
             "sort-summary",
             "Sort",
-            self.controls.panel_focus.as_ref(),
+            &self.controls.panel_focus,
             window,
             cx,
         )

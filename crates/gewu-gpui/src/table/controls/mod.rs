@@ -4,6 +4,7 @@ use std::{cell::Cell as ValueCell, rc::Rc};
 pub(crate) use export::ExportSource;
 use gewu_core::{ColumnId, SourceRow};
 use gpui_kit::{base, prelude::FluentBuilder, *};
+pub(super) use overlays::Controls;
 
 use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol};
 use crate::{
@@ -15,15 +16,9 @@ use crate::{
 mod columns;
 mod export;
 mod menus;
+mod overlays;
 mod sorting;
 mod status;
-
-#[derive(Default)]
-pub(super) struct Controls {
-    panel: Option<Panel>,
-    menu: Option<menus::OpenMenu>,
-    panel_focus: Option<FocusHandle>,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Order {
@@ -136,68 +131,6 @@ impl TableView {
         Some((column, row))
     }
 
-    /// Close the open menu and panel without moving focus.
-    pub(crate) fn dismiss_panels(&mut self, cx: &mut Context<Self>) {
-        let menu = self.controls.menu.take();
-        let panel = self.controls.panel.take();
-        if menu.is_some() || panel.is_some() {
-            cx.notify();
-        }
-    }
-
-    /// Discard overlays anchored to cells or columns that no longer exist.
-    pub(super) fn dismiss_stale_overlays(&mut self) {
-        self.controls.menu = None;
-        if matches!(self.controls.panel, Some(Panel::Cell { .. }))
-            || self
-                .filter_panel_column()
-                .is_some_and(|id| self.data.columns.position(id).is_none())
-        {
-            self.controls.panel = None;
-        }
-    }
-
-    pub(super) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
-        match &self.controls.panel {
-            Some(Panel::Filter { editor, .. }) => {
-                editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
-            }
-            Some(Panel::Filters) if self.data.applied_query().filters.is_empty() => {
-                self.controls.panel = None
-            }
-            _ => {}
-        }
-    }
-
-    /// Show `panel` in place of any open panel or menu. Every panel but a filter editor,
-    /// which focuses its own field, takes the shared panel focus so keys stay inside it.
-    fn open_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        let focuses_itself = matches!(panel, Panel::Filter { .. });
-        self.controls.menu = None;
-        self.controls.panel = Some(panel);
-        if !focuses_itself {
-            self.focus_panel(window, cx);
-        }
-        cx.notify();
-    }
-
-    fn focus_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let handle = self
-            .controls
-            .panel_focus
-            .get_or_insert_with(|| cx.focus_handle());
-        window.focus(handle, cx);
-    }
-
-    pub(crate) fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.controls.menu.take().is_none() && self.controls.panel.take().is_none() {
-            return false;
-        }
-        window.focus(&self.focus, cx);
-        cx.notify();
-        true
-    }
-
     pub(crate) fn selected_column(&self) -> Option<ColumnId> {
         let column = self
             .grid
@@ -246,7 +179,7 @@ impl TableView {
     }
 
     pub(super) fn filter_panel_column(&self) -> Option<ColumnId> {
-        match &self.controls.panel {
+        match self.controls.panel() {
             Some(Panel::Filter { column, .. }) => Some(*column),
             _ => None,
         }
@@ -278,10 +211,10 @@ impl TableView {
         filter_anchor: Option<Rc<ValueCell<Point<Pixels>>>>,
     ) -> Vec<AnyElement> {
         let mut elements = Vec::new();
-        if let Some(menu) = &self.controls.menu {
+        if let Some(menu) = self.controls.menu() {
             elements.push(menu.element(window, cx));
         }
-        let panel = match &self.controls.panel {
+        let panel = match self.controls.panel() {
             Some(Panel::Filter { editor, .. }) => editor.clone().into_any_element(),
             Some(Panel::Columns(list)) => self.columns_panel(list, window, cx),
             Some(Panel::ConfirmHide(confirm)) => self.hide_confirmation(confirm, window, cx),
@@ -290,7 +223,7 @@ impl TableView {
             Some(Panel::Filters | Panel::Sort) | None => return elements,
         };
         let entity = cx.weak_entity();
-        let target = match &self.controls.panel {
+        let target = match self.controls.panel() {
             Some(Panel::Cell { anchor, .. }) => Some(PopoverTarget::Point(*anchor)),
             _ => filter_anchor.map(PopoverTarget::Header),
         };
@@ -298,9 +231,7 @@ impl TableView {
             let popup = div()
                 .id("table-popover")
                 .when(matches!(target, PopoverTarget::Point(_)), |popup| {
-                    popup.when_some(self.controls.panel_focus.as_ref(), |popup, handle| {
-                        popup.track_focus(handle)
-                    })
+                    popup.track_focus(&self.controls.panel_focus)
                 })
                 .occlude()
                 .on_mouse_down_out(cx.listener(|table, _, window, cx| {
@@ -343,9 +274,7 @@ impl TableView {
         } else {
             base::Dialog::new(cx)
                 .accessibility_label("Table options")
-                .when_some(self.controls.panel_focus.clone(), |dialog, handle| {
-                    dialog.focus_handle(handle)
-                })
+                .focus_handle(self.controls.panel_focus.clone())
                 .backdrop(
                     div()
                         .size_full()
@@ -356,7 +285,7 @@ impl TableView {
                     let table = entity.clone();
                     move |_, window, cx| {
                         table
-                            .update(cx, |table, cx| match &table.controls.panel {
+                            .update(cx, |table, cx| match table.controls.panel() {
                                 Some(Panel::ConfirmHide(_)) => {
                                     table.confirm_hide(window, cx);
                                     false
@@ -376,7 +305,7 @@ impl TableView {
                     move |_, window, cx| {
                         table
                             .update(cx, |table, cx| {
-                                if let Some(Panel::ConfirmHide(_)) = &table.controls.panel {
+                                if let Some(Panel::ConfirmHide(_)) = table.controls.panel() {
                                     table.dismiss_hide(window, cx);
                                     false
                                 } else {
