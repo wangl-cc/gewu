@@ -5,7 +5,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::*;
-use crate::platform::storage::{read_json, settings_path, write_json};
+use crate::platform::storage::{read_json, settings_path, update_json_at};
 
 const FORMATS: &[(&str, FileType)] = &[
     ("parquet", FileType::Parquet),
@@ -46,6 +46,8 @@ struct SettingsFile {
     skip_hide_warning: Option<bool>,
     automatic_update_checks: Option<bool>,
     automatic_update_install: Option<bool>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn decode_choice<T: Copy>(value: Option<&str>, items: &[(&str, T)], fallback: T) -> T {
@@ -78,8 +80,11 @@ pub(super) fn load() -> Preferences {
         .unwrap_or_default()
 }
 
-pub(super) fn load_from(path: &Path) -> Preferences {
-    let file: SettingsFile = read_json(path).unwrap_or_default();
+fn load_from(path: &Path) -> Preferences {
+    decode(read_json(path).ok().flatten().unwrap_or_default())
+}
+
+fn decode(file: SettingsFile) -> Preferences {
     let d = Preferences::default();
     Preferences {
         light_theme: decode_theme(file.light_theme.as_deref(), Theme::LIGHT, d.light_theme),
@@ -125,33 +130,69 @@ pub(super) fn load_from(path: &Path) -> Preferences {
     }
 }
 
-pub(super) fn save(prefs: &Preferences) -> Result<(), String> {
+pub(super) fn save(before: &Preferences, prefs: &Preferences) -> Result<Preferences, String> {
     let Some(path) = settings_path() else {
-        return Ok(());
+        return Ok(*prefs);
     };
-    save_to(&path, prefs)
+    save_to(&path, before, prefs)
 }
 
-pub(super) fn save_to(path: &Path, prefs: &Preferences) -> Result<(), String> {
-    let file = SettingsFile {
-        light_theme: Some(prefs.light_theme.id.to_owned()),
-        dark_theme: Some(prefs.dark_theme.id.to_owned()),
-        high_contrast: encode_choice(prefs.high_contrast, CONTRAST),
-        font_size: Some(prefs.font_size),
-        row_height: Some(prefs.row_height),
-        show_row_numbers: Some(prefs.show_row_numbers),
-        row_number_base: Some(prefs.row_number_base),
-        copy_includes_headers: Some(prefs.copy_includes_headers),
-        statistics_digits: Some(prefs.statistics_digits),
-        remember_export_format: Some(prefs.remember_export_format),
-        last_export_format: encode_choice(prefs.last_export_format, FORMATS),
-        parquet_compression: encode_choice(prefs.parquet_compression, CODECS),
-        show_inspector: Some(prefs.show_inspector),
-        skip_hide_warning: Some(prefs.skip_hide_warning),
-        automatic_update_checks: Some(prefs.automatic_update_checks),
-        automatic_update_install: Some(prefs.automatic_update_install),
-    };
-    write_json(path, &file)
+fn save_to(path: &Path, before: &Preferences, after: &Preferences) -> Result<Preferences, String> {
+    // Toggle actions have already run against the values shown to this user.
+    // Replay only their effects so a stale window cannot undo another writer's edits.
+    let file = update_json_at(path, |path| {
+        let mut file: SettingsFile = read_json(path)?.unwrap_or_default();
+        if before.light_theme != after.light_theme {
+            file.light_theme = Some(after.light_theme.id.to_owned());
+        }
+        if before.dark_theme != after.dark_theme {
+            file.dark_theme = Some(after.dark_theme.id.to_owned());
+        }
+        if before.high_contrast != after.high_contrast {
+            file.high_contrast = encode_choice(after.high_contrast, CONTRAST);
+        }
+        if before.font_size != after.font_size {
+            file.font_size = Some(after.font_size);
+        }
+        if before.row_height != after.row_height {
+            file.row_height = Some(after.row_height);
+        }
+        if before.show_row_numbers != after.show_row_numbers {
+            file.show_row_numbers = Some(after.show_row_numbers);
+        }
+        if before.row_number_base != after.row_number_base {
+            file.row_number_base = Some(after.row_number_base);
+        }
+        if before.copy_includes_headers != after.copy_includes_headers {
+            file.copy_includes_headers = Some(after.copy_includes_headers);
+        }
+        if before.statistics_digits != after.statistics_digits {
+            file.statistics_digits = Some(after.statistics_digits);
+        }
+        if before.remember_export_format != after.remember_export_format {
+            file.remember_export_format = Some(after.remember_export_format);
+        }
+        if before.last_export_format != after.last_export_format {
+            file.last_export_format = encode_choice(after.last_export_format, FORMATS);
+        }
+        if before.parquet_compression != after.parquet_compression {
+            file.parquet_compression = encode_choice(after.parquet_compression, CODECS);
+        }
+        if before.show_inspector != after.show_inspector {
+            file.show_inspector = Some(after.show_inspector);
+        }
+        if before.skip_hide_warning != after.skip_hide_warning {
+            file.skip_hide_warning = Some(after.skip_hide_warning);
+        }
+        if before.automatic_update_checks != after.automatic_update_checks {
+            file.automatic_update_checks = Some(after.automatic_update_checks);
+        }
+        if before.automatic_update_install != after.automatic_update_install {
+            file.automatic_update_install = Some(after.automatic_update_install);
+        }
+        Ok(file)
+    })?;
+    Ok(decode(file))
 }
 
 #[cfg(test)]

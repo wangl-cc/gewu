@@ -28,7 +28,7 @@ fn settings_json_round_trips_all_preferences_including_enums_and_fractions() {
         automatic_update_checks: true,
         automatic_update_install: true,
     };
-    save_to(&path, &custom).unwrap();
+    save_to(&path, &Preferences::default(), &custom).unwrap();
     assert!(load_from(&path) == custom);
 
     for mode in [HighContrast::System, HighContrast::Off, HighContrast::On] {
@@ -36,7 +36,7 @@ fn settings_json_round_trips_all_preferences_including_enums_and_fractions() {
             high_contrast: mode,
             ..custom
         };
-        save_to(&path, &updated).unwrap();
+        save_to(&path, &load_from(&path), &updated).unwrap();
         assert_eq!(load_from(&path).high_contrast, mode);
     }
     assert!(!HighContrast::Off.enabled(true));
@@ -90,4 +90,47 @@ fn row_height_must_be_one_of_the_settings_choices() {
     let prefs = load_from(&path);
     assert_eq!(prefs.row_height, Preferences::default().row_height);
     assert!(!prefs.show_row_numbers);
+}
+
+#[test]
+fn stale_export_preferences_do_not_undo_another_instances_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, br#"{"unknown":42}"#).unwrap();
+    let initial = load_from(&path);
+    let other = Preferences {
+        font_size: 16.,
+        ..initial
+    };
+    save_to(&path, &initial, &other).unwrap();
+    let exported = Preferences {
+        last_export_format: FileType::Csv,
+        ..initial
+    };
+    let committed = save_to(&path, &initial, &exported).unwrap();
+    assert_eq!(committed.font_size, 16.);
+    assert_eq!(committed.last_export_format, FileType::Csv);
+    assert!(load_from(&path) == committed);
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["unknown"], 42);
+}
+
+#[test]
+fn a_settings_write_leaves_malformed_or_locked_files_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    let initial = Preferences::default();
+    let edited = Preferences {
+        show_inspector: false,
+        ..initial
+    };
+    fs::write(&path, b"{broken").unwrap();
+    assert!(save_to(&path, &initial, &edited).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"{broken");
+
+    fs::write(&path, b"{}").unwrap();
+    let lock = fs::File::create(path.with_added_extension("lock")).unwrap();
+    lock.try_lock().unwrap();
+    assert!(save_to(&path, &initial, &edited).is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"{}");
 }

@@ -96,15 +96,15 @@ impl Preferences {
         if before == after {
             return;
         }
-        if cx.has_global::<SaveChanges>()
-            && let Err(error) = file::save(&after)
-        {
-            after = file::load();
-            cx.show_system_notification(SystemNotification {
-                tag: "preferences".into(),
-                title: "Could not save settings".into(),
-                body: error.into(),
-                actions: Vec::new(),
+        if cx.has_global::<SaveChanges>() {
+            after = file::save(&before, &after).unwrap_or_else(|error| {
+                cx.show_system_notification(SystemNotification {
+                    tag: "preferences".into(),
+                    title: "Could not save settings".into(),
+                    body: error.into(),
+                    actions: Vec::new(),
+                });
+                file::load()
             });
         }
         cx.set_global(after);

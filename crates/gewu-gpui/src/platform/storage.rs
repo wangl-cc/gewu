@@ -29,7 +29,10 @@ impl AppState {
     }
 
     fn try_load_from(path: &Path) -> io::Result<Self> {
-        let mut state: Self = try_read_json(path)?.unwrap_or_default();
+        // Disposable state can be rebuilt if its contents are corrupt.
+        let mut state: Self = read_bytes(path)?
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
         if !state.last_update_check.is_finite() || state.last_update_check < 0. {
             state.last_update_check = 0.;
         }
@@ -60,13 +63,15 @@ pub(crate) fn state_path() -> Option<PathBuf> {
     base.map(|dir| dir.join(APP_DIR).join("state.json"))
 }
 
-pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    try_read_json(path).ok().flatten()
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    read_bytes(path)?
+        .map(|bytes| Ok(serde_json::from_slice(&bytes)?))
+        .transpose()
 }
 
-fn try_read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+fn read_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match fs::read(path) {
-        Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -80,7 +85,7 @@ fn ensure_parent(path: &Path) -> Result<&Path, String> {
     Ok(parent)
 }
 
-pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let parent = ensure_parent(path)?;
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|err| err.to_string())?;
     bytes.push(b'\n');
@@ -128,7 +133,7 @@ impl StateLock {
         // This runs on the UI thread. Don't wait for a suspended application instance.
         lock.try_lock().map_err(|error| match error {
             TryLockError::WouldBlock => {
-                "Another Gewu instance is saving state. Try again.".to_owned()
+                "Another Gewu instance is saving changes. Try again.".to_owned()
             }
             TryLockError::Error(error) => error.to_string(),
         })?;
@@ -149,11 +154,22 @@ pub(crate) fn update_state_at(
     path: &Path,
     f: impl FnOnce(&mut AppState),
 ) -> Result<AppState, String> {
+    update_json_at(path, |path| {
+        let mut state = AppState::try_load_from(path)?;
+        f(&mut state);
+        Ok(state)
+    })
+}
+
+/// Read and edit under one lock, then atomically commit the result.
+pub(crate) fn update_json_at<T: Serialize>(
+    path: &Path,
+    read_and_edit: impl FnOnce(&Path) -> io::Result<T>,
+) -> Result<T, String> {
     let _guard = StateLock::acquire(path)?;
-    let mut state = AppState::try_load_from(path).map_err(|error| error.to_string())?;
-    f(&mut state);
-    write_json(path, &state)?;
-    Ok(state)
+    let updated = read_and_edit(path).map_err(|error| error.to_string())?;
+    write_json(path, &updated)?;
+    Ok(updated)
 }
 
 #[cfg(test)]
