@@ -17,6 +17,11 @@ use arrow::{
 use calamine::{Data, Reader, SheetType, Xlsx};
 use rust_xlsxwriter::{Format, Workbook};
 
+/// Excel's 1,048,576 worksheet rows, less the header row.
+const MAX_DATA_ROWS: usize = 1_048_575;
+/// Excel's worksheet column limit.
+const MAX_COLUMNS: usize = 16_384;
+
 use super::{
     error::{ReadError, WriteError},
     ExportData, LoadedFile, WriteProgress, CHUNK_ROWS,
@@ -229,17 +234,17 @@ pub(super) fn write(
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
-    if data.rows.len() > 1_048_575 {
+    if data.rows.len() > MAX_DATA_ROWS {
         return Err(crate::ExportError::XlsxRows {
             actual: data.rows.len() as u64,
-            limit: 1_048_575,
+            limit: MAX_DATA_ROWS as u64,
         }
         .into());
     }
-    if data.columns.len() > 16_384 {
+    if data.columns.len() > MAX_COLUMNS {
         return Err(crate::ExportError::XlsxColumns {
             actual: data.columns.len() as u32,
-            limit: 16_384,
+            limit: MAX_COLUMNS as u32,
         }
         .into());
     }

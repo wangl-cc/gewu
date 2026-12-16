@@ -2,6 +2,9 @@
 
 use std::{ops::Range, sync::Arc};
 
+/// Source rows are addressed by `u32` IDs, so a dataset holds at most this many rows.
+pub(crate) const MAX_ROWS: usize = u32::MAX as usize;
+
 /// Owned row selection shared across views, Find sessions, and exports.
 #[derive(Clone)]
 pub(crate) enum RowIds {

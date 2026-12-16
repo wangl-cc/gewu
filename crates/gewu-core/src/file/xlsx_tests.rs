@@ -274,7 +274,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     assert_eq!(loaded.batch.num_rows(), 0);
     assert_eq!(loaded.batch.schema().field(0).name(), "id");
 
-    let excessive_rows = vec![0; 1_048_576];
+    let excessive_rows = vec![0; super::MAX_DATA_ROWS + 1];
     assert!(matches!(
         write(
             file.as_file_mut(),
@@ -288,7 +288,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
             crate::ExportError::XlsxRows { .. }
         ))
     ));
-    let excessive_columns = vec![batch.column(0).clone(); 16_385];
+    let excessive_columns = vec![batch.column(0).clone(); super::MAX_COLUMNS + 1];
     assert!(matches!(
         write(
             file.as_file_mut(),

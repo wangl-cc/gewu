@@ -39,6 +39,6 @@ pub use stats::{
     AnalysisCapabilities, AnalysisError, AnalysisField, AnalysisOperation, AxisScale, Histogram,
     LengthSummary, LengthUnit, NumericStatistics, RangeBound, RangeBounds, RangeHistogram,
     ScatterAxisKind, ScatterPoint, ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
-    MAX_SCATTER_POINTS,
+    MAX_FILTER_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS, MAX_SCATTER_POINTS,
 };
 pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRow, ViewRow};

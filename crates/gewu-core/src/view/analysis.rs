@@ -65,7 +65,11 @@ impl FilteredView {
         scale: AxisScale,
     ) -> Result<H> {
         Ok(self.with_analysis_view(column, |view| {
-            let bins = validate_bins(bins, u32::MAX, crate::AnalysisOperation::Distribution)?;
+            let bins = validate_bins(
+                bins,
+                stats::MAX_HISTOGRAM_BINS,
+                crate::AnalysisOperation::Distribution,
+            )?;
             stats::counts_scaled(view, bins, scale)
         })?)
     }
@@ -78,7 +82,11 @@ impl FilteredView {
     /// Length statistics and a linear histogram; bins must be positive.
     pub fn lengths(&self, column: ColumnId, bins: u32) -> Result<LengthSummary> {
         Ok(self.with_analysis_view(column, |view| {
-            let bins = validate_bins(bins, u32::MAX, crate::AnalysisOperation::Lengths)?;
+            let bins = validate_bins(
+                bins,
+                stats::MAX_HISTOGRAM_BINS,
+                crate::AnalysisOperation::Lengths,
+            )?;
             stats::analyze_lengths(view, bins)
         })?)
     }

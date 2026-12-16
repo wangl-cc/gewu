@@ -118,16 +118,26 @@ fn requested_bins_apply_to_numeric_and_length_distributions() {
         numbers.distribution(c0, 0, AxisScale::Linear),
         Err(Error::Analysis(_))
     ));
+    let max = crate::MAX_FILTER_HISTOGRAM_BINS;
     for scale in [AxisScale::Linear, AxisScale::Log10] {
-        for bins in [0, 61] {
+        for bins in [0, max + 1] {
             assert!(matches!(
                 numbers.filter_distribution(c0, bins, scale),
                 Err(Error::Analysis(crate::AnalysisError::InvalidBinCount {
-                    operation: crate::AnalysisOperation::FilterDistribution, value, min: 1, max: 60
-                })) if value == bins
+                    operation: crate::AnalysisOperation::FilterDistribution, value, min: 1, max: m
+                })) if value == bins && m == max
             ));
         }
     }
+    let excessive = crate::MAX_HISTOGRAM_BINS + 1;
+    assert!(matches!(
+        numbers.distribution(c0, excessive, AxisScale::Linear),
+        Err(Error::Analysis(crate::AnalysisError::InvalidBinCount { value, .. })) if value == excessive
+    ));
+    assert!(matches!(
+        text.lengths(c0, excessive),
+        Err(Error::Analysis(crate::AnalysisError::InvalidBinCount { value, .. })) if value == excessive
+    ));
     assert!(matches!(
         text.lengths(c0, 0),
         Err(Error::Analysis(crate::AnalysisError::InvalidBinCount {

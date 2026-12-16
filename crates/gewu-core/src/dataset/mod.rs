@@ -66,10 +66,10 @@ impl Dataset {
         let schema = batch.schema();
 
         let n_rows = batch.num_rows();
-        if n_rows > u32::MAX as usize {
+        if n_rows > crate::row_ids::MAX_ROWS {
             return Err(crate::FileError::DatasetRows {
                 actual: n_rows as u64,
-                limit: u32::MAX as u64,
+                limit: crate::row_ids::MAX_ROWS as u64,
             }
             .into());
         }

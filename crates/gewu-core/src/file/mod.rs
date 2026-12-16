@@ -268,10 +268,11 @@ fn collect_batches(
     for batch in batches {
         let batch = batch?;
         rows = rows.saturating_add(batch.num_rows());
-        if rows > u32::MAX as usize {
+        // Stop reading at the limit rather than concatenating an unusable table first.
+        if rows > crate::row_ids::MAX_ROWS {
             return Err(crate::FileError::DatasetRows {
                 actual: rows as u64,
-                limit: u32::MAX as u64,
+                limit: crate::row_ids::MAX_ROWS as u64,
             }
             .into());
         }

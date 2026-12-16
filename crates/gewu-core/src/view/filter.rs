@@ -70,8 +70,11 @@ impl FilteredView {
         scale: crate::AxisScale,
     ) -> Result<Option<RangeHistogram>> {
         let data = self.column(column)?;
-        let bins =
-            super::analysis::validate_bins(bins, 60, crate::AnalysisOperation::FilterDistribution)?;
+        let bins = super::analysis::validate_bins(
+            bins,
+            stats::MAX_FILTER_HISTOGRAM_BINS,
+            crate::AnalysisOperation::FilterDistribution,
+        )?;
         let mask = self.selection.facet_mask(column);
         Ok(stats::build_scaled(
             ColView::from_mask(data, mask.as_ref()),
