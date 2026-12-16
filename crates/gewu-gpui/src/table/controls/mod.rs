@@ -3,7 +3,7 @@ use std::{cell::Cell as ValueCell, rc::Rc};
 
 pub(crate) use export::ExportSource;
 use gewu_core::{ColumnId, SourceRow};
-use gpui_kit::{base, prelude::FluentBuilder, *};
+use gpui_kit::{base, *};
 pub(super) use overlays::Controls;
 
 use super::{Cell, Layout, Selection, TableEvent, TableView, columns::VisibleCol};
@@ -230,9 +230,7 @@ impl TableView {
         let overlay = if let Some(target) = target {
             let popup = div()
                 .id("table-popover")
-                .when(matches!(target, PopoverTarget::Point(_)), |popup| {
-                    popup.track_focus(&self.controls.panel_focus)
-                })
+                .track_focus(&self.controls.panel_focus)
                 .occlude()
                 .on_mouse_down_out(cx.listener(|table, _, window, cx| {
                     table.close_panel(window, cx);

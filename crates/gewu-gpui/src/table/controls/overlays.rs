@@ -100,19 +100,15 @@ impl TableView {
         }
     }
 
-    /// Show `panel` in place of any open panel or menu. Every panel but a filter editor,
-    /// which focuses its own field, takes the shared panel focus so keys stay inside it.
+    /// The host takes focus on entry, before any of the panel's fields are rendered.
     pub(super) fn open_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
-        let focuses_itself = matches!(panel, Panel::Filter { .. });
         self.controls.menu = None;
         if let Some(Panel::Columns(list)) = self.controls.panel.replace(panel)
             && let Some(confirmation) = self.controls.confirmation_mut()
         {
             confirmation.return_to = Some(list);
         }
-        if !focuses_itself {
-            window.focus(&self.controls.panel_focus, cx);
-        }
+        window.focus(&self.controls.panel_focus, cx);
         cx.notify();
     }
 

@@ -18,6 +18,8 @@ mod export;
 mod filter;
 #[path = "menus_tests.rs"]
 mod menus;
+#[path = "overlays_tests.rs"]
+mod overlays;
 #[path = "sorting_tests.rs"]
 mod sorting;
 
