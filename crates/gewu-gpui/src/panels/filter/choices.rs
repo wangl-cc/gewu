@@ -158,7 +158,7 @@ impl FilterEditor {
         )
         .disabled(covers_nothing);
         let search_field =
-            crate::ui::search_input("Search values", &self.value_search, window, cx).h_menu_row();
+            crate::ui::search_input("Search values", &self.value_search, window, cx).h_compact();
         div().flex().flex_col().gap_2().child(search_field).child(
             div()
                 .id("value-selection")

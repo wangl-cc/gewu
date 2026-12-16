@@ -15,7 +15,7 @@ impl FilterEditor {
         cx: &App,
     ) -> impl IntoElement + use<> {
         crate::ui::input_frame(div().id(label), true, &input.focus_handle(cx), window, cx)
-            .h_menu_row()
+            .h_compact()
             .px_2()
             .flex()
             .items_center()
@@ -110,7 +110,7 @@ impl Render for FilterEditor {
             );
             if modes.len() > 1 {
                 let mut tabs =
-                    segmented_tabs("filter-tabs", "Filter mode", window, cx).h_menu_row();
+                    segmented_tabs("filter-tabs", "Filter mode", window, cx).h_compact();
                 for mode in modes {
                     let name = match mode {
                         Mode::Values if has_choices => "Values",
@@ -170,7 +170,7 @@ impl Render for FilterEditor {
             };
             if missing == MissingControl::Policy {
                 let mut choices =
-                    segmented_radios("missing-policy", "Missing values", window, cx).h_menu_row();
+                    segmented_radios("missing-policy", "Missing values", window, cx).h_compact();
                 for (id, label, policy) in [
                     ("exclude-missing", "Exclude", MissingPolicy::Exclude),
                     ("include-missing", "Include", MissingPolicy::Include),
