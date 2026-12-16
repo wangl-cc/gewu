@@ -8,7 +8,6 @@ use std::{
 use gpui_kit::*;
 use semver::Version;
 
-use super::update_menus;
 use crate::{
     platform::{
         self, storage,
@@ -71,14 +70,12 @@ pub(super) fn init(cx: &mut App) {
     cx.on_action(|_: &ToggleUpdateChecks, cx| {
         let enabled = !Preferences::get(cx).automatic_update_checks;
         Preferences::update(cx, |p| p.automatic_update_checks = enabled);
-        update_menus(cx);
         let updater = cx.global::<UpdateService>().0.clone();
         updater.update(cx, |this, cx| this.schedule(cx));
     });
     cx.on_action(|_: &ToggleAutomaticUpdates, cx| {
         let enabled = !Preferences::get(cx).automatic_update_install;
         Preferences::update(cx, |p| p.automatic_update_install = enabled);
-        update_menus(cx);
     });
     updater.update(cx, |this, cx| this.schedule(cx));
 }
