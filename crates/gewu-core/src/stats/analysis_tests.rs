@@ -285,7 +285,7 @@ fn structural_capabilities_use_type_metadata() {
 /// Kernels that accept a selection agree for equivalent bitmap and row-ID inputs.
 #[test]
 fn bitmap_scans_match_explicit_rows_for_supported_analyses() {
-    use crate::col_view::test::Fixture;
+    use crate::col_view::fixture::Fixture;
     let n = 1000_usize;
     let value = |i: usize| (i * 7919 % 613) as f64 - 100.0;
     let arrays: Vec<ArrayRef> = vec![
