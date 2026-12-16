@@ -91,6 +91,46 @@ impl Drop for Session {
 }
 
 #[test]
+fn export_rejects_missing_or_unknown_extensions_and_allows_retry() {
+    let session = Session::new();
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (doc, mut ui) = session.viewer(0);
+    let dir = tempfile::tempdir().unwrap();
+    let existing = dir.path().join("report.txt");
+    fs::write(&existing, "keep me").unwrap();
+    let mut export = |name: &str| {
+        ui.dispatch_action(crate::actions::ExportTable);
+        ui.run_until_parked();
+        session
+            .app
+            .simulate_new_path_selection(|_| Some(dir.path().join(name)));
+        ui.run_until_parked();
+    };
+
+    for name in ["report", "report.txt"] {
+        export(name);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(fs::read_to_string(&existing).unwrap(), "keep me");
+        doc.read_with(&session.app, |doc, cx| {
+            let super::ExportController::Failed(error) = doc.export.as_ref().unwrap().read(cx)
+            else {
+                panic!("expected an export error for {name}");
+            };
+            let message = crate::ui::errors::export_failure_message(error);
+            for extension in [".parquet", ".csv", ".tsv", ".xlsx"] {
+                assert!(message.contains(extension), "{message}");
+            }
+        });
+    }
+
+    export("report.CSV");
+    assert_eq!(
+        fs::read_to_string(dir.path().join("report.CSV")).unwrap(),
+        "column_0\r\n0.0\r\n"
+    );
+}
+
+#[test]
 fn document_title_search_and_inspector_share_the_top_row_in_narrow_windows() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("a-long-document-name-with-rows.csv");

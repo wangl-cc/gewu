@@ -47,6 +47,9 @@ pub(crate) fn export_failure_message(failure: &crate::shell::ExportFailure) -> S
         ExportFailure::Destination(error) => {
             format!("Could not choose export destination: {error}")
         }
+        ExportFailure::UnsupportedExtension => {
+            "Use a filename ending in .parquet, .csv, .tsv or .xlsx.".into()
+        }
         ExportFailure::Write(error) => message(error),
     }
 }

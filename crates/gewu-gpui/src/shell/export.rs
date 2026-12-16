@@ -35,6 +35,7 @@ pub(super) enum ExportController {
 pub(crate) enum ExportFailure {
     /// The save panel could not be shown.
     Destination(Box<dyn std::error::Error + Send + Sync>),
+    UnsupportedExtension,
     Write(gewu_core::Error),
 }
 
@@ -129,8 +130,8 @@ impl ExportController {
         Box::pin(async move {
             match receiver.await {
                 Ok(Ok(Some(path))) => Ok(Some(Destination {
-                    // A name without a known extension keeps the suggested format.
-                    format: FileType::from_path(&path).unwrap_or(format),
+                    format: FileType::from_path(&path)
+                        .ok_or(ExportFailure::UnsupportedExtension)?,
                     path,
                     compression,
                 })),
