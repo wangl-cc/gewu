@@ -14,7 +14,11 @@ fn metadata_sizes_keep_exact_bytes_and_use_decimal_units() {
 
 #[test]
 fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
-    let app = TestAppContext::single();
+    let mut app = TestAppContext::single();
+    app.set_platform_info(gpui_kit::PlatformInfo {
+        os: gpui_kit::OperatingSystem::Windows,
+        target: gpui_kit::PlatformTarget::Native,
+    });
     let dir = tempfile::tempdir().unwrap();
     let nested = dir.path().join("long-directory/".repeat(12));
     std::fs::create_dir_all(&nested).unwrap();
@@ -32,7 +36,6 @@ fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
     ui.update(|w, cx| {
         w.render_frame(cx);
         assert_eq!(w.find("info-location").label(), Some(path.as_str()));
-        #[cfg(not(target_os = "macos"))]
         assert_eq!(w.find("reveal-file").label(), Some("Show in File Manager"));
         let reveal = w.find("reveal-file").bounds();
         assert!(reveal.size.width < w.viewport_size().width / 2.);

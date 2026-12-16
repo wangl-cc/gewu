@@ -37,16 +37,14 @@ impl Services {
 }
 
 pub(crate) fn window_options(cx: &mut App) -> WindowOptions {
-    let options = sized_window(1280., 800., cx);
-    #[cfg(target_os = "macos")]
-    let options = WindowOptions {
-        titlebar: Some(TitlebarOptions {
+    let mut options = sized_window(1280., 800., cx);
+    if cx.platform_info().os == OperatingSystem::Mac {
+        options.titlebar = Some(TitlebarOptions {
             title: None,
             appears_transparent: true,
             traffic_light_position: Some(point(px(14.), px(19.))),
-        }),
-        ..options
-    };
+        });
+    }
     options
 }
 
@@ -58,8 +56,7 @@ fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
     let bounds = WindowBounds::centered(size, cx);
     WindowOptions {
         window_bounds: Some(bounds),
-        #[cfg(target_os = "linux")]
-        app_id: Some("cc.loongw.Gewu".into()),
+        app_id: (cx.platform_info().os == OperatingSystem::Linux).then(|| "cc.loongw.Gewu".into()),
         focus: true,
         ..WindowOptions::default()
     }
@@ -165,12 +162,15 @@ pub(crate) fn install_theme(appearance: ThemeAppearance, cx: &mut App) {
         preferences::Preferences,
         theme::{Theme, VisualCues},
     };
-    #[cfg(target_os = "macos")]
-    let (system_contrast, differentiate) = macos::accessibility_display_options();
-    #[cfg(windows)]
-    let (system_contrast, differentiate) = (windows::high_contrast(), false);
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let (system_contrast, differentiate) = (false, false);
+    let (system_contrast, differentiate) = match Services::get(cx) {
+        Services::Portable => (false, false),
+        #[cfg(target_os = "macos")]
+        Services::System => macos::accessibility_display_options(),
+        #[cfg(windows)]
+        Services::System => (windows::high_contrast(), false),
+        #[cfg(not(any(target_os = "macos", windows)))]
+        Services::System => (false, false),
+    };
     let prefs = Preferences::get(cx);
     let contrast = prefs.high_contrast.enabled(system_contrast);
     let cues = VisualCues::for_enhancement(contrast || differentiate);

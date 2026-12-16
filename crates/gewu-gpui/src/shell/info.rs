@@ -165,7 +165,7 @@ impl Render for FileDetails {
                         )),
                     )
                     .child(
-                        button("reveal-file", super::REVEAL_FILE_LABEL, false, cx)
+                        button("reveal-file", super::reveal_file_label(cx), false, cx)
                             .on_click(cx.listener(|this, _, _, cx| cx.reveal_path(&this.path))),
                     ),
             )

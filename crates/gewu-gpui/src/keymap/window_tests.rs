@@ -55,7 +55,7 @@ fn grid_copy_changes_leave_text_editing_and_menu_actions_intact() {
                 app.read_from_clipboard().unwrap().text().as_deref(),
                 Some("untouched")
             );
-            if cfg!(target_os = "macos") {
+            if app.read(|cx| cx.platform_info().os == gpui_kit::OperatingSystem::Mac) {
                 assert!(handled, "AppKit must not retry Edit > Copy");
             }
             if remapped {
@@ -108,7 +108,7 @@ fn grid_select_all_can_move_to_the_old_copy_key() {
         |ui, app| {
             press(ui, "right");
             let handled = press(ui, "secondary-a");
-            if cfg!(target_os = "macos") {
+            if app.read(|cx| cx.platform_info().os == gpui_kit::OperatingSystem::Mac) {
                 assert!(handled, "AppKit must not retry Edit > Select All");
             }
             let rows = |ui: &mut VisualTestContext| {

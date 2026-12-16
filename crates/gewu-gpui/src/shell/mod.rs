@@ -18,11 +18,12 @@ mod picker;
 pub(crate) use picker::PickerError;
 mod update;
 
-const REVEAL_FILE_LABEL: &str = if cfg!(target_os = "macos") {
-    "Show in Finder"
-} else {
-    "Show in File Manager"
-};
+fn reveal_file_label(cx: &App) -> &'static str {
+    match cx.platform_info().os {
+        OperatingSystem::Mac => "Show in Finder",
+        _ => "Show in File Manager",
+    }
+}
 
 gpui_kit::actions!(gewu, [
     OpenFiles,

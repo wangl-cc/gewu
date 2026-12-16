@@ -141,7 +141,7 @@ fn picker_header_choice_applies_to_eligible_files_and_parquet_offers_recovery() 
     fs::write(&csv, "first,second\n1,2\n").unwrap();
     fs::write(&tsv, "first\tsecond\n1\t2\n").unwrap();
     fs::write(&parquet, b"PAR1broken footer").unwrap();
-    let session = Session::new();
+    let session = Session::on(gpui_kit::OperatingSystem::Mac);
     session.app.update(|cx| {
         crate::shell::open_with_header(
             vec![csv, tsv, fixture("multi-sheet.xlsx"), parquet],
@@ -166,11 +166,7 @@ fn picker_header_choice_applies_to_eligible_files_and_parquet_offers_recovery() 
         assert!(!w.is_action_available(&ImportOptions, cx));
         assert!(w.try_find("header-mode").is_none());
         assert!(w.try_find("open-error-text").is_none());
-        #[cfg(not(target_os = "macos"))]
-        assert_eq!(
-            w.find("reveal-failed-file").label(),
-            Some("Show in File Manager")
-        );
+        assert_eq!(w.find("reveal-failed-file").label(), Some("Show in Finder"));
         w.click("open-error-details", cx);
         w.render_frame(cx);
         let details = w.find("open-error-text");

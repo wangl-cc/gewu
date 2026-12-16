@@ -3,7 +3,7 @@ use gpui_kit::{base::Theme, *};
 
 use super::Document;
 use crate::{
-    shell::{REVEAL_FILE_LABEL, choose_files, import::Import},
+    shell::{choose_files, import::Import, reveal_file_label},
     ui::{button, disclosure, style::RoleStyles},
 };
 
@@ -82,11 +82,10 @@ impl Document {
                     )
                     .child(recovery_button("retry-open", "Retry", false).on_click(retry))
                     .child(
-                        recovery_button("reveal-failed-file", REVEAL_FILE_LABEL, false).on_click(
-                            cx.listener(|doc, _, _, cx| {
+                        recovery_button("reveal-failed-file", reveal_file_label(cx), false)
+                            .on_click(cx.listener(|doc, _, _, cx| {
                                 cx.reveal_path(dunce::simplified(&doc.path))
-                            }),
-                        ),
+                            })),
                     ),
             )
             .child(
