@@ -215,12 +215,16 @@ fn desktop_menu_opens_the_sort_editor_and_collapses_in_narrow_windows() {
 }
 
 fn click_menu_item(ui: &mut VisualTestContext, title: &'static str, item: &str) {
-    use gpui_kit::MouseButton;
     ui.update(|w, cx| {
         w.render_frame(cx);
         w.click(title, cx);
     });
     ui.run_until_parked();
+    click_open_item(ui, item);
+}
+
+fn click_open_item(ui: &mut VisualTestContext, item: &str) {
+    use gpui_kit::MouseButton;
     ui.update(|w, cx| {
         w.render_frame(cx);
         let target = w
@@ -234,6 +238,64 @@ fn click_menu_item(ui: &mut VisualTestContext, title: &'static str, item: &str) 
         w.pointer_up(pos, MouseButton::Left, cx);
     });
     ui.run_until_parked();
+}
+
+#[test]
+fn desktop_menu_mouse_dismissal_does_not_retarget_keyboard_copy() {
+    use gpui_kit::OperatingSystem;
+
+    for os in [OperatingSystem::Windows, OperatingSystem::Linux] {
+        let session = Session::on(os);
+        session.open(vec![fixture("multi-sheet.xlsx")]);
+        let (_, mut ui) = session.viewer(0);
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("table-search", cx);
+            w.input("two", cx);
+        });
+        ui.run_until_parked();
+        for open in [true, false] {
+            ui.update(|w, cx| {
+                w.render_frame(cx);
+                w.click("Edit", cx);
+            });
+            ui.run_until_parked();
+            ui.update(|w, cx| {
+                w.render_frame(cx);
+                assert_eq!(w.try_find("popup-menu").is_some(), open);
+            });
+        }
+        // Return to the table, select its rows, then open Edit via the tab order.
+        for key in ["escape", "ctrl-a"] {
+            ui.update(|w, cx| w.press(key, cx));
+            ui.run_until_parked();
+        }
+        for _ in 0..40 {
+            ui.update(|w, cx| {
+                w.press("tab", cx);
+                w.render_frame(cx);
+            });
+            ui.run_until_parked();
+            if ui.update(|w, _| w.find("Edit").focused()) == Some(true) {
+                break;
+            }
+        }
+        ui.update(|w, cx| {
+            assert_eq!(w.find("Edit").focused(), Some(true));
+            w.press("enter", cx);
+        });
+        ui.run_until_parked();
+        click_open_item(&mut ui, "Copy");
+        assert_eq!(
+            session
+                .app
+                .read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("column_0\r\n0.0\r\n"),
+            "{os:?}"
+        );
+    }
 }
 
 #[test]

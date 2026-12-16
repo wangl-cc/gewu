@@ -114,9 +114,6 @@ pub(super) fn toolbar(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
-    // The popover takes focus before building its contents. Remember the actual
-    // target of Edit commands on mouse down, falling back to the document for keyboard access.
-    let target = window.use_keyed_state("menu-target", cx, |_, _| None::<FocusHandle>);
     // Only the top-level labels are static. Read recent paths and check marks
     // when opening the popup, not on every frame of a scrolling table.
     let labels = window.use_keyed_state("menu-labels", cx, |_, cx| {
@@ -143,8 +140,15 @@ pub(super) fn toolbar(
         .children(menus.into_iter().map(|name| {
             let label = name.clone().unwrap_or_else(|| "Menu".into());
             let fallback = fallback.clone();
+            // The popover takes focus before building its contents. Keep the mouse
+            // target only until this menu opens or the same press closes it.
+            let target = window.use_keyed_state(
+                (ElementId::from("menu-target"), label.clone()),
+                cx,
+                |_, _| None::<FocusHandle>,
+            );
             let pressed = target.clone();
-            let target = target.clone();
+            let dismissed = target.clone();
             ui::ghost_button(label.clone(), label.clone(), false, false, cx)
                 .h_control()
                 .px_2()
@@ -175,6 +179,11 @@ pub(super) fn toolbar(
                         window,
                         cx,
                     )
+                })
+                .on_open_change(move |open, _, cx| {
+                    if !open {
+                        dismissed.update(cx, |state, _| *state = None);
+                    }
                 })
         }))
 }
