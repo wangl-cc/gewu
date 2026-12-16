@@ -27,8 +27,6 @@ Requires **macOS 15 or later**.
 2. Unzip the download. You can keep **Gewu.app** in that folder or move it to **Applications**.
 3. Launch Gewu and choose a file, or use **File → Open…** (`⌘O`).
 
-The native GPUI migration is being evaluated on this branch. See the [acceptance checklist](docs/dev/native-acceptance.md) for remaining verification.
-
 Use **Gewu → Settings…** (`⌘,`) for display and copy preferences. Adjust histogram bins and scatter point limits beside their charts.
 
 For files without column headers, use **File → Import Options…**. Save the current results with **File → Export…** (`⇧⌘E`); the initial default is Parquet with Zstd compression. See [file formats](docs/spec/file-formats.md) for import and export details.

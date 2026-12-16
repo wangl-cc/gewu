@@ -49,4 +49,4 @@ When migrating later from a self-signed certificate to an Apple Developer ID cer
 
 The Updates menu stores `automatic_update_checks` and `automatic_update_install` in `settings.json`, and `last_update_check` in `state.json`. Automatic checks run at most once every 24 hours after a successful check, and retry after one hour if a check fails while Gewu is running. Manual checks are available immediately. The app calls `gewu-update check APP` to find the available version and passes that version to `gewu-update install APP EXPECTED_VERSION`. An empty successful response means there is no compatible update. Installation prints the confirmed version only after the bundle exchange succeeds. A changed offer requires another check.
 
-Before shipping, exercise an update with the actual release identity and a clean installation. The [acceptance checklist](native-acceptance.md) records those gates.
+Before shipping, exercise an update with the actual release identity and a clean installation.

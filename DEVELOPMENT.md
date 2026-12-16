@@ -41,7 +41,7 @@ pwsh -File scripts/package-windows.ps1
 
 The [packaging script](scripts/package-windows.ps1) builds the release GUI with the static MSVC runtime. It checks the executable architecture, subsystem, per-monitor DPI declaration, icon and version, then verifies the archived copies of `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The executable uses the Windows user profile for preferences and recent documents. No installer, signing, file associations or update service are included.
 
-The [Windows workflow](.github/workflows/windows.yml) runs the workspace tests, checks both GPUI backends and builds the ZIP on a Windows runner. A manual run with `visual_review` also requests [native window captures](tools/ui-capture/README.md#windows-desktop-capture). Verify the [Windows acceptance checklist](docs/dev/native-acceptance.md#windows-x64-preview) on a desktop before distributing the preview.
+The [Windows workflow](.github/workflows/windows.yml) runs the workspace tests, checks both GPUI backends and builds the ZIP on a Windows runner. A manual run with `visual_review` also requests [native window captures](tools/ui-capture/README.md#windows-desktop-capture).
 
 ## Linux Flatpak
 
@@ -75,7 +75,7 @@ scripts/package-macos.sh target/release/gewu-gpui 0.1.0 1 build/native
 open build/native/Gewu.app
 ```
 
-Check release builds with the [signing and update guide](docs/dev/app-updates.md). The [native acceptance checklist](docs/dev/native-acceptance.md) identifies which behaviors need a real window, VoiceOver, published update artifacts or physical display measurements. The test platform uses simulated drawing and input; measure rendering in a release application on the target display.
+Check release builds with the [signing and update guide](docs/dev/app-updates.md). The test platform uses simulated drawing and input; measure rendering in a release application on the target display.
 
 ## Measure scrolling
 

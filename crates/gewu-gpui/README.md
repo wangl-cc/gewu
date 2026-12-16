@@ -27,9 +27,9 @@ target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 fullscreen
 
 The example above uses the distribution CPU target for Apple Silicon. On Intel use the `x86_64-apple-darwin` target and `-Ctarget-cpu=x86-64` and run the corresponding binary on an Intel Mac.
 
-Keep the benchmark window active, visible and unobstructed. The windowed dimensions refer to the grid, including its header and scrollbars. The driver fits the production document into a whole-point native window and places any fractional-point remainder outside the document. It checks the resulting grid size from the painted scene. Fullscreen covers the display with a borderless native window and checks the content size against the display bounds. The driver reports the grid and outer content sizes, backing scale, display period, row height and fully visible rows and columns. The application uses its default table style and fitted widths. Record the cell counts when comparing with the fixed-width AppKit benchmark.
+Keep the benchmark window active, visible and unobstructed. The windowed dimensions refer to the grid, including its header and scrollbars. The driver fits the production document into a whole-point native window and places any fractional-point remainder outside the document. It checks the resulting grid size from the painted scene. Fullscreen covers the display with a borderless native window and checks the content size against the display bounds. The driver reports the grid and outer content sizes, backing scale, display period, row height and fully visible rows and columns. The application uses its default table style and fitted widths.
 
-The driver allows five seconds for the window to settle before sampling the idle grid for the specified duration. It then scrolls once per native display callback. Each workload starts at row zero and gets one second of warmup. The steps are +1 row, +37 rows and the AppKit baseline's seeded random jumps. The report gives paint cadence in frames per second, intervals between paint completions, and time from render start through canvas paint. Both time series report p50/p95/p99/max in milliseconds. GPU presentation time is outside the render measurement.
+The driver allows five seconds for the window to settle before sampling the idle grid for the specified duration. It then scrolls once per native display callback. Each workload starts at row zero and gets one second of warmup. The steps are +1 row, +37 rows and seeded random jumps. The report gives paint cadence in frames per second, intervals between paint completions, and time from render start through canvas paint. Both time series report p50/p95/p99/max in milliseconds. GPU presentation time is outside the render measurement.
 
 Replay the workloads separately to check rasterized cells and their row numbers. The count is frames per workload. To cover every scroll position from a particular timed run, pass the largest `submitted` count in its output. This includes warmup. The optional final path saves the first frame, the first seeded jump and the result of a pointer drag as PNGs (`table.png`, `table.jump.png` and `table.selection.png` in the example).
 
@@ -46,4 +46,16 @@ To sample process resources under the same workload, run the example through the
 python3 crates/gewu-gpui/examples/scroll/resources.py target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 1280 800
 ```
 
-Use `--no-default-features` on the Cargo build command to repeat with the GPUI Pre backend. The [acceptance checklist](../../docs/dev/native-acceptance.md) holds the release targets and the latest measurements.
+Use `--no-default-features` on the Cargo build command to repeat with the GPUI Pre backend.
+
+## Performance targets
+
+Targets use the two-million-row, 28-column Parquet file from `gewu-data-gen` and the scroll driver above. Frame time is render start to canvas paint. Report the revision, machine, display and percentiles of a run in its commit or pull request.
+
+| Check | Target |
+| --- | --- |
+| 1280×800 grid, gpui-fast | 60 fps in all three workloads with no blank cells. Slow-scroll p50 ≤ 2 ms, random-jump p50 ≤ 4 ms. |
+| M4, 4K fullscreen | Steady 60 fps in all three workloads with no blank cells. Random-jump p95 ≤ 6 ms. |
+| 120 Hz MacBook Pro, fullscreen | Random-jump p95 ≤ 8.3 ms. |
+| Slower Mac, such as a base M1 | 60 fps. |
+| Resources at rest | 0% CPU and GPU. |
