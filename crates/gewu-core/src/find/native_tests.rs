@@ -127,6 +127,59 @@ fn temporal_search_keeps_native_units_and_pre_epoch_values() {
 }
 
 #[test]
+fn timestamp_prefixes_follow_the_local_clock_across_dst() {
+    let instants: ArrayRef = Arc::new(StringArray::from(vec![
+        Some("2024-11-03T04:59:59.999Z"),
+        Some("2024-11-03T05:15:00Z"),
+        Some("2024-11-03T05:16:00Z"),
+        Some("2024-11-03T06:15:59.999Z"),
+        Some("2024-11-03T07:00:00Z"),
+        Some("2024-03-10T06:59:59.999Z"),
+        Some("2024-03-10T07:00:00Z"),
+        None,
+    ]));
+    for unit in [
+        TimeUnit::Second,
+        TimeUnit::Millisecond,
+        TimeUnit::Microsecond,
+        TimeUnit::Nanosecond,
+    ] {
+        let data_type = DataType::Timestamp(unit, Some("America/New_York".into()));
+        check_queries(cast(&instants, &data_type).unwrap(), &[
+            ("2024-11-03 01:15", vec![1, 3]),
+            ("2024-11-03 00", vec![0]),
+            ("2024-11-03 01", vec![1, 2, 3]),
+            ("2024-11-03", vec![0, 1, 2, 3, 4]),
+            ("2024-03-10 01", vec![5]),
+            ("2024-03-10 02", vec![]),
+            ("2024-03-10 03", vec![6]),
+        ]);
+    }
+    // Lord Howe skips only the first half of this hour.
+    let instants: ArrayRef = Arc::new(StringArray::from(vec![
+        "2024-10-05T15:29:59Z",
+        "2024-10-05T15:30:00Z",
+        "2024-10-05T16:00:00Z",
+    ]));
+    let data_type = DataType::Timestamp(TimeUnit::Second, Some("Australia/Lord_Howe".into()));
+    check_queries(cast(&instants, &data_type).unwrap(), &[(
+        "2024-10-06 02",
+        vec![1],
+    )]);
+}
+
+#[test]
+fn timestamp_prefixes_intersect_the_native_range() {
+    use arrow::array::TimestampNanosecondArray;
+    let array = TimestampNanosecondArray::from(vec![i64::MIN, 0, i64::MAX]);
+    check_queries(Arc::new(array), &[
+        ("1677", vec![0]),
+        ("2262", vec![2]),
+        ("9999", vec![]),
+    ]);
+}
+
+#[test]
 fn time_of_day_search_names_a_period() {
     let times: ArrayRef = Arc::new(StringArray::from(vec![
         Some("00:00:00"),

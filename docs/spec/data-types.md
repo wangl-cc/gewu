@@ -46,7 +46,7 @@ Dates describe calendar days; times describe a time of day; timestamps describe 
 | Timestamp | `2024-03-15 10:30` | That minute, in the column's time zone where present. |
 | Time | `10:30` | That minute of the day. |
 
-Timestamp Find accepts a space or `T` between the date and time. Explicit equality and range endpoints are individual values, not the periods used by Find. File readers have their own recognition rules: see [CSV/TSV](file-formats.md#csv-and-tsv) and [XLSX](file-formats.md#xlsx).
+Timestamp Find accepts a space or `T` between the date and time. When the local clock repeats a minute, Find matches both occurrences. A skipped minute matches no rows. Explicit equality and range endpoints are individual values, not the periods used by Find. File readers have their own recognition rules: see [CSV/TSV](file-formats.md#csv-and-tsv) and [XLSX](file-formats.md#xlsx).
 
 Durations represent elapsed time rather than calendar instants. Duration Find accepts an integer in the column's stored unit. Calendar intervals are a separate kind and are not treated as ordered scalar values for range filtering.
 

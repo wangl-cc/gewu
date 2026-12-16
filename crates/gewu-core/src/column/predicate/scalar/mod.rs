@@ -27,7 +27,7 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predi
         }
         Boolean => boolean(text).map(|target| bool_predicate(array, target)),
         Date32 | Date64 | Time32(_) | Time64(_) | Timestamp(..) | Duration(_) => {
-            return temporal::search(array, text);
+            temporal::search(array, text)
         }
         _ => {
             return Err(crate::InternalError::Invariant(format!(
