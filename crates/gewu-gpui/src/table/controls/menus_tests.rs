@@ -1,9 +1,12 @@
 use gpui_kit::{Modifiers, test::TestWindowExt};
 
 use super::{TableWindow, click, window};
-use crate::table::{
-    columns::fixture::col,
-    controls::{Panel, menus::menu_item},
+use crate::{
+    table::{
+        columns::fixture::col,
+        controls::{Panel, menus::menu_item},
+    },
+    ui_fixture::click_open_item,
 };
 
 #[test]
@@ -52,7 +55,7 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     assert_eq!(w.clipboard().as_deref(), Some(text.as_str()));
 
     open_menu(&mut w);
-    w.ui.update(|window, cx| window.within("popup-menu").click(2usize, cx));
+    click_open_item(&mut w.ui, "View Cell…");
     w.settle();
     assert!(w.read(|table| matches!(
         &table.controls.panel,
@@ -175,17 +178,12 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
     let mut w = window();
     w.click(w.cell(0, 0), Modifiers::default());
     let score = w.read(|t| t.data.columns[col(1)].id);
-    // Rows in the header menu, counting separators.
-    let choose = |w: &mut TableWindow, row: usize, label: &str| {
+    let choose = |w: &mut TableWindow, label: &str| {
         open_header_menu_at(w, 1);
-        w.ui.update(|window, cx| {
-            let item = window.within("popup-menu").within(row).find("menu-content");
-            assert_eq!(item.value(), Some(label));
-            window.within("popup-menu").click(row, cx);
-        });
+        click_open_item(&mut w.ui, label);
         w.settle();
     };
-    choose(&mut w, 1, "Sort Descending");
+    choose(&mut w, "Sort Descending");
     assert_eq!(
         w.read(|t| t
             .data
@@ -196,11 +194,11 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
             .collect::<Vec<_>>()),
         [(score, true)]
     );
-    choose(&mut w, 2, "Clear Column Sort");
+    choose(&mut w, "Clear Column Sort");
     assert!(w.read(|t| t.data.applied_query().sorts.is_empty()));
-    choose(&mut w, 7, "Analyze Column");
+    choose(&mut w, "Analyze Column");
     w.ui.update(|window, _| assert_eq!(window.find("Inspect column").value(), Some("score")));
-    choose(&mut w, 10, "Hide Column");
+    choose(&mut w, "Hide Column");
     assert!(w.read(|t| t.data.columns.position(score).is_none()));
     w.ui.update(|window, cx| {
         assert!(window.try_find("table-dialog").is_none());
@@ -215,7 +213,7 @@ fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
     w.click(w.header(0), Modifiers::default());
     for key in ["escape", "enter"] {
         open_header_menu(&mut w);
-        w.ui.update(|window, cx| window.within("popup-menu").click(10usize, cx));
+        click_open_item(&mut w.ui, "Hide Column");
         w.settle();
         w.ui.update(|window, _| {
             assert_eq!(window.find("dialog-title").label(), Some("Hide “group”?"));

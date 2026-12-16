@@ -26,26 +26,12 @@ fn action(w: &mut TableWindow, action: impl Action) {
     w.settle();
 }
 
-/// The commands of a column's context menu in the Columns dialog, in menu order.
-#[derive(Clone, Copy)]
-enum ColumnMove {
-    Up,
-    Down,
-    ToTop,
-    ToBottom,
-}
-
 /// Choose `command` from the context menu of `column`'s row in the Columns dialog.
-fn move_column(w: &mut TableWindow, column: gewu_core::ColumnId, command: ColumnMove) {
+fn move_column(w: &mut TableWindow, column: gewu_core::ColumnId, command: &str) {
     let raw = column.into_raw() as usize;
     w.ui.update(|window, cx| window.right_click(("column-rule", raw), cx));
     w.settle();
-    w.ui.update(|window, cx| {
-        window
-            .within("popup-menu")
-            .within(command as usize)
-            .click("menu-content", cx)
-    });
+    crate::ui_fixture::click_open_item(&mut w.ui, command);
     w.settle();
 }
 
@@ -126,7 +112,7 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
     });
     action(&mut w, ManageColumns);
     let score = w.read(|t| t.data.columns.ids()[1]);
-    move_column(&mut w, score, ColumnMove::Up);
+    move_column(&mut w, score, "Move Up");
     click(&mut w, "close-dialog");
     assert_eq!(w.selection().unwrap().head.column, col(0));
     w.ui.update(|window, _| {

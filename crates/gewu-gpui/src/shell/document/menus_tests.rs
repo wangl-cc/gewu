@@ -1,12 +1,12 @@
 use std::path::PathBuf;
 
-use gpui_kit::{
-    Action, App, OwnedMenuItem, VisualTestContext, px,
-    test::{TestEventExt, TestQueryExt, TestWindowExt},
-};
+use gpui_kit::{Action, App, OwnedMenuItem, VisualTestContext, px, test::TestWindowExt};
 
 use super::{Session, displayed_rows, fixture};
-use crate::shell::{ClearRecent, Documents, GetInfo, ImportOptions};
+use crate::{
+    shell::{ClearRecent, Documents, GetInfo, ImportOptions},
+    ui_fixture::click_open_item,
+};
 
 fn menu_item(cx: &App, menu: &str, title: &str) -> (Box<dyn Action>, bool) {
     let menu = cx
@@ -221,23 +221,6 @@ fn click_menu_item(ui: &mut VisualTestContext, title: &'static str, item: &str) 
     });
     ui.run_until_parked();
     click_open_item(ui, item);
-}
-
-fn click_open_item(ui: &mut VisualTestContext, item: &str) {
-    use gpui_kit::MouseButton;
-    ui.update(|w, cx| {
-        w.render_frame(cx);
-        let target = w
-            .elements()
-            .into_iter()
-            .find(|e| e.label() == Some(item))
-            .unwrap();
-        let pos = target.bounds().center();
-        w.pointer_move(pos, None, cx);
-        w.pointer_down(pos, MouseButton::Left, cx);
-        w.pointer_up(pos, MouseButton::Left, cx);
-    });
-    ui.run_until_parked();
 }
 
 #[test]

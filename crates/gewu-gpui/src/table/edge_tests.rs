@@ -543,13 +543,7 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     w.settle();
     w.ui.update(|window, cx| window.right_click(("column-rule", note), cx));
     w.settle();
-    // Move Up
-    w.ui.update(|window, cx| {
-        window
-            .within("popup-menu")
-            .within(0usize)
-            .click("menu-content", cx)
-    });
+    crate::ui_fixture::click_open_item(&mut w.ui, "Move Up");
     w.settle();
     let head = w.selection().unwrap().head;
     assert_eq!((head.row.0, head.column.index()), (2, 1));

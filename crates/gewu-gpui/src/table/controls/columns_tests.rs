@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use gpui_kit::{ElementId, Modifiers, test::TestWindowExt};
 
-use super::{ColumnMove, TableWindow, action, click, move_column, tab_to, window};
+use super::{TableWindow, action, click, move_column, tab_to, window};
 use crate::{
     actions::{EditFilter, ManageColumns},
     table::columns::fixture::col,
@@ -99,7 +99,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     w.keys("enter");
     assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
     let view = w.read(|t| t.data.view().clone());
-    move_column(&mut w, ids[1], ColumnMove::Down);
+    move_column(&mut w, ids[1], "Move Down");
     w.ui.update(|window, _| {
         assert_eq!(window.find("all-columns").indeterminate(), Some(true));
     });
@@ -214,7 +214,7 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
 
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", note));
-    move_column(&mut w, ids[1], ColumnMove::Up);
+    move_column(&mut w, ids[1], "Move Up");
     assert_eq!(w.read(|t| t.data.columns.ids()[..2].to_vec()), [
         ids[1], ids[0]
     ]);
@@ -371,12 +371,12 @@ fn column_rows_reorder_from_the_keyboard_and_their_menu() {
     w.keys("alt-up");
     assert_eq!(order(&w), [ids[1], ids[0], ids[2]]);
     w.ui.update(|window, _| assert_eq!(window.find(group).focused(), Some(true)));
-    move_column(&mut w, ids[2], ColumnMove::ToTop);
+    move_column(&mut w, ids[2], "Move to Top");
     assert_eq!(order(&w), [ids[2], ids[1], ids[0]]);
     // Moving the first row up is unavailable.
-    move_column(&mut w, ids[2], ColumnMove::Up);
+    move_column(&mut w, ids[2], "Move Up");
     assert_eq!(order(&w), [ids[2], ids[1], ids[0]]);
-    move_column(&mut w, ids[2], ColumnMove::ToBottom);
+    move_column(&mut w, ids[2], "Move to Bottom");
     assert_eq!(order(&w), [ids[1], ids[0], ids[2]]);
 }
 

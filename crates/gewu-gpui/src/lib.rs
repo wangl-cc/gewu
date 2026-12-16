@@ -22,6 +22,9 @@ mod table;
 mod theme;
 mod ui;
 
+#[cfg(test)]
+mod ui_fixture;
+
 #[cfg(feature = "ui-capture")]
 #[doc(hidden)]
 pub mod capture;
