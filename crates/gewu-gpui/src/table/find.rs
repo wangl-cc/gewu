@@ -4,7 +4,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use gewu_app::find::{FindSession, FindStatus, FindWork};
+use gewu_app::find::{FindSession, FindStatus, FindWork, MatchCount};
 use gewu_core::{CellMatch, ColumnId, OrderedView, ViewRow};
 use gpui_kit::{
     base::input::{Input, InputEvent, InputState},
@@ -252,16 +252,16 @@ impl Render for FindController {
             FindStatus::At { wrapped: true, .. } => Some("Wrapped".into()),
             _ => None,
         };
-        let count = self.session.count().map(|position| match position {
-            Some((current, total)) => {
-                let current = crate::ui::messages::format_count(current);
+        let count = self.session.count().map(|count| match count {
+            MatchCount::At { position, total } => {
+                let current = crate::ui::messages::format_count(position);
                 let total = crate::ui::messages::format_count(total);
                 (
                     format!("{current}/{total}"),
                     format!("Match {current} of {total}"),
                 )
             }
-            None => ("…".into(), "Counting matches".into()),
+            MatchCount::Counting => ("…".into(), "Counting matches".into()),
         });
         let trigger = div()
             .flex_1()

@@ -142,6 +142,15 @@ impl Drop for Count {
     }
 }
 
+/// Where the current match falls among all matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchCount {
+    /// The background count has not finished.
+    Counting,
+    /// The one-based position of the current match and the number of matches.
+    At { position: u64, total: u64 },
+}
+
 /// Matching cells per (column, block), each sharing the bitmap of the read that found them.
 #[derive(Default)]
 struct Highlights(HashMap<(ColumnId, u64), (ViewRow, Rc<ColumnHighlight>)>);
@@ -312,18 +321,20 @@ impl FindSession {
         matches!(self.navigation, Navigation::Running { .. }) || self.current().is_some()
     }
 
-    /// The current match's position among all matches and their total, once counted.
-    /// `Some(None)` while counting.
-    pub fn count(&self) -> Option<Option<(u64, u64)>> {
+    /// The current match's place among all matches; `None` without a current match.
+    pub fn count(&self) -> Option<MatchCount> {
         let count = self.count.as_ref()?;
         let Some(FindCounts { through, total }) = count.start else {
-            return Some(None);
+            return Some(MatchCount::Counting);
         };
         if through == 0 || total == 0 {
             return None;
         }
         let zero_based = (i128::from(through - 1) + count.movement).rem_euclid(i128::from(total));
-        Some(Some((zero_based as u64 + 1, total)))
+        Some(MatchCount::At {
+            position: zero_based as u64 + 1,
+            total,
+        })
     }
 
     /// `None` means the background search has not classified this cell yet.

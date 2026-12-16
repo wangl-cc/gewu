@@ -2,7 +2,7 @@ use std::{io::Write, sync::Arc};
 
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
-use super::{step, FindSession, FindStatus, Highlights};
+use super::{step, FindSession, FindStatus, Highlights, MatchCount};
 
 /// An open session over `name` rows of a single text column.
 fn session(values: &[&str]) -> (FindSession, ColumnId) {
@@ -98,7 +98,7 @@ fn the_count_follows_navigation_from_its_starting_match_and_wraps() {
     let typed = type_text(&mut find, "hit");
     let work = find.step_finished(typed);
     let count = work.count.unwrap();
-    assert_eq!(find.count(), Some(None));
+    assert_eq!(find.count(), Some(MatchCount::Counting));
     let work = find.step(1);
     find.step_finished(work.step.unwrap().run());
     let work = find.step(1);
@@ -107,14 +107,26 @@ fn the_count_follows_navigation_from_its_starting_match_and_wraps() {
         Some(at(2, column))
     );
     find.count_finished(count.run());
-    assert_eq!(find.count(), Some(Some((3, 3))));
+    assert_eq!(
+        find.count(),
+        Some(MatchCount::At {
+            position: 3,
+            total: 3
+        })
+    );
     let work = find.step(1);
     find.step_finished(work.step.unwrap().run());
     assert!(matches!(find.status(), FindStatus::At {
         wrapped: true,
         ..
     }));
-    assert_eq!(find.count(), Some(Some((1, 3))));
+    assert_eq!(
+        find.count(),
+        Some(MatchCount::At {
+            position: 1,
+            total: 3
+        })
+    );
 }
 
 #[test]
