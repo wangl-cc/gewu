@@ -8,6 +8,9 @@ on:
       - 'tools/**'
       - 'assets/macos/**'
       - 'scripts/package-macos.sh'
+      - 'scripts/app-version.sh'
+      - 'scripts/build-macos.sh'
+      - 'scripts/check-clippy.sh'
       - 'docs/spec/shortcuts.md'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -24,6 +27,9 @@ on:
       - 'tools/**'
       - 'assets/macos/**'
       - 'scripts/package-macos.sh'
+      - 'scripts/app-version.sh'
+      - 'scripts/build-macos.sh'
+      - 'scripts/check-clippy.sh'
       - 'docs/spec/shortcuts.md'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -77,9 +83,7 @@ jobs:
       - name: Configure Rust cache
         uses: Swatinem/rust-cache@v2
       - name: Lint Rust sources
-        run: |
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+        run: scripts/check-clippy.sh --workspace
       - name: Check Rust documentation
         env:
           RUSTDOCFLAGS: -D warnings
@@ -138,9 +142,7 @@ jobs:
           sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev mesa-vulkan-drivers fonts-dejavu-core
       - name: Lint Linux desktop code on both GPUI backends
         if: runner.os == 'Linux'
-        run: |
-          cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --all-targets -- -D warnings
-          cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+        run: scripts/check-clippy.sh -p gewu-gpui -p gewu-ui-capture
       - name: Test GPUI workflows on Linux
         if: runner.os == 'Linux'
         run: cargo test --locked -p gewu-gpui
@@ -171,9 +173,7 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: '15.0'
           RUSTFLAGS: -Ctarget-cpu=apple-m1
         run: |
-          cargo build --locked -p gewu-gpui
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "gewu-gpui") | .version')
-          scripts/package-macos.sh target/debug/gewu-gpui "$version" "$GITHUB_RUN_NUMBER" build/preview
+          scripts/build-macos.sh debug "$GITHUB_RUN_NUMBER" build/preview
           ditto -c -k --sequesterRsrc --keepParent build/preview/Gewu.app build/preview/Gewu-macos-arm64.zip
       - uses: actions/upload-artifact@v7
         if: runner.os == 'macOS'

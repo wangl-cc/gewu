@@ -29,10 +29,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build and verify local bundle
         run: |
-          cargo build --locked --release -p gewu-gpui
-          version=$(cargo metadata --locked --no-deps --format-version 1 |
-            jq -er '.packages[] | select(.name == "gewu-gpui") | .version')
-          scripts/package-macos.sh target/release/gewu-gpui "$version" "$GITHUB_RUN_NUMBER" build/native
+          scripts/build-macos.sh release "$GITHUB_RUN_NUMBER" build/native
           app=build/native/Gewu.app
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = cc.loongw.Gewu
           test -s "$app/Contents/Resources/Gewu.icns"
@@ -65,8 +62,7 @@ jobs:
             echo '::error::Expected a stable version tag: vX.Y.Z'
             exit 1
           fi
-          version="$(cargo metadata --locked --no-deps --format-version 1 |
-            jq -er '.packages[] | select(.name == "gewu-gpui") | .version')"
+          version=$(scripts/app-version.sh)
           if [[ "$RELEASE_TAG" != "v$version" ]]; then
             echo "::error::Tag $RELEASE_TAG does not match Cargo version $version"
             exit 1
@@ -118,10 +114,7 @@ jobs:
           SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
           ARCH: ${{ matrix.arch }}
         run: |
-          : "${SIGNING_IDENTITY:?Configure SIGNING_IDENTITY}"
-          cargo build --locked --release -p gewu-gpui -p gewu-update
-          binaries="target/$CARGO_BUILD_TARGET/release"
-          scripts/package-macos.sh "$binaries/gewu-gpui" "${RELEASE_TAG#v}" "$BUILD_NUMBER" build/native "$binaries/gewu-update"
+          scripts/build-macos.sh distribution "$BUILD_NUMBER" build/native
           lipo build/native/Gewu.app/Contents/MacOS/Gewu -verify_arch "$ARCH"
           lipo build/native/Gewu.app/Contents/Helpers/gewu-update -verify_arch "$ARCH"
       - name: Notarize and staple app

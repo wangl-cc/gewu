@@ -17,8 +17,7 @@ The default app uses gpui-fast. To build the gpui-pre backend, pass `--no-defaul
 cargo test --locked --workspace
 cargo test --locked -p gewu-gpui --example scroll
 cargo check --locked -p gewu-gpui --no-default-features --all-targets
-cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+scripts/check-clippy.sh --workspace
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
@@ -67,11 +66,10 @@ The [Flatpak workflow](.github/workflows/flatpak.yml) builds an x86-64 bundle, i
 
 ## Package and verify
 
-Assemble an ad-hoc signed local app on a Mac with Xcode and Icon Composer support. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
+Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 
 ```sh
-MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo build --locked --release -p gewu-gpui
-scripts/package-macos.sh target/release/gewu-gpui 0.1.0 1 build/native
+MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-macos.sh release 1 build/native
 open build/native/Gewu.app
 ```
 

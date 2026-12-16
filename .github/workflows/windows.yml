@@ -14,6 +14,7 @@ on:
       - 'tools/**'
       - 'assets/windows/**'
       - 'scripts/package-windows.ps1'
+      - 'scripts/check-clippy.sh'
       - 'docs/spec/shortcuts.md'
       - 'Cargo.*'
       - 'clippy.toml'
@@ -25,6 +26,7 @@ on:
       - 'tools/**'
       - 'assets/windows/**'
       - 'scripts/package-windows.ps1'
+      - 'scripts/check-clippy.sh'
       - 'docs/spec/shortcuts.md'
       - 'Cargo.*'
       - 'clippy.toml'
@@ -54,10 +56,8 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Check both GPUI backends
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+        shell: bash
+        run: scripts/check-clippy.sh --workspace
       - name: Test models, tools and GPUI workflows
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
