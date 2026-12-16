@@ -20,7 +20,9 @@ Float16, Float32 and Float64 Find uses the precision of the input:
 | `3` | `[2.5, 3.5)` |
 | `1e3` | `[500, 1500)` |
 
-The lower edge is included and the upper edge is excluded. Matching also includes the exact parsed target, so a precision interval that collapses at the column's floating-point resolution still finds that value. Find accepts `nan` and `inf`. Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN option, so a column never shows duplicate zero or NaN choices.
+Find computes both edges in decimal and converts them to the column's floating-point type. The lower edge is included and the upper edge is excluded. For example, the stored value of `0.35` matches `0.4` and is excluded from `0.3`. Find also includes the target parsed in the column's type, even when the interval collapses at that resolution. Only an explicit infinity query matches infinity. Find accepts `nan` and `inf`.
+
+Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN option, so a column never shows duplicate zero or NaN choices.
 
 Explicit equality parses to the native floating-point type, including Float32 rounding for a Float32 column. Range filters use inclusive endpoints without widening them to the input precision.
 

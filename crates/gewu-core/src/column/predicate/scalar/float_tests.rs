@@ -45,6 +45,16 @@ fn search_preserves_target_when_interval_collapses() {
 }
 
 #[test]
+fn adjacent_intervals_meet_at_the_cut_between_representable_neighbors() {
+    for (left, cut, right) in [("0.3", 0.35_f64, "0.4"), ("1.1", 1.15, "1.2")] {
+        for value in [cut.next_down(), cut, cut.next_up()] {
+            assert_eq!(matches(left, value), value < cut);
+            assert_eq!(matches(right, value), value >= cut);
+        }
+    }
+}
+
+#[test]
 fn search_preserves_precision_and_half_open_boundaries() {
     assert!(matches("1.2", 1.23));
     assert!(!matches("1.20", 1.23));

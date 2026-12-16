@@ -13,37 +13,51 @@ use crate::{
     },
 };
 
+/// Parse at the column's resolution before widening for comparison. In
+/// particular, going through f64 first can double-round a Float32 target.
+fn native(data_type: &DataType, text: &str) -> Option<f64> {
+    use arrow::compute::kernels::cast_utils::Parser;
+
+    match data_type {
+        DataType::Float16 => Float16Type::parse(text).map(f64::from),
+        DataType::Float32 => text.parse::<f32>().ok().map(f64::from),
+        DataType::Float64 => text.parse().ok(),
+        _ => unreachable!("float dispatch"),
+    }
+}
+
+fn explicit_infinity(text: &str) -> bool {
+    let magnitude = text.strip_prefix(['+', '-']).unwrap_or(text);
+    magnitude.eq_ignore_ascii_case("inf") || magnitude.eq_ignore_ascii_case("infinity")
+}
+
 pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a>> {
-    let value: f64 = text.parse().ok()?;
-    if value.is_nan() {
+    let ty = array.data_type();
+    let target = native(ty, text)?;
+    if target.is_nan() {
         return Some(nan(array));
     }
-    if value.is_infinite()
-        && !matches!(
-            text.to_ascii_lowercase().as_str(),
-            "inf" | "+inf" | "-inf" | "infinity" | "+infinity" | "-infinity"
-        )
-    {
-        return None;
+    if target.is_infinite() {
+        if explicit_infinity(text) {
+            return Some(bound_range(array, target, target));
+        }
+        // An interval centered outside a narrow column can still overlap it.
+        if text.parse::<f64>().ok()?.is_infinite() {
+            return None;
+        }
     }
-    if value.is_infinite() {
-        return Some(bound_range(array, value, value));
-    }
-    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
-        Some((m, e)) => (m, e.parse::<i64>().ok()?),
-        None => (text, 0),
-    };
-    let decimals = mantissa.split_once('.').map_or(0, |(_, d)| d.len() as i64);
-    // Saturate only the exponent calculation, never the target. Very tiny
-    // precision produces the exact parsed value, including at zero.
-    let power = exponent
-        .saturating_sub(decimals)
-        .clamp(i32::MIN as i64, i32::MAX as i64) as i32;
-    let half = 0.5 * 10f64.powi(power);
+
+    // Adjacent queries must round the same decimal edge to the same cut.
+    // Convert [lo, hi) to inclusive comparison bounds only after that step.
+    let (lo, hi) = crate::scalar::decimal::Literal::parse(text)?.search_interval()?;
+    let lo = native(ty, &lo.filter_text())?;
+    let hi = native(ty, &hi.filter_text())?;
+    // Keep the parsed target when the interval collapses, but never turn
+    // numeric overflow into a match for an infinity stored in the column.
     Some(bound_range(
         array,
-        (value - half).min(value),
-        (value + half).next_down().max(value),
+        lo.min(target).max(f64::MIN),
+        hi.next_down().max(target).min(f64::MAX),
     ))
 }
 
@@ -114,57 +128,19 @@ pub(super) fn nan(array: &ArrayRef) -> Predicate<'_> {
 }
 
 pub(super) fn equals<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
-    let target = parse(array.data_type(), text)?;
-    if target.is_infinite()
-        && !matches!(
-            text.to_ascii_lowercase().as_str(),
-            "inf" | "+inf" | "-inf" | "infinity" | "+infinity" | "-infinity"
-        )
-    {
+    let target =
+        native(array.data_type(), text).ok_or_else(|| crate::FilterError::InvalidValue {
+            value: text.into(),
+            expected: array.data_type().clone(),
+            reason: crate::ValueParseError::InvalidSyntax,
+        })?;
+    if target.is_infinite() && !explicit_infinity(text) {
         return Ok(Predicate::empty());
     }
     if target.is_nan() {
         return Ok(nan(array));
     }
-    // Equality parses to the native representation, unlike a search interval
-    // or an inclusive range endpoint. No stored array is cast.
-    let original = target;
-    let target = match array.data_type() {
-        DataType::Float16 => {
-            use arrow::compute::kernels::cast_utils::Parser;
-            let value =
-                Float16Type::parse(text).ok_or_else(|| crate::FilterError::InvalidValue {
-                    value: text.into(),
-                    expected: DataType::Float16,
-                    reason: crate::ValueParseError::InvalidSyntax,
-                })?;
-            f64::from(value)
-        }
-        DataType::Float32 => {
-            f64::from(
-                text.parse::<f32>()
-                    .map_err(|_| crate::FilterError::InvalidValue {
-                        value: text.into(),
-                        expected: DataType::Float32,
-                        reason: crate::ValueParseError::InvalidSyntax,
-                    })?,
-            )
-        }
-        DataType::Float64 => target,
-        _ => unreachable!("float dispatch"),
-    };
-    if original.is_finite() && !target.is_finite() {
-        return Ok(Predicate::empty());
-    }
     Ok(bound_range(array, target, target))
-}
-
-fn parse(data_type: &DataType, text: &str) -> Result<f64> {
-    text.parse().map_err(|_| crate::FilterError::InvalidValue {
-        value: text.into(),
-        expected: data_type.clone(),
-        reason: crate::ValueParseError::InvalidSyntax,
-    })
 }
 
 #[cfg(test)]

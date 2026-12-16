@@ -60,6 +60,43 @@ fn integer_search_keeps_native_bounds_and_nulls() {
 }
 
 #[test]
+fn neighboring_float_queries_share_decimal_edges_at_every_width() {
+    use arrow::array::Float64Array;
+
+    let values: ArrayRef = Arc::new(Float64Array::from(vec![0.35, 1.15, -0.35, -1.15]));
+    for ty in [DataType::Float16, DataType::Float32, DataType::Float64] {
+        check_queries(cast(&values, &ty).unwrap(), &[
+            ("0.3", vec![]),
+            ("0.4", vec![0]),
+            ("1.1", vec![]),
+            ("1.2", vec![1]),
+            ("-0.4", vec![]),
+            ("-0.3", vec![2]),
+            ("-12e-1", vec![]),
+            ("-11e-1", vec![3]),
+        ]);
+    }
+}
+
+#[test]
+fn narrow_float_find_keeps_the_native_target_without_matching_overflow() {
+    let values: ArrayRef = Arc::new(Float32Array::from(vec![
+        1.23,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ]));
+    for ty in [DataType::Float16, DataType::Float32] {
+        check_queries(cast(&values, &ty).unwrap(), &[
+            ("1.23000000", vec![0]),
+            ("1e100", vec![]),
+            ("-1e100", vec![]),
+            ("inf", vec![1]),
+            ("-inf", vec![2]),
+        ]);
+    }
+}
+
+#[test]
 fn float_search_keeps_precision_and_special_values_at_every_width() {
     let values: ArrayRef = Arc::new(Float32Array::from(vec![
         Some(-1.23),
