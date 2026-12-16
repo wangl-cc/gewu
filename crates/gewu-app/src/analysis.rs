@@ -57,7 +57,10 @@ impl<K: Eq + Hash, P: PartialEq, V> Slots<K, P, V> {
 
 type ScatterParams = (Option<ColumnId>, ColumnId, u32, AxisScale, AxisScale);
 
-/// Cached analyses of a single filtered row set. Failed computations can be retried.
+/// Cached analyses of a single filtered row set. Each method runs the Core scan on the
+/// calling thread, so call it off the UI thread. A caller asking for the same column and
+/// parameters as a running scan blocks until that scan finishes and shares its result;
+/// a failed scan caches nothing, so the next request computes again.
 pub struct Analyses {
     pub(super) rows: Arc<FilteredView>,
     count_nulls: Slots<ColumnId, (), u64>,
