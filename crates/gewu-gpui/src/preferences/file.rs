@@ -86,7 +86,7 @@ fn decode(file: &SettingsFile) -> Preferences {
         font_size: file
             .font_size
             .filter(|v| v.is_finite())
-            .map_or(d.font_size, |v| v.clamp(10., 20.)),
+            .map_or(d.font_size, |v| v.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)),
         row_height: file
             .row_height
             .filter(|v| ROW_HEIGHTS.contains(v))
@@ -96,9 +96,9 @@ fn decode(file: &SettingsFile) -> Preferences {
         copy_includes_headers: file
             .copy_includes_headers
             .unwrap_or(d.copy_includes_headers),
-        statistics_digits: file
-            .statistics_digits
-            .map_or(d.statistics_digits, |v| v.clamp(3, 15)),
+        statistics_digits: file.statistics_digits.map_or(d.statistics_digits, |v| {
+            v.clamp(MIN_STATISTICS_DIGITS, MAX_STATISTICS_DIGITS)
+        }),
         remember_export_format: file
             .remember_export_format
             .unwrap_or(d.remember_export_format),

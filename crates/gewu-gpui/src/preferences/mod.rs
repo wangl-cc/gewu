@@ -8,6 +8,10 @@ mod file;
 mod window;
 pub(crate) use window::open;
 
+const MIN_FONT_SIZE: f32 = 10.;
+const MAX_FONT_SIZE: f32 = 20.;
+const MIN_STATISTICS_DIGITS: usize = 3;
+const MAX_STATISTICS_DIGITS: usize = 15;
 const ROW_HEIGHTS: [f32; 3] = [24., 28., 32.];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

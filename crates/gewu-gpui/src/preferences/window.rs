@@ -67,12 +67,18 @@ impl Render for Settings {
             .child(section("Display", true));
         type SetNumber = fn(&mut Preferences, f32);
         let numbers: [(&str, f32, f32, f32, SetNumber); 2] = [
-            ("Text size", p.font_size, 10., 20., |p, n| p.font_size = n),
+            (
+                "Text size",
+                p.font_size,
+                MIN_FONT_SIZE,
+                MAX_FONT_SIZE,
+                |p, n| p.font_size = n,
+            ),
             (
                 "Statistics precision",
                 p.statistics_digits as f32,
-                3.,
-                15.,
+                MIN_STATISTICS_DIGITS as f32,
+                MAX_STATISTICS_DIGITS as f32,
                 |p, n| p.statistics_digits = n as usize,
             ),
         ];
