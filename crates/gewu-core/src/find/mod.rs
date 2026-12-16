@@ -386,3 +386,8 @@ fn check_page_limit(limit: u32) -> Result<()> {
         })
     }
 }
+
+#[cfg(test)]
+mod native_tests;
+#[cfg(test)]
+mod tests;

@@ -9,7 +9,7 @@ use super::*;
 
 #[test]
 fn cell_filter_and_checklist_share_one_literal_for_both_signs_of_zero() {
-    use arrow::array::{Float16Array, Float32Array, Float64Array, RecordBatch};
+    use arrow::array::{Float16Array, Float32Array, Float64Array};
     use half::f16;
 
     let arrays: [ArrayRef; 3] = [
@@ -18,8 +18,7 @@ fn cell_filter_and_checklist_share_one_literal_for_both_signs_of_zero() {
         Arc::new(Float64Array::from(vec![-0.0, 0.0])),
     ];
     for values in arrays {
-        let batch = RecordBatch::try_from_iter([("x", values)]).unwrap();
-        let dataset = crate::Dataset::from_test_batch(batch);
+        let dataset = crate::dataset::fixture::from_columns(vec![("x", values)]);
         let id = dataset.column_id("x").unwrap();
         let view = dataset.unfiltered();
         let choices = view.filter_choices(id).unwrap().values.unwrap();
@@ -38,9 +37,9 @@ fn cell_filter_and_checklist_share_one_literal_for_both_signs_of_zero() {
 
 #[test]
 fn cell_filter_uses_display_order_and_lossless_temporal_values() {
-    use arrow::array::{RecordBatch, TimestampNanosecondArray};
+    use arrow::array::TimestampNanosecondArray;
 
-    use crate::{ColumnSort, Dataset};
+    use crate::ColumnSort;
 
     let times: ArrayRef = Arc::new(TimestampNanosecondArray::from(vec![
         Some(123_456_789),
@@ -48,8 +47,7 @@ fn cell_filter_uses_display_order_and_lossless_temporal_values() {
         Some(123_456_788),
     ]));
     let order: ArrayRef = Arc::new(Int64Array::from(vec![2, 1, 3]));
-    let batch = RecordBatch::try_from_iter([("time", times), ("order", order)]).unwrap();
-    let dataset = Dataset::from_test_batch(batch);
+    let dataset = crate::dataset::fixture::from_columns(vec![("time", times), ("order", order)]);
     let time = dataset.column_id("time").unwrap();
     let sorted = dataset
         .unfiltered()

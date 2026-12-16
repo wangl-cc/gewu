@@ -4,7 +4,7 @@ The Rust data engine for [gewu](../../README.md), a read-only table viewer. Core
 
 Behavior references: [data types](../../docs/spec/data-types.md), [Find and filtering](../../docs/spec/search-and-filter.md), and [file formats](../../docs/spec/file-formats.md). This document covers engine ownership, APIs and implementation.
 
-For builds, tests and formatting, follow the [Rust development guide](../../DEVELOPMENT.md#test-and-lint).
+For builds, tests and formatting, follow the [Rust development guide](../../DEVELOPMENT.md#test-and-lint). [Filter](src/dataset/filter_spec_tests.rs), [Find](src/find/tests.rs) and [view workflows](src/view/workflow_tests.rs) use Arrow fixtures and run with every codec combination, including `--no-default-features`. [File format](tests/file_formats.rs) and [export](tests/export.rs) tests open real files.
 
 ## Dataset and immutable views
 

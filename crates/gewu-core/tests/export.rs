@@ -1,4 +1,4 @@
-#![cfg(all(feature = "parquet", feature = "csv"))]
+#![cfg(feature = "parquet")]
 
 use std::{fs, sync::Arc};
 
@@ -190,6 +190,7 @@ fn filtered(doc: &Arc<gewu_core::Dataset>) -> Arc<OrderedView> {
     .unwrap()
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn delimited_export_uses_snapshot_row_order_column_order_and_exact_values() {
     let (directory, doc) = sample();
@@ -336,7 +337,10 @@ fn empty_results_keep_headers_and_parquet_schema() {
         }])
         .unwrap()
         .unsorted();
-    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet] {
+    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet]
+        .into_iter()
+        .filter(|format| format.is_enabled())
+    {
         let path = directory.path().join(format!("empty.{format:?}"));
         doc.export(&[c0], format).unwrap().write(&path).unwrap();
         if format == FileType::Parquet {
@@ -350,6 +354,7 @@ fn empty_results_keep_headers_and_parquet_schema() {
     }
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     let (_directory, doc) = sample();
@@ -379,6 +384,7 @@ fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     }
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_files() {
     let (directory, doc) = sample();
@@ -427,6 +433,7 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     ));
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn formatting_failure_does_not_publish_a_partial_file() {
     let directory = tempfile::tempdir().unwrap();
@@ -492,34 +499,7 @@ fn source_file_and_aliases_cannot_be_overwritten() {
     assert_eq!(fs::read(source).unwrap(), original);
 }
 
-#[test]
-fn analysis_distribution_includes_the_columns_own_filter() {
-    let (_directory, doc) = sample();
-    let c0 = ColumnId::from_raw(0);
-    let filters = [ColumnFilter {
-        column: c0,
-        filter: Filter::range(Some("2".into()), Some("4".into()), false),
-    }];
-    let view = doc.filter(&filters).unwrap();
-    let filter_histogram = view
-        .filter_distribution(c0, 8, gewu_core::AxisScale::Linear)
-        .map(|result| result.expect("histogram domain").histogram)
-        .unwrap();
-    let view_histogram = view
-        .distribution(c0, 8, gewu_core::AxisScale::Linear)
-        .unwrap();
-    // The editor's histogram ignores the column's own filter; analysis does not.
-    assert_eq!(filter_histogram.counts.iter().sum::<u64>(), 5);
-    assert_eq!(view_histogram.counts.iter().sum::<u64>(), 3);
-    let _other = doc.filter(&[]).unwrap();
-    assert_eq!(
-        view.distribution(c0, 8, gewu_core::AxisScale::Linear)
-            .unwrap()
-            .counts,
-        view_histogram.counts
-    );
-}
-
+#[cfg(feature = "csv")]
 #[test]
 fn nested_columns_can_be_written_as_their_display_text() {
     let batch = nested_sample();
@@ -547,6 +527,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
     assert!(fs::read_to_string(&path).unwrap().lines().count() > 1);
 }
 
+#[cfg(feature = "csv")]
 #[test]
 #[expect(
     clippy::single_range_in_vec_init,

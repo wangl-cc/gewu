@@ -1,37 +1,25 @@
-#![cfg(feature = "parquet")]
-
 use std::sync::Arc;
 
-use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, RecordBatch, StringArray};
-use gewu_core::{
+use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, StringArray};
+
+use crate::{
     CellMatch, ColumnFilter, ColumnHighlight, ColumnId, ColumnSort, Error, Filter, FindCounts,
     MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE, OrderedView, ViewRow,
+    dataset::fixture::from_columns,
 };
-use parquet::arrow::ArrowWriter;
 
-fn dataset(columns: Vec<(&str, ArrayRef)>) -> (tempfile::NamedTempFile, Arc<gewu_core::Dataset>) {
-    let batch = RecordBatch::try_from_iter(columns).unwrap();
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    let dataset = Arc::new(gewu_core::Dataset::open(file.path()).unwrap());
-    (file, dataset)
-}
-
-fn document(columns: Vec<(&str, ArrayRef)>) -> (tempfile::NamedTempFile, Arc<OrderedView>) {
-    let (file, dataset) = dataset(columns);
-    (file, dataset.unfiltered().unsorted())
+fn document(columns: Vec<(&str, ArrayRef)>) -> Arc<OrderedView> {
+    from_columns(columns).unfiltered().unsorted()
 }
 
 #[test]
 fn text_match_ranges_use_the_sessions_literal_unicode_matching() {
     let text = "K.πk.kX K.";
-    let (_file, doc) = document(vec![("text", Arc::new(StringArray::from(vec![text])))]);
+    let doc = document(vec![("text", Arc::new(StringArray::from(vec![text])))]);
     let col = ColumnId::from_raw(0);
     let find = doc.find(" k. ", &[col]).unwrap();
     assert!(
-        find.highlight(&[col], gewu_core::ViewRow(0), 1)
+        find.highlight(&[col], crate::ViewRow(0), 1)
             .unwrap()
             .columns[0]
             .matches(0)
@@ -44,7 +32,7 @@ fn text_match_ranges_use_the_sessions_literal_unicode_matching() {
 
 #[test]
 fn arbitrary_find_text_is_not_a_typed_input_error() {
-    let (_file, doc) = document(vec![
+    let doc = document(vec![
         ("number", Arc::new(Int32Array::from(vec![1, 2]))),
         ("flag", Arc::new(BooleanArray::from(vec![true, false]))),
         ("date", Arc::new(Date32Array::from(vec![0, 1]))),
@@ -63,7 +51,7 @@ fn arbitrary_find_text_is_not_a_typed_input_error() {
 fn public_pages_continue_beyond_one_hundred_thousand_in_both_directions() {
     let len = 100_020;
     let values: ArrayRef = Arc::new(StringArray::from_iter_values((0..len).map(|_| "hit")));
-    let (_file, doc) = document(vec![("value", values)]);
+    let doc = document(vec![("value", values)]);
     let c0 = ColumnId::from_raw(0);
     let find = doc.find("hit", &[c0]).unwrap();
 
@@ -134,7 +122,7 @@ fn public_pages_continue_beyond_one_hundred_thousand_in_both_directions() {
     for limit in [0, MAX_FIND_PAGE_SIZE + 1] {
         assert!(matches!(
             find.next(None, limit),
-            Err(gewu_core::FindError::InvalidPageSize { .. })
+            Err(crate::FindError::InvalidPageSize { .. })
         ));
     }
 }
@@ -144,7 +132,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
     let numbers: ArrayRef = Arc::new(Int32Array::from(vec![120, 12, 12, 12]));
     let labels: ArrayRef = Arc::new(StringArray::from(vec!["12", "other", "needle", "needle"]));
     let keep: ArrayRef = Arc::new(BooleanArray::from(vec![true, true, false, true]));
-    let (_file, doc) = dataset(vec![("number", numbers), ("label", labels), ("keep", keep)]);
+    let doc = from_columns(vec![("number", numbers), ("label", labels), ("keep", keep)]);
     let (c0, c1, c2) = (
         ColumnId::from_raw(0),
         ColumnId::from_raw(1),
@@ -177,7 +165,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         },
     ]);
     // One bitmap per requested column, in request order, low bit first.
-    let highlight = find.highlight(&[c0, c1], gewu_core::ViewRow(0), 3).unwrap();
+    let highlight = find.highlight(&[c0, c1], crate::ViewRow(0), 3).unwrap();
     assert_eq!(highlight.n_rows, 3);
     assert_eq!(highlight.columns, [
         ColumnHighlight {
@@ -191,14 +179,12 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
     ]);
     // Only the requested (for example on-screen) columns are evaluated.
     assert_eq!(
-        find.highlight(&[c1], gewu_core::ViewRow(0), 3)
-            .unwrap()
-            .columns,
+        find.highlight(&[c1], crate::ViewRow(0), 3).unwrap().columns,
         [highlight.columns[1].clone()]
     );
     assert_eq!(doc.n_rows(), 4);
     assert_eq!(
-        view.source_rows(gewu_core::ViewRow(0), 3)
+        view.source_rows(crate::ViewRow(0), 3)
             .map(|r| r.0)
             .collect::<Vec<_>>(),
         [0, 1, 3]
@@ -207,7 +193,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
     // Captured Find work remains tied to its own version after a newer view.
     let _other = doc.unfiltered();
     assert_eq!(
-        find.highlight(&[c0, c1], gewu_core::ViewRow(0), 3).unwrap(),
+        find.highlight(&[c0, c1], crate::ViewRow(0), 3).unwrap(),
         highlight
     );
 }
@@ -215,7 +201,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
 #[test]
 fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     let values: ArrayRef = Arc::new(StringArray::from_iter_values(["a", "b"]));
-    let (_file, doc) = document(vec![("value", values)]);
+    let doc = document(vec![("value", values)]);
     let c0 = ColumnId::from_raw(0);
     let c1 = ColumnId::from_raw(1);
     for columns in [vec![c0, c0], vec![c0, c1]] {
@@ -231,19 +217,19 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     let find = doc.find("a", &[c0]).unwrap();
     for count in [0, MAX_FIND_HIGHLIGHT_ROWS + 1] {
         assert!(matches!(
-            find.highlight(&[c0], gewu_core::ViewRow(0), count),
-            Err(gewu_core::FindError::InvalidHighlightRows { .. })
+            find.highlight(&[c0], crate::ViewRow(0), count),
+            Err(crate::FindError::InvalidHighlightRows { .. })
         ));
     }
     assert_eq!(
-        find.highlight(&[c0], gewu_core::ViewRow(0), MAX_FIND_HIGHLIGHT_ROWS)
+        find.highlight(&[c0], crate::ViewRow(0), MAX_FIND_HIGHLIGHT_ROWS)
             .unwrap()
             .n_rows,
         2
     );
     assert!(matches!(
-        find.highlight(&[c1], gewu_core::ViewRow(0), 1),
-        Err(gewu_core::FindError::InvalidHighlightColumn { column }) if column == c1
+        find.highlight(&[c1], crate::ViewRow(0), 1),
+        Err(crate::FindError::InvalidHighlightColumn { column }) if column == c1
     ));
 }
 
@@ -251,7 +237,7 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
 fn pages_and_cursors_follow_the_captured_column_order() {
     let first: ArrayRef = Arc::new(StringArray::from(vec!["hit", "hit"]));
     let second: ArrayRef = Arc::new(StringArray::from(vec!["hit", "hit"]));
-    let (_file, doc) = document(vec![("first", first), ("second", second)]);
+    let doc = document(vec![("first", first), ("second", second)]);
     let c0 = ColumnId::from_raw(0);
     let c1 = ColumnId::from_raw(1);
     let find = doc.find("hit", &[c1, c0]).unwrap();
@@ -312,6 +298,6 @@ fn pages_and_cursors_follow_the_captured_column_order() {
         display_row: ViewRow(1),
         column: c1,
     }]);
-    let highlight = find.highlight(&[c0, c1], gewu_core::ViewRow(0), 1).unwrap();
+    let highlight = find.highlight(&[c0, c1], crate::ViewRow(0), 1).unwrap();
     assert!(highlight.columns.iter().all(|column| column.matched == [1]));
 }

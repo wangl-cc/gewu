@@ -164,4 +164,12 @@ impl OrderedView {
 }
 
 #[cfg(test)]
+mod analysis_tests;
+#[cfg(test)]
+mod facets_tests;
+#[cfg(test)]
+mod numeric_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod workflow_tests;

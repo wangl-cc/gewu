@@ -1,13 +1,8 @@
-#![cfg(feature = "parquet")]
-
 //! Candidates and distributions are scoped to immutable views.
 
 use std::sync::Arc;
 
-use gewu_core::{ColumnFilter, ColumnId, Filter, FilteredView};
-
-mod common;
-use common::sample;
+use crate::{ColumnFilter, ColumnId, Filter, FilteredView, dataset::fixture::sample};
 
 fn labels_of(doc: &Arc<FilteredView>, column: ColumnId) -> Vec<(String, u64)> {
     let choices = doc.filter_choices(column).unwrap();
@@ -83,7 +78,7 @@ fn choices_and_distribution_apply_column_filters() {
     assert_eq!(names, ["a", "d"]);
 
     let h = view
-        .filter_distribution(c3, 6, gewu_core::AxisScale::Linear)
+        .filter_distribution(c3, 6, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     assert_eq!(h.counts.iter().sum::<u64>(), 2);
@@ -105,8 +100,8 @@ fn histogram_domain_and_counts_use_rows_passing_the_other_filters() {
             .filter(|filter| filter.column != column)
             .cloned()
             .collect();
-        let histogram = |view: &std::sync::Arc<gewu_core::FilteredView>| {
-            view.filter_distribution(column, 4, gewu_core::AxisScale::Linear)
+        let histogram = |view: &std::sync::Arc<crate::FilteredView>| {
+            view.filter_distribution(column, 4, crate::AxisScale::Linear)
                 .map(|result| result.expect("histogram domain").histogram)
                 .unwrap()
         };

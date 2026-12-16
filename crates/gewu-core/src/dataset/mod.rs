@@ -92,17 +92,6 @@ impl Dataset {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn from_test_batch(batch: arrow::array::RecordBatch) -> Arc<Self> {
-        Arc::new(
-            Self::from_loaded(PathBuf::default(), 0, FileType::Csv, file::LoadedFile {
-                batch,
-                metadata: FileMetadata::Delimited,
-            })
-            .unwrap(),
-        )
-    }
-
     pub fn schema(&self) -> &SchemaRef {
         &self.schema
     }
@@ -157,3 +146,14 @@ impl Dataset {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "dataset_fixture.rs"]
+pub(crate) mod fixture;
+
+#[cfg(test)]
+mod filter_nulls_tests;
+#[cfg(test)]
+mod filter_spec_tests;
+#[cfg(test)]
+mod query_tests;

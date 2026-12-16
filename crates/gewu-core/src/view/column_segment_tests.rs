@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use arrow::array::{ArrayRef, Int32Array, ListBuilder, RecordBatch, StringArray, StringBuilder};
+use arrow::array::{ArrayRef, Int32Array, ListBuilder, StringArray, StringBuilder};
 
 use super::*;
-use crate::{ColumnSort, Dataset};
+use crate::ColumnSort;
 
 #[test]
 fn dictionary_empty_text_and_logical_nulls_stay_distinct() {
@@ -17,8 +17,7 @@ fn dictionary_empty_text_and_logical_nulls_stay_distinct() {
     let values = Arc::new(StringArray::from(vec![Some(""), None, Some("x")]));
     let keys = Int8Array::from(vec![Some(2), None, Some(0), Some(1)]);
     let dictionary = DictionaryArray::<Int8Type>::try_new(keys, values).unwrap();
-    let batch = RecordBatch::try_from_iter([("value", Arc::new(dictionary) as ArrayRef)]).unwrap();
-    let dataset = Dataset::from_test_batch(batch);
+    let dataset = crate::dataset::fixture::from_columns(vec![("value", Arc::new(dictionary))]);
     let view = dataset.unfiltered().unsorted();
     let id = ColumnId::from_raw(0);
     let segment = view.format_column(id, crate::ViewRow(0), 4).unwrap();
@@ -52,12 +51,10 @@ fn segments_keep_byte_offsets_nulls_and_display_order() {
         Some("nine"),
     ]);
     let numbers = Int32Array::from_iter_values(0..10);
-    let batch = RecordBatch::try_from_iter([
-        ("text", Arc::new(strings) as ArrayRef),
-        ("number", Arc::new(numbers) as ArrayRef),
-    ])
-    .unwrap();
-    let dataset = Dataset::from_test_batch(batch);
+    let dataset = crate::dataset::fixture::from_columns(vec![
+        ("text", Arc::new(strings)),
+        ("number", Arc::new(numbers)),
+    ]);
     let text = ColumnId::from_raw(0);
     let number = ColumnId::from_raw(1);
     let in_file_order = dataset.unfiltered().unsorted();
@@ -126,8 +123,7 @@ fn nested_values_format_as_their_display_text() {
     tags.append(false);
     tags.append(true);
     let tags: ArrayRef = Arc::new(tags.finish());
-    let batch = RecordBatch::try_from_iter([("tags", tags)]).unwrap();
-    let dataset = Dataset::from_test_batch(batch);
+    let dataset = crate::dataset::fixture::from_columns(vec![("tags", tags)]);
     let segment = dataset
         .unfiltered()
         .unsorted()

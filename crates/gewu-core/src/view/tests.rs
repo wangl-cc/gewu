@@ -1,4 +1,4 @@
-use arrow::array::{Int32Array, RecordBatch, StringArray};
+use arrow::array::{Int32Array, StringArray};
 
 use super::*;
 use crate::{AxisScale, ColumnError, ColumnFilter, ColumnOperation, Error, Filter};
@@ -8,8 +8,7 @@ fn dataset() -> Arc<Dataset> {
     let labels: ArrayRef = Arc::new(StringArray::from_iter_values(
         (0..12_000).map(|row| if row % 2 == 0 { "even" } else { "odd" }),
     ));
-    let batch = RecordBatch::try_from_iter([("number", numbers), ("label", labels)]).unwrap();
-    Dataset::from_test_batch(batch)
+    crate::dataset::fixture::from_columns(vec![("number", numbers), ("label", labels)])
 }
 
 #[test]

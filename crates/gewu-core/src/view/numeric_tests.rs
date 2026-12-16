@@ -1,16 +1,12 @@
-#![cfg(feature = "parquet")]
-
 use std::sync::Arc;
 
 use arrow::array::{
     ArrayRef, Date32Array, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
-    Int64Array, RecordBatch, Time32MillisecondArray, TimestampMicrosecondArray, UInt8Array,
-    UInt16Array, UInt32Array, UInt64Array,
+    Int64Array, Time32MillisecondArray, TimestampMicrosecondArray, UInt8Array, UInt16Array,
+    UInt32Array, UInt64Array,
 };
-use gewu_core::{
-    ColumnFilter, ColumnId, Error, Filter, FilteredView, NumericStatistics, ValueSummary,
-};
-use parquet::arrow::ArrowWriter;
+
+use crate::{ColumnFilter, ColumnId, Error, Filter, FilteredView, NumericStatistics, ValueSummary};
 
 fn statistics(doc: &Arc<FilteredView>) -> NumericStatistics {
     doc.statistics(ColumnId::from_raw(0)).unwrap()
@@ -20,17 +16,12 @@ fn values(doc: &Arc<FilteredView>) -> ValueSummary {
     doc.values(ColumnId::from_raw(0)).unwrap()
 }
 
-fn document(array: ArrayRef) -> Arc<gewu_core::Dataset> {
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let batch = RecordBatch::try_from_iter(vec![("value", array)]).unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    Arc::new(gewu_core::Dataset::open(file.path()).unwrap())
+fn document(array: ArrayRef) -> Arc<crate::Dataset> {
+    crate::dataset::fixture::from_columns(vec![("value", array)])
 }
 
 fn check_range(
-    doc: &Arc<gewu_core::Dataset>,
+    doc: &Arc<crate::Dataset>,
     min: Option<String>,
     max: Option<String>,
     expected: &[u64],
@@ -44,7 +35,7 @@ fn check_range(
     assert_eq!(
         filtered
             .unsorted()
-            .source_rows(gewu_core::ViewRow(0), 100)
+            .source_rows(crate::ViewRow(0), 100)
             .map(|r| r.0)
             .collect::<Vec<_>>(),
         expected,
@@ -336,7 +327,7 @@ fn float32_summary_and_histogram_follow_selected_rows() {
         (Some("1.0"), Some("3.0"), Some(2.0), Some(1.0))
     );
     let histogram = unfiltered
-        .filter_distribution(c0, 2, gewu_core::AxisScale::Linear)
+        .filter_distribution(c0, 2, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     assert_eq!(histogram.counts, [1, 2]);
@@ -360,7 +351,7 @@ fn float32_summary_and_histogram_follow_selected_rows() {
         (2, 2, Some(2.5))
     );
     let histogram = filtered
-        .distribution(c0, 2, gewu_core::AxisScale::Linear)
+        .distribution(c0, 2, crate::AxisScale::Linear)
         .unwrap();
     assert_eq!((histogram.lo, histogram.hi), (Some(2.0), Some(3.0)));
     assert_eq!(histogram.counts, [1, 1]);
@@ -391,7 +382,7 @@ fn temporal_range_summary_and_histogram_keep_physical_units() {
             (3, Some(1.0))
         );
         let histogram = unfiltered
-            .filter_distribution(c0, 10, gewu_core::AxisScale::Linear)
+            .filter_distribution(c0, 10, crate::AxisScale::Linear)
             .map(|result| result.expect("histogram domain").histogram)
             .unwrap();
         assert!(histogram.integer);
@@ -399,7 +390,7 @@ fn temporal_range_summary_and_histogram_keep_physical_units() {
         assert_eq!(histogram.counts, [1, 1, 1]);
         let segment = unfiltered
             .unsorted()
-            .format_column(c0, gewu_core::ViewRow(1), 2)
+            .format_column(c0, crate::ViewRow(1), 2)
             .unwrap();
         let min = segment.cell(0).unwrap();
         let max = segment.cell(1).unwrap();

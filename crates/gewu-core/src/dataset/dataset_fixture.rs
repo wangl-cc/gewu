@@ -1,10 +1,23 @@
 use std::sync::Arc;
 
 use arrow::array::{ArrayRef, Float64Array, Int64Array, RecordBatch, StringArray};
-use gewu_core::Dataset;
-use parquet::arrow::ArrowWriter;
 
-pub fn sample() -> Arc<Dataset> {
+use super::{Dataset, FileMetadata, FileType, PathBuf, file};
+
+/// Exercise dataset validation and view semantics without invoking a file codec.
+/// Tests that depend on file identity or metadata must open a real file.
+pub(crate) fn from_columns(columns: Vec<(&str, ArrayRef)>) -> Arc<Dataset> {
+    let batch = RecordBatch::try_from_iter(columns).unwrap();
+    Arc::new(
+        Dataset::from_loaded(PathBuf::default(), 0, FileType::Csv, file::LoadedFile {
+            batch,
+            metadata: FileMetadata::Delimited,
+        })
+        .unwrap(),
+    )
+}
+
+pub(crate) fn sample() -> Arc<Dataset> {
     let names: ArrayRef = Arc::new(StringArray::from(vec!["a", "b", "c", "d", "e", "f"]));
     let labels: ArrayRef = Arc::new(StringArray::from(vec![
         Some("cat"),
@@ -23,23 +36,10 @@ pub fn sample() -> Arc<Dataset> {
         Some(7.0),
     ]));
     let ids: ArrayRef = Arc::new(Int64Array::from(vec![10, 20, 30, 40, 50, 60]));
-    let batch = RecordBatch::try_from_iter(vec![
+    from_columns(vec![
         ("name", names),
         ("label", labels),
         ("price", prices),
         ("id", ids),
     ])
-    .unwrap();
-    open_batch(&batch)
-}
-
-pub fn open_batch(batch: &RecordBatch) -> Arc<Dataset> {
-    let file = tempfile::Builder::new()
-        .suffix(".parquet")
-        .tempfile()
-        .unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(batch).unwrap();
-    writer.close().unwrap();
-    Arc::new(Dataset::open(file.path()).unwrap())
 }

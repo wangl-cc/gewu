@@ -1,25 +1,14 @@
-#![cfg(feature = "parquet")]
 use std::sync::Arc;
 
 use arrow::array::{
-    ArrayRef, Decimal128Array, Float64Array, Int32Array, RecordBatch, StringArray,
-    TimestampNanosecondArray, UInt64Array,
+    Decimal128Array, Float64Array, Int32Array, StringArray, TimestampNanosecondArray, UInt64Array,
 };
-use gewu_core::{AxisScale, ColumnFilter, ColumnId, Error, Filter};
-use parquet::arrow::ArrowWriter;
 
-fn document(columns: Vec<(&str, ArrayRef)>) -> Arc<gewu_core::Dataset> {
-    let batch = RecordBatch::try_from_iter(columns).unwrap();
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    Arc::new(gewu_core::Dataset::open(file.path()).unwrap())
-}
+use crate::{AxisScale, ColumnFilter, ColumnId, Error, Filter, dataset::fixture::from_columns};
 
 #[test]
 fn capabilities_are_static_and_choices_follow_the_other_filters() {
-    let doc = document(vec![
+    let doc = from_columns(vec![
         (
             "category",
             Arc::new(Int32Array::from_iter_values((0..600).map(|i| i % 3))),
@@ -79,7 +68,7 @@ fn capabilities_are_static_and_choices_follow_the_other_filters() {
 #[test]
 fn provided_bin_bounds_round_trip_above_double_integer_precision() {
     let base = u64::MAX - 599;
-    let doc = document(vec![(
+    let doc = from_columns(vec![(
         "id",
         Arc::new(UInt64Array::from_iter_values(base..=u64::MAX)),
     )]);
@@ -106,7 +95,7 @@ fn provided_bin_bounds_round_trip_above_double_integer_precision() {
 
 #[test]
 fn invalid_text_leaves_the_applied_view_intact() {
-    let doc = document(vec![("id", Arc::new(Int32Array::from(vec![1, 2, 3])))]);
+    let doc = from_columns(vec![("id", Arc::new(Int32Array::from(vec![1, 2, 3])))]);
     let c0 = ColumnId::from_raw(0);
     let before = doc.unfiltered().unsorted();
     assert!(matches!(
@@ -114,22 +103,22 @@ fn invalid_text_leaves_the_applied_view_intact() {
             column: c0,
             filter: Filter::range(Some("invalid".into()), None, false),
         }]),
-        Err(Error::Filter(gewu_core::FilterError::Bound(
-            gewu_core::BoundError::InvalidValue { .. }
+        Err(Error::Filter(crate::FilterError::Bound(
+            crate::BoundError::InvalidValue { .. }
         )))
     ));
     assert_eq!(
         doc.unfiltered()
             .unsorted()
-            .format_column(c0, gewu_core::ViewRow(0), 10)
+            .format_column(c0, crate::ViewRow(0), 10)
             .unwrap(),
-        before.format_column(c0, gewu_core::ViewRow(0), 10).unwrap()
+        before.format_column(c0, crate::ViewRow(0), 10).unwrap()
     );
 }
 
 #[test]
 fn float_choices_group_signed_zero_and_nan_payloads_with_nulls_separate() {
-    let doc = document(vec![(
+    let doc = from_columns(vec![(
         "score",
         Arc::new(Float64Array::from(vec![
             Some(-0.0),
@@ -164,7 +153,7 @@ fn float_choices_group_signed_zero_and_nan_payloads_with_nulls_separate() {
 fn bounded_choices_and_empty_columns_have_explicit_results() {
     let c0 = ColumnId::from_raw(0);
     for (count, bounded) in [(255, true), (256, false)] {
-        let doc = document(vec![(
+        let doc = from_columns(vec![(
             "value",
             Arc::new(Int32Array::from_iter((0..count).map(Some).chain([None]))),
         )]);
@@ -172,7 +161,7 @@ fn bounded_choices_and_empty_columns_have_explicit_results() {
         assert_eq!(choices.null_count, 1);
         assert_eq!(choices.values.is_some(), bounded);
     }
-    let doc = document(vec![(
+    let doc = from_columns(vec![(
         "value",
         Arc::new(Int32Array::from(Vec::<i32>::new())),
     )]);
@@ -188,7 +177,7 @@ fn bounded_choices_and_empty_columns_have_explicit_results() {
 
 #[test]
 fn high_cardinality_exact_text_filters_do_not_require_a_value_index() {
-    let doc = document(vec![(
+    let doc = from_columns(vec![(
         "text",
         Arc::new(StringArray::from_iter_values(
             (0..100_001).map(|i| format!("value-{i:06}")),
@@ -210,7 +199,7 @@ fn high_cardinality_exact_text_filters_do_not_require_a_value_index() {
         .unwrap()
         .unsorted();
     assert_eq!(
-        view.source_rows(gewu_core::ViewRow(0), 10)
+        view.source_rows(crate::ViewRow(0), 10)
             .map(|r| r.0)
             .collect::<Vec<_>>(),
         [100_000]
@@ -219,7 +208,7 @@ fn high_cardinality_exact_text_filters_do_not_require_a_value_index() {
 
 #[test]
 fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
-    let doc = document(vec![
+    let doc = from_columns(vec![
         (
             "text",
             Arc::new(StringArray::from(vec![
@@ -273,7 +262,7 @@ fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
             .unwrap()
             .unsorted();
         assert_eq!(
-            view.source_rows(gewu_core::ViewRow(0), 10)
+            view.source_rows(crate::ViewRow(0), 10)
                 .map(|r| r.0)
                 .collect::<Vec<_>>(),
             expected
@@ -283,7 +272,7 @@ fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
 
 #[test]
 fn candidate_values_round_trip_large_integers_decimals_and_zoned_timestamps() {
-    let doc = document(vec![
+    let doc = from_columns(vec![
         (
             "id",
             Arc::new(UInt64Array::from(vec![u64::MAX - 1, u64::MAX])),
@@ -323,7 +312,7 @@ fn candidate_values_round_trip_large_integers_decimals_and_zoned_timestamps() {
                 .unwrap()
                 .unsorted();
             assert_eq!(
-                view.source_rows(gewu_core::ViewRow(0), 10)
+                view.source_rows(crate::ViewRow(0), 10)
                     .map(|r| r.0)
                     .collect::<Vec<_>>(),
                 [row as u64]
@@ -334,7 +323,7 @@ fn candidate_values_round_trip_large_integers_decimals_and_zoned_timestamps() {
 
 #[test]
 fn exact_selection_keeps_null_policy_without_a_bounded_dictionary() {
-    let doc = document(vec![(
+    let doc = from_columns(vec![(
         "value",
         Arc::new(Int32Array::from_iter((0..300).map(Some).chain([None]))),
     )]);

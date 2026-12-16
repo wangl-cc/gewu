@@ -1,29 +1,19 @@
-#![cfg(feature = "parquet")]
-
 use std::sync::Arc;
 
 use arrow::{
     array::{
-        ArrayRef, Float32Array, Int8Array, Int16Array, Int32Array, Int64Array, RecordBatch,
-        StringArray, UInt8Array, UInt16Array, UInt32Array, UInt64Array,
+        ArrayRef, Float32Array, Int8Array, Int16Array, Int32Array, Int64Array, StringArray,
+        UInt8Array, UInt16Array, UInt32Array, UInt64Array,
     },
     compute::cast,
     datatypes::{DataType, TimeUnit},
 };
-use parquet::arrow::ArrowWriter;
 
 /// Find each query and check matching source/display rows in the initial view.
 fn check_queries(array: ArrayRef, queries: &[(&str, Vec<u64>)]) {
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let batch = RecordBatch::try_from_iter(vec![("value", array)]).unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    let doc = gewu_core::Dataset::open(file.path())
-        .map(|dataset| std::sync::Arc::new(dataset).unfiltered().unsorted())
-        .unwrap();
-
-    let c0 = gewu_core::ColumnId::from_raw(0);
+    let dataset = crate::dataset::fixture::from_columns(vec![("value", array)]);
+    let doc = dataset.unfiltered().unsorted();
+    let c0 = crate::ColumnId::from_raw(0);
     for (query, expected) in queries {
         let find = doc.find(query, &[c0]).unwrap();
         let hits = find.next(None, 256).unwrap();
@@ -31,7 +21,7 @@ fn check_queries(array: ArrayRef, queries: &[(&str, Vec<u64>)]) {
             hits.iter().map(|hit| hit.display_row.0).collect::<Vec<_>>(),
             *expected,
             "Find query {query:?}, type {:?}",
-            batch.schema().field(0).data_type()
+            dataset.schema().field(0).data_type()
         );
     }
 }

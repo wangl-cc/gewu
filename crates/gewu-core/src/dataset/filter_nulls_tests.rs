@@ -1,12 +1,10 @@
-#![cfg(feature = "parquet")]
-
 use std::sync::Arc;
 
-use arrow::array::{ArrayRef, Float64Array, RecordBatch, StringArray};
-use gewu_core::{ColumnFilter, ColumnId, Filter};
-use parquet::arrow::ArrowWriter;
+use arrow::array::{ArrayRef, Float64Array, StringArray};
 
-fn document() -> Arc<gewu_core::Dataset> {
+use crate::{ColumnFilter, ColumnId, Filter};
+
+fn document() -> Arc<crate::Dataset> {
     let score: ArrayRef = Arc::new(Float64Array::from(vec![
         None,
         Some(1.0),
@@ -29,18 +27,12 @@ fn document() -> Arc<gewu_core::Dataset> {
     let marker: ArrayRef = Arc::new(StringArray::from(vec![
         "needle", "needle", "needle", "other", "needle", "needle", "other",
     ]));
-    let batch = RecordBatch::try_from_iter(vec![
+    crate::dataset::fixture::from_columns(vec![
         ("score", score),
         ("text", text),
         ("category", category),
         ("marker", marker),
     ])
-    .unwrap();
-    let file = tempfile::NamedTempFile::new().unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
-    writer.write(&batch).unwrap();
-    writer.close().unwrap();
-    Arc::new(gewu_core::Dataset::open(file.path()).unwrap())
 }
 
 fn range(include_nulls: bool) -> Filter {
@@ -51,9 +43,9 @@ fn contains(include_nulls: bool) -> Filter {
     Filter::contains("ALPHA".into(), false, include_nulls)
 }
 
-fn rows(doc: &Arc<gewu_core::Dataset>, filters: &[ColumnFilter]) -> Vec<u64> {
+fn rows(doc: &Arc<crate::Dataset>, filters: &[ColumnFilter]) -> Vec<u64> {
     let view = doc.filter(filters).unwrap().unsorted();
-    view.source_rows(gewu_core::ViewRow(0), 20)
+    view.source_rows(crate::ViewRow(0), 20)
         .map(|r| r.0)
         .collect::<Vec<_>>()
 }
@@ -97,7 +89,7 @@ fn included_nulls_still_obey_other_column_filters() {
     );
     for (filter, expected) in [(range(true), vec![0, 1]), (contains(true), vec![0, 1, 5])] {
         let col = if matches!(filter, Filter::Condition {
-            condition: gewu_core::FilterCondition::Range { .. },
+            condition: crate::FilterCondition::Range { .. },
             ..
         }) {
             c0

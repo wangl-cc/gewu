@@ -37,7 +37,7 @@ fn feature_availability_matches_open_errors() {
     }
 }
 
-#[cfg(any(feature = "csv", feature = "xlsx"))]
+#[cfg(any(feature = "csv", feature = "xlsx", feature = "parquet"))]
 fn assert_disabled_exports(doc: &std::sync::Arc<gewu_core::Dataset>) {
     for format in [
         FileType::Parquet,
@@ -53,6 +53,81 @@ fn assert_disabled_exports(doc: &std::sync::Arc<gewu_core::Dataset>) {
                 Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
             ));
         }
+    }
+}
+
+#[cfg(feature = "parquet")]
+mod parquet {
+    use std::sync::Arc;
+
+    use ::parquet::arrow::ArrowWriter;
+    use arrow::array::{ArrayRef, Int32Array, RecordBatch};
+    use gewu_core::{ColumnId, Dataset, FileType, Filter, ViewRow};
+
+    fn open_batch(batch: &RecordBatch, suffix: &str) -> Arc<Dataset> {
+        let file = tempfile::Builder::new().suffix(suffix).tempfile().unwrap();
+        let mut writer =
+            ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
+        writer.write(batch).unwrap();
+        writer.close().unwrap();
+        Arc::new(Dataset::open(file.path()).unwrap())
+    }
+
+    #[test]
+    fn detects_extensionless_parquet_and_preserves_row_order() {
+        let values: ArrayRef = Arc::new(Int32Array::from_iter_values(0..140_000));
+        let batch = RecordBatch::try_from_iter([("id", values)]).unwrap();
+        let dataset = open_batch(&batch, "");
+        assert_eq!(dataset.format(), FileType::Parquet);
+        super::assert_disabled_exports(&dataset);
+        assert_eq!(dataset.n_rows(), 140_000);
+        let id = dataset.column_id("id").unwrap();
+        let view = dataset.unfiltered().unsorted();
+        let rows = view.format_column(id, ViewRow(139_998), 2).unwrap();
+        assert_eq!(rows.cell(0), Some("139998"));
+        assert_eq!(rows.cell(1), Some("139999"));
+    }
+
+    #[test]
+    fn parquet_schema_nullability_is_independent_of_cell_values() {
+        use arrow::{
+            array::NullArray,
+            datatypes::{DataType, Field, Schema},
+        };
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("optional", DataType::Int32, true),
+            Field::new("missing", DataType::Null, true),
+            Field::new("required", DataType::Int32, false),
+        ]));
+        let batch = RecordBatch::try_new(schema, vec![
+            Arc::new(Int32Array::from(vec![42])),
+            Arc::new(NullArray::new(1)),
+            Arc::new(Int32Array::from(vec![42])),
+        ])
+        .unwrap();
+        let dataset = open_batch(&batch, ".parquet");
+        let columns = dataset.column_infos();
+        assert!(columns[0].nullable);
+        assert!(!columns[2].nullable);
+        let rows = dataset.unfiltered();
+        assert_eq!(rows.count_nulls(ColumnId::from_raw(0)).unwrap(), 0);
+        let missing = ColumnId::from_raw(1);
+        let choices = rows.filter_choices(missing).unwrap();
+        assert!(choices.values.is_none());
+        assert_eq!(choices.null_count, 1);
+        let view = rows.unsorted();
+        assert_eq!(
+            view.format_column(missing, ViewRow(0), 1).unwrap().cell(0),
+            None
+        );
+        assert_eq!(
+            view.exact_filter_for_cell(missing, ViewRow(0))
+                .unwrap()
+                .unwrap()
+                .filter,
+            Filter::OnlyNulls
+        );
     }
 }
 

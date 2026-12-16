@@ -1,15 +1,15 @@
-#![cfg(feature = "parquet")]
-
 use std::sync::Arc;
 
-use arrow::array::{ArrayRef, Float64Array, Int64Array, RecordBatch, StringArray};
-use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Error, Filter, OrderedView};
-mod common;
-use common::{open_batch, sample};
+use arrow::array::{ArrayRef, Float64Array, Int64Array, StringArray};
+
+use crate::{
+    ColumnFilter, ColumnId, ColumnSort, Error, Filter, OrderedView,
+    dataset::fixture::{from_columns, sample},
+};
 
 fn names(doc: &Arc<OrderedView>) -> Vec<String> {
     let segment = doc
-        .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(0), 100)
+        .format_column(ColumnId::from_raw(0), crate::ViewRow(0), 100)
         .unwrap();
     (0..segment.row_count())
         .map(|r| segment.cell(r).unwrap().to_string())
@@ -17,7 +17,7 @@ fn names(doc: &Arc<OrderedView>) -> Vec<String> {
 }
 
 #[test]
-fn opens_file() {
+fn initial_view_preserves_column_and_row_order() {
     let doc = sample();
     assert_eq!(doc.n_rows(), 6);
     let columns = doc.column_infos();
@@ -28,50 +28,6 @@ fn opens_file() {
     assert_eq!(names(&doc.unfiltered().unsorted()), [
         "a", "b", "c", "d", "e", "f"
     ]);
-}
-
-#[test]
-fn parquet_schema_nullability_is_independent_of_cell_values() {
-    use arrow::{
-        array::{Int32Array, NullArray},
-        datatypes::{DataType, Field, Schema},
-    };
-
-    let schema = Arc::new(Schema::new(vec![
-        Field::new("optional", DataType::Int32, true),
-        Field::new("missing", DataType::Null, true),
-        Field::new("required", DataType::Int32, false),
-    ]));
-    let batch = RecordBatch::try_new(schema, vec![
-        Arc::new(Int32Array::from(vec![42])),
-        Arc::new(NullArray::new(1)),
-        Arc::new(Int32Array::from(vec![42])),
-    ])
-    .unwrap();
-    let dataset = open_batch(&batch);
-    let columns = dataset.column_infos();
-    assert!(columns[0].nullable);
-    assert!(!columns[2].nullable);
-    let rows = dataset.unfiltered();
-    assert_eq!(rows.count_nulls(ColumnId::from_raw(0)).unwrap(), 0);
-    let missing = ColumnId::from_raw(1);
-    let choices = rows.filter_choices(missing).unwrap();
-    assert!(choices.values.is_none());
-    assert_eq!(choices.null_count, 1);
-    let view = rows.unsorted();
-    assert_eq!(
-        view.format_column(missing, gewu_core::ViewRow(0), 1)
-            .unwrap()
-            .cell(0),
-        None
-    );
-    assert_eq!(
-        view.exact_filter_for_cell(missing, gewu_core::ViewRow(0))
-            .unwrap()
-            .unwrap()
-            .filter,
-        Filter::OnlyNulls
-    );
 }
 
 #[test]
@@ -268,7 +224,7 @@ fn histogram_counts() {
     let view = doc.unfiltered();
     // price spans 1.0..=9.0 in 4 bins of width 2: [1,3) [3,5) [5,7) [7,9].
     let h = view
-        .filter_distribution(c2, 4, gewu_core::AxisScale::Linear)
+        .filter_distribution(c2, 4, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     assert_eq!((h.lo, h.hi), (Some(1.0), Some(9.0)));
@@ -279,7 +235,7 @@ fn histogram_counts() {
     // Small integer span: one bin per integer would need 51 bins, so with
     // 60 bins each integer 10..=60 gets its own.
     let h = view
-        .filter_distribution(c3, 60, gewu_core::AxisScale::Linear)
+        .filter_distribution(c3, 60, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     assert!(h.integer);
@@ -290,14 +246,14 @@ fn histogram_counts() {
     assert_eq!(h.counts[50], 1);
 
     assert!(
-        view.filter_distribution(c1, 10, gewu_core::AxisScale::Linear)
+        view.filter_distribution(c1, 10, crate::AxisScale::Linear)
             .unwrap()
             .is_none()
     );
 }
 
 /// name | day (date32) | at (timestamp µs, UTC) | n (int64) | x (float64)
-fn temporal_sample() -> Arc<gewu_core::Dataset> {
+fn temporal_sample() -> Arc<crate::Dataset> {
     use arrow::array::{Date32Array, TimestampMicrosecondArray};
     let names: ArrayRef = Arc::new(StringArray::from(vec!["Alpha", "beta", "Gamma", "delta"]));
     // 2024-01-01, 2024-01-02, null, 2024-03-15
@@ -320,15 +276,13 @@ fn temporal_sample() -> Arc<gewu_core::Dataset> {
     );
     let n: ArrayRef = Arc::new(Int64Array::from(vec![7, 170, 1700, -7]));
     let x: ArrayRef = Arc::new(Float64Array::from(vec![0.5, 2.25, 17.0, f64::NAN]));
-    let batch = RecordBatch::try_from_iter(vec![
+    from_columns(vec![
         ("name", names),
         ("day", days),
         ("at", at),
         ("n", n),
         ("x", x),
     ])
-    .unwrap();
-    open_batch(&batch)
 }
 
 fn find_names(doc: &Arc<OrderedView>, text: &str) -> Vec<String> {
@@ -427,7 +381,7 @@ fn dates_format_parse_and_filter() {
     let initial = dataset.unfiltered().unsorted();
     assert_eq!(
         initial
-            .format_column(c1, gewu_core::ViewRow(1), 1)
+            .format_column(c1, crate::ViewRow(1), 1)
             .unwrap()
             .cell(0)
             .unwrap(),
@@ -445,7 +399,7 @@ fn dates_format_parse_and_filter() {
 
     assert_eq!(
         initial
-            .format_column(c2, gewu_core::ViewRow(0), 1)
+            .format_column(c2, crate::ViewRow(0), 1)
             .unwrap()
             .cell(0)
             .unwrap(),
@@ -475,7 +429,7 @@ fn dates_format_parse_and_filter() {
 
     // Dates are integers: the histogram ends one day past the last date.
     let h = filtered
-        .filter_distribution(c1, 60, gewu_core::AxisScale::Linear)
+        .filter_distribution(c1, 60, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     assert!(h.integer);

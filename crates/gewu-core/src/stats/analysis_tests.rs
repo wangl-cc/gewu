@@ -3,15 +3,13 @@ use std::sync::Arc;
 use arrow::{
     array::{ArrayRef, DictionaryArray, Float64Array, Int8Array, StringArray, new_null_array},
     datatypes::{Field, Int8Type},
-    record_batch::RecordBatch,
 };
 
 use super::*;
 use crate::{AxisScale, ColumnId, Dataset, Error, FilteredView};
 
 fn dataset(array: &ArrayRef) -> Arc<Dataset> {
-    let batch = RecordBatch::try_from_iter([("value", array.clone())]).unwrap();
-    Dataset::from_test_batch(batch)
+    crate::dataset::fixture::from_columns(vec![("value", array.clone())])
 }
 
 fn view(array: &ArrayRef) -> Arc<FilteredView> {
