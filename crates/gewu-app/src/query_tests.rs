@@ -57,7 +57,15 @@ fn obsolete_failure_runs_only_the_latest_edit() {
         session.finish(latest.run()),
         QueryCompletion::Installed
     ));
-    assert_eq!(session.displayed().view().source_rows(0, 3), [2, 0, 1]);
+    assert_eq!(
+        session
+            .displayed()
+            .view()
+            .source_rows(gewu_core::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [2, 0, 1]
+    );
     assert!(!session.is_running());
 }
 
@@ -99,7 +107,15 @@ fn a_failed_edit_restores_the_last_successful_query_and_allows_retry() {
         session.finish(retry.run()),
         QueryCompletion::Installed
     ));
-    assert_eq!(session.displayed().view().source_rows(0, 3), [2, 0, 1]);
+    assert_eq!(
+        session
+            .displayed()
+            .view()
+            .source_rows(gewu_core::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [2, 0, 1]
+    );
 }
 
 #[test]

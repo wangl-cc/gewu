@@ -85,7 +85,10 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
                 let rows = geometry.layout.vertical.visible_rows();
                 let view = t.data.view().clone();
                 let count = (rows.end - rows.start) as u32;
-                let expected_rows = view.source_rows(rows.start, count);
+                let expected_rows = view
+                    .source_rows(gewu_core::ViewRow(rows.start), count)
+                    .map(|r| r.0)
+                    .collect::<Vec<_>>();
                 let frame = t.build_frame(geometry.layout, cx);
                 assert_eq!(frame.rows.len(), expected_rows.len());
                 for (frame_row, source) in frame.rows.iter().zip(expected_rows) {
@@ -98,7 +101,11 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
                 for (laid, painted) in frame.layout.columns.iter().zip(frame.columns) {
                     let column = &laid.column;
                     let values = view
-                        .format_column(t.data.columns[*column].id, rows.start, count)
+                        .format_column(
+                            t.data.columns[*column].id,
+                            gewu_core::ViewRow(rows.start),
+                            count,
+                        )
                         .unwrap();
                     assert_eq!(painted.cells.len(), count as usize);
                     for (offset, cell) in painted.cells.iter().enumerate() {
@@ -201,7 +208,7 @@ fn find_loads_new_viewport_blocks_without_rescheduling_within_a_block() {
                 .read(cx)
                 .find_bar()
                 .read(cx)
-                .cached_match(column, row)
+                .cached_match(column, gewu_core::ViewRow(row))
         })
     };
     assert_eq!(matched(&w, 0), Some(true));

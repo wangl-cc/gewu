@@ -28,7 +28,14 @@ fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
         &statistics,
         &sorted.analyses().statistics(score).unwrap()
     ));
-    assert_eq!(sorted.view().source_rows(0, 2), [1, 0]);
+    assert_eq!(
+        sorted
+            .view()
+            .source_rows(gewu_core::ViewRow(0), 2)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [1, 0]
+    );
     let invalid = TableQuery {
         sorts: vec![ColumnSort {
             column: ColumnId::from_raw(100),
@@ -37,5 +44,12 @@ fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
         ..Default::default()
     };
     assert!(sorted.applying(Arc::new(invalid)).is_err());
-    assert_eq!(sorted.view().source_rows(0, 2), [1, 0]);
+    assert_eq!(
+        sorted
+            .view()
+            .source_rows(gewu_core::ViewRow(0), 2)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [1, 0]
+    );
 }

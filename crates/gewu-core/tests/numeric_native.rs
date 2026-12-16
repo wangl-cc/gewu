@@ -42,7 +42,11 @@ fn check_range(
     }];
     let filtered = doc.filter(&filters).unwrap();
     assert_eq!(
-        filtered.unsorted().source_rows(0, 100),
+        filtered
+            .unsorted()
+            .source_rows(gewu_core::ViewRow(0), 100)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
         expected,
         "type {:?}, filters {filters:?}",
         doc.schema().field(0).data_type()
@@ -391,7 +395,10 @@ fn temporal_range_summary_and_histogram_keep_physical_units() {
         assert!(histogram.integer);
         assert_eq!((histogram.lo, histogram.hi), (Some(0.0), Some(3.0)));
         assert_eq!(histogram.counts, [1, 1, 1]);
-        let segment = unfiltered.unsorted().format_column(c0, 1, 2).unwrap();
+        let segment = unfiltered
+            .unsorted()
+            .format_column(c0, gewu_core::ViewRow(1), 2)
+            .unwrap();
         let min = segment.cell(0).unwrap();
         let max = segment.cell(1).unwrap();
         assert_eq!(

@@ -53,12 +53,12 @@ impl OrderedView {
     pub fn format_column(
         &self,
         column: ColumnId,
-        start: u64,
+        start: ViewRow,
         count: u32,
     ) -> Result<FormattedColumnSegment> {
         let array = self.column(column)?.array();
         let formatter = format::formatter(array.as_ref())?;
-        let window = self.row_window(start..start.saturating_add(u64::from(count)));
+        let window = self.row_window(displayed(start, count));
         let mut text = String::new();
         let mut offsets = Vec::with_capacity(window.len() + 1);
         let mut validity = vec![0; window.len().div_ceil(8)];
@@ -82,8 +82,8 @@ impl OrderedView {
     }
 
     /// Resolve a displayed position back to the original dataset.
-    pub fn source_row_at(&self, ViewRow(row): ViewRow) -> Option<SourceRow> {
-        self.source_rows_in(row..row.saturating_add(1)).next()
+    pub fn source_row_at(&self, row: ViewRow) -> Option<SourceRow> {
+        self.source_rows(row, 1).next()
     }
 
     /// Find a zero-based source row in this display order without building a reverse index.
@@ -99,30 +99,29 @@ impl OrderedView {
         }
     }
 
-    /// Source row indices in display order, without formatting any cells.
-    pub fn source_rows(&self, start: u64, count: u32) -> Vec<u64> {
-        self.source_rows_in(start..start.saturating_add(u64::from(count)))
-            .map(|source| source.0)
-            .collect()
-    }
-
-    /// Iterate the source rows of a displayed range in order without copying the indices.
-    /// The range is clipped to the available rows.
-    pub fn source_rows_in(
+    /// The source rows of display rows `start..start + count` in display
+    /// order, clipped to the available rows, without copying the indices.
+    pub fn source_rows(
         &self,
-        displayed: Range<u64>,
+        start: ViewRow,
+        count: u32,
     ) -> impl ExactSizeIterator<Item = SourceRow> + '_ {
-        self.row_window(displayed)
+        self.row_window(displayed(start, count))
             .iter()
             .map(|row| SourceRow(row as u64))
     }
 
+    /// The rows at display positions `displayed`, clipped to the available rows.
     pub(super) fn row_window(&self, displayed: Range<u64>) -> crate::row_ids::RowWindow<'_> {
         self.rows.as_slice().window(
             usize::try_from(displayed.start).unwrap_or(usize::MAX),
             usize::try_from(displayed.end).unwrap_or(usize::MAX),
         )
     }
+}
+
+fn displayed(ViewRow(start): ViewRow, count: u32) -> Range<u64> {
+    start..start.saturating_add(u64::from(count))
 }
 
 #[cfg(test)]

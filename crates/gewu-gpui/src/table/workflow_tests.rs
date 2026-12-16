@@ -99,7 +99,11 @@ fn sorted_filtered_find_and_copy_use_the_displayed_result() {
             let t = w.table.read(cx);
             let id = t.data.columns[col(2)].id;
             (0..3)
-                .map(|r| t.find_bar().read(cx).cached_match(id, r))
+                .map(|r| {
+                    t.find_bar()
+                        .read(cx)
+                        .cached_match(id, gewu_core::ViewRow(r))
+                })
                 .collect::<Vec<_>>()
         }),
         [Some(true), Some(true), Some(false)]

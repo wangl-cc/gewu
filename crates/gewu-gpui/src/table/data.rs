@@ -354,7 +354,7 @@ impl TableData {
                     let cells = Block::new(
                         self.queries.displayed().view().format_column(
                             key.0,
-                            block * BLOCK_ROWS,
+                            gewu_core::ViewRow(block * BLOCK_ROWS),
                             BLOCK_ROWS as u32,
                         ),
                         self.tick,

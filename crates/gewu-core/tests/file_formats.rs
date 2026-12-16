@@ -90,7 +90,7 @@ mod delimited {
         let segment = doc
             .unfiltered()
             .unsorted()
-            .format_column(ColumnId::from_raw(0), 0, 2)
+            .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(0), 2)
             .unwrap();
         assert_eq!([segment.cell(0), segment.cell(1)], [
             Some("9007199254740993"),
@@ -121,7 +121,10 @@ mod delimited {
             assert_eq!(doc.schema().field(2).data_type(), &DataType::Float64);
             let view = doc.unfiltered().unsorted();
             let rows: Vec<_> = (0..4)
-                .map(|c| view.format_column(ColumnId::from_raw(c), 0, 2).unwrap())
+                .map(|c| {
+                    view.format_column(ColumnId::from_raw(c), gewu_core::ViewRow(0), 2)
+                        .unwrap()
+                })
                 .collect();
             assert_eq!(rows[0].cell(0), Some("7"));
             assert_eq!(rows[1].cell(0), Some("true"));
@@ -153,7 +156,7 @@ mod delimited {
         let rows = doc
             .unfiltered()
             .unsorted()
-            .format_column(ColumnId::from_raw(0), 69_999, 2)
+            .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(69_999), 2)
             .unwrap();
         assert_eq!(rows.cell(0), Some("1"));
         assert_eq!(rows.cell(1), Some("late text"));
@@ -232,8 +235,11 @@ mod delimited {
             let reloaded = reloaded.unfiltered().unsorted();
             for (exported, original) in [(c0, c1), (c1, c0)] {
                 assert_eq!(
-                    reloaded.format_column(exported, 0, 2).unwrap(),
-                    doc.format_column(original, 0, 2).unwrap()
+                    reloaded
+                        .format_column(exported, gewu_core::ViewRow(0), 2)
+                        .unwrap(),
+                    doc.format_column(original, gewu_core::ViewRow(0), 2)
+                        .unwrap()
                 );
             }
         }
@@ -340,7 +346,7 @@ mod xlsx {
         assert_eq!(
             doc.unfiltered()
                 .unsorted()
-                .format_column(c1, 0, 1)
+                .format_column(c1, gewu_core::ViewRow(0), 1)
                 .unwrap()
                 .cell(0),
             Some("雪\nline")
@@ -358,8 +364,8 @@ mod xlsx {
         assert_eq!(raw.schema().field(0).name(), "column_1");
         let view = raw.unfiltered().unsorted();
         let (first, second) = (
-            view.format_column(c0, 0, 2).unwrap(),
-            view.format_column(c1, 0, 2).unwrap(),
+            view.format_column(c0, gewu_core::ViewRow(0), 2).unwrap(),
+            view.format_column(c1, gewu_core::ViewRow(0), 2).unwrap(),
         );
         assert_eq!(
             [first.cell(0), second.cell(0), first.cell(1), second.cell(1)],
@@ -418,8 +424,11 @@ mod xlsx {
         let reloaded = reloaded.unfiltered().unsorted();
         for (exported, original) in [(c0, c1), (c1, c2)] {
             assert_eq!(
-                reloaded.format_column(exported, 0, 2).unwrap(),
-                doc.format_column(original, 0, 2).unwrap()
+                reloaded
+                    .format_column(exported, gewu_core::ViewRow(0), 2)
+                    .unwrap(),
+                doc.format_column(original, gewu_core::ViewRow(0), 2)
+                    .unwrap()
             );
         }
         let empty = dataset

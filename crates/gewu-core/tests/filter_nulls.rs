@@ -53,7 +53,9 @@ fn contains(include_nulls: bool) -> Filter {
 
 fn rows(doc: &Arc<gewu_core::Dataset>, filters: &[ColumnFilter]) -> Vec<u64> {
     let view = doc.filter(filters).unwrap().unsorted();
-    view.source_rows(0, 20)
+    view.source_rows(gewu_core::ViewRow(0), 20)
+        .map(|r| r.0)
+        .collect::<Vec<_>>()
 }
 
 #[test]

@@ -43,10 +43,25 @@ fn unfiltered_and_unsorted_keep_zero_alloc_all_rows_across_operations() {
     assert!(matches!(empty_sort.rows, RowIds::All(12_000)));
 
     // Works across rows, stats, find, and export.
-    assert_eq!(unsorted.source_rows(0, 3), [0, 1, 2]);
-    assert_eq!(unsorted.format_column(c0, 0, 3).unwrap().cell(0), Some("0"));
     assert_eq!(
-        unsorted.format_column(c1, 0, 3).unwrap().cell(1),
+        unsorted
+            .source_rows(crate::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [0, 1, 2]
+    );
+    assert_eq!(
+        unsorted
+            .format_column(c0, crate::ViewRow(0), 3)
+            .unwrap()
+            .cell(0),
+        Some("0")
+    );
+    assert_eq!(
+        unsorted
+            .format_column(c1, crate::ViewRow(0), 3)
+            .unwrap()
+            .cell(1),
         Some("odd")
     );
 
@@ -99,7 +114,13 @@ fn repeated_sorts_on_one_filtered_view_are_independent_and_empty_sort_shares_row
     let unsort_2 = filtered.sort(&[]).unwrap();
     assert!(unsort_1.rows.ptr_eq(&filtered.rows));
     assert!(unsort_2.rows.ptr_eq(&filtered.rows));
-    assert_eq!(unsort_1.source_rows(0, 3), [11997, 11998, 11999]);
+    assert_eq!(
+        unsort_1
+            .source_rows(crate::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [11997, 11998, 11999]
+    );
 
     let desc = filtered
         .sort(&[ColumnSort {
@@ -120,7 +141,12 @@ fn repeated_sorts_on_one_filtered_view_are_independent_and_empty_sort_shares_row
         ])
         .unwrap();
 
-    assert_eq!(desc.source_rows(0, 3), [11999, 11998, 11997]);
+    assert_eq!(
+        desc.source_rows(crate::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [11999, 11998, 11997]
+    );
     assert_eq!(
         desc.display_row_for_source(SourceRow(11999)),
         Some(ViewRow(0))
@@ -131,9 +157,21 @@ fn repeated_sorts_on_one_filtered_view_are_independent_and_empty_sort_shares_row
     );
     assert_eq!(desc.display_row_for_source(SourceRow(0)), None);
     assert_eq!(desc.display_row_for_source(SourceRow(u64::MAX)), None);
-    assert_eq!(by_label_then_num.source_rows(0, 3), [11998, 11999, 11997]);
+    assert_eq!(
+        by_label_then_num
+            .source_rows(crate::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [11998, 11999, 11997]
+    );
     // Original filtered and unsorted views remain unaffected.
-    assert_eq!(unsort_1.source_rows(0, 3), [11997, 11998, 11999]);
+    assert_eq!(
+        unsort_1
+            .source_rows(crate::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [11997, 11998, 11999]
+    );
 }
 
 #[test]
@@ -247,7 +285,13 @@ fn ordered_view_stays_valid_after_dropping_filtered_view_and_dataset() {
     drop(filtered);
     drop(ds);
     assert_eq!(ordered.row_count(), 2);
-    assert_eq!(ordered.source_rows(0, 2), [11999, 11998]);
+    assert_eq!(
+        ordered
+            .source_rows(crate::ViewRow(0), 2)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [11999, 11998]
+    );
     assert_eq!(find.next(None, 10).unwrap()[0].display_row.0, 0);
 }
 

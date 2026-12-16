@@ -15,10 +15,10 @@ impl OrderedView {
     pub fn exact_filter_for_cell(
         &self,
         column: ColumnId,
-        display_row: u64,
+        display_row: crate::ViewRow,
     ) -> Result<Option<ColumnFilter>> {
         let array = self.column_array(column)?;
-        let Some(source) = self.source_row_at(crate::ViewRow(display_row)) else {
+        let Some(source) = self.source_row_at(display_row) else {
             return Ok(None);
         };
         let row = source.0 as usize;

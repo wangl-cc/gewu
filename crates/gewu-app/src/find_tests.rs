@@ -202,7 +202,7 @@ fn batched_highlight_uses_relative_rows_across_cache_blocks() {
     // A 67-row result starting at display row 64, with matches straddling
     // the cache boundary and a final match in the partial block.
     highlights.store(FindHighlight {
-        start: 64,
+        start: ViewRow(64),
         n_rows: 67,
         columns: vec![ColumnHighlight {
             column,
@@ -210,7 +210,7 @@ fn batched_highlight_uses_relative_rows_across_cache_blocks() {
         }],
     });
     let hits: Vec<_> = (0..192)
-        .filter(|&row| highlights.cached_match(column, row) == Some(true))
+        .filter(|&row| highlights.cached_match(column, ViewRow(row)) == Some(true))
         .collect();
     assert_eq!(hits, [127, 128, 130]);
 }
@@ -226,7 +226,7 @@ fn highlights_stop_at_a_shorter_view_before_the_next_viewport_arrives() {
 
     let job = find.set_viewport(0..150, vec![column]).highlight.unwrap();
     assert!(find.highlight_finished(job.run()).highlight.is_none());
-    assert_eq!(find.cached_match(column, 0), Some(true));
+    assert_eq!(find.cached_match(column, ViewRow(0)), Some(true));
 }
 
 #[test]
@@ -236,14 +236,14 @@ fn highlights_read_uncached_visible_blocks_in_one_batch() {
     let typed = type_text(&mut find, "hit");
     find.step_finished(typed);
     let job = find.set_viewport(0..130, vec![column]).highlight.unwrap();
-    assert_eq!((job.start, job.rows), (0, 192));
+    assert_eq!((job.start, job.rows), (ViewRow(0), 192));
     assert!(find.set_viewport(0..130, vec![column]).highlight.is_none());
     assert!(find.highlight_finished(job.run()).highlight.is_none());
-    assert_eq!(find.cached_match(column, 129), Some(true));
+    assert_eq!(find.cached_match(column, ViewRow(129)), Some(true));
     assert!(find
         .set_viewport(150..190, vec![column])
         .highlight
         .is_none());
     let next = find.set_viewport(150..200, vec![column]).highlight.unwrap();
-    assert_eq!((next.start, next.rows), (192, 64));
+    assert_eq!((next.start, next.rows), (ViewRow(192), 64));
 }

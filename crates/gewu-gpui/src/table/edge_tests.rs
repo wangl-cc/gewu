@@ -570,7 +570,11 @@ fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
     w.settle();
     w.app.read(|cx| {
         assert_eq!(
-            w.table.read(cx).find_bar().read(cx).cached_match(note, 1),
+            w.table
+                .read(cx)
+                .find_bar()
+                .read(cx)
+                .cached_match(note, gewu_core::ViewRow(1)),
             Some(true)
         )
     });

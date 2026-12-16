@@ -196,7 +196,7 @@ fn rows(c: &mut Criterion) {
             for &column in &columns {
                 for block in 0..4 {
                     plain
-                        .format_column(column, 1_000_000 + block * 64, 64)
+                        .format_column(column, gewu_core::ViewRow(1_000_000 + block * 64), 64)
                         .unwrap();
                 }
             }
@@ -205,12 +205,18 @@ fn rows(c: &mut Criterion) {
 
     let find = plain.find("2024-03", &columns).unwrap();
     g.bench_function("find_highlight_256_all_columns", |b| {
-        b.iter(|| find.highlight(&columns, 1_000, 256).unwrap())
+        b.iter(|| {
+            find.highlight(&columns, gewu_core::ViewRow(1_000), 256)
+                .unwrap()
+        })
     });
     // The table requests only the columns on screen.
     let visible = &columns[..8.min(columns.len())];
     g.bench_function("find_highlight_256_8_columns", |b| {
-        b.iter(|| find.highlight(visible, 1_000, 256).unwrap())
+        b.iter(|| {
+            find.highlight(visible, gewu_core::ViewRow(1_000), 256)
+                .unwrap()
+        })
     });
     g.finish();
 }

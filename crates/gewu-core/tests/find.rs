@@ -30,7 +30,11 @@ fn text_match_ranges_use_the_sessions_literal_unicode_matching() {
     let (_file, doc) = document(vec![("text", Arc::new(StringArray::from(vec![text])))]);
     let col = ColumnId::from_raw(0);
     let find = doc.find(" k. ", &[col]).unwrap();
-    assert!(find.highlight(&[col], 0, 1).unwrap().columns[0].matches(0));
+    assert!(find
+        .highlight(&[col], gewu_core::ViewRow(0), 1)
+        .unwrap()
+        .columns[0]
+        .matches(0));
     let ranges = find.text_match_ranges(text, text.len()).collect::<Vec<_>>();
     assert_eq!(ranges, [0..4, 6..8, 11..13]);
     assert_eq!(find.text_match_ranges(text, 3).next(), Some(0..3));
@@ -171,7 +175,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         },
     ]);
     // One bitmap per requested column, in request order, low bit first.
-    let highlight = find.highlight(&[c0, c1], 0, 3).unwrap();
+    let highlight = find.highlight(&[c0, c1], gewu_core::ViewRow(0), 3).unwrap();
     assert_eq!(highlight.n_rows, 3);
     assert_eq!(highlight.columns, [
         ColumnHighlight {
@@ -184,15 +188,26 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         },
     ]);
     // Only the requested (for example on-screen) columns are evaluated.
-    assert_eq!(find.highlight(&[c1], 0, 3).unwrap().columns, [highlight
-        .columns[1]
-        .clone()]);
+    assert_eq!(
+        find.highlight(&[c1], gewu_core::ViewRow(0), 3)
+            .unwrap()
+            .columns,
+        [highlight.columns[1].clone()]
+    );
     assert_eq!(doc.n_rows(), 4);
-    assert_eq!(view.source_rows(0, 3), [0, 1, 3]);
+    assert_eq!(
+        view.source_rows(gewu_core::ViewRow(0), 3)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [0, 1, 3]
+    );
 
     // Captured Find work remains tied to its own version after a newer view.
     let _other = doc.unfiltered();
-    assert_eq!(find.highlight(&[c0, c1], 0, 3).unwrap(), highlight);
+    assert_eq!(
+        find.highlight(&[c0, c1], gewu_core::ViewRow(0), 3).unwrap(),
+        highlight
+    );
 }
 
 #[test]
@@ -214,18 +229,18 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     let find = doc.find("a", &[c0]).unwrap();
     for count in [0, MAX_FIND_HIGHLIGHT_ROWS + 1] {
         assert!(matches!(
-            find.highlight(&[c0], 0, count),
+            find.highlight(&[c0], gewu_core::ViewRow(0), count),
             Err(gewu_core::FindError::InvalidHighlightRows { .. })
         ));
     }
     assert_eq!(
-        find.highlight(&[c0], 0, MAX_FIND_HIGHLIGHT_ROWS)
+        find.highlight(&[c0], gewu_core::ViewRow(0), MAX_FIND_HIGHLIGHT_ROWS)
             .unwrap()
             .n_rows,
         2
     );
     assert!(matches!(
-        find.highlight(&[c1], 0, 1),
+        find.highlight(&[c1], gewu_core::ViewRow(0), 1),
         Err(gewu_core::FindError::InvalidHighlightColumn { column }) if column == c1
     ));
 }
@@ -295,6 +310,6 @@ fn pages_and_cursors_follow_the_captured_column_order() {
         display_row: ViewRow(1),
         column: c1,
     }]);
-    let highlight = find.highlight(&[c0, c1], 0, 1).unwrap();
+    let highlight = find.highlight(&[c0, c1], gewu_core::ViewRow(0), 1).unwrap();
     assert!(highlight.columns.iter().all(|column| column.matched == [1]));
 }

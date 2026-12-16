@@ -27,7 +27,10 @@ fn cell_filter_and_checklist_share_one_literal_for_both_signs_of_zero() {
         let expected = Filter::exact(vec![choices[0].value.clone()], false, false);
         let ordered = view.unsorted();
         for row in 0..2 {
-            let selected = ordered.exact_filter_for_cell(id, row).unwrap().unwrap();
+            let selected = ordered
+                .exact_filter_for_cell(id, crate::ViewRow(row))
+                .unwrap()
+                .unwrap();
             assert_eq!(selected.filter, expected);
         }
     }
@@ -57,13 +60,22 @@ fn cell_filter_uses_display_order_and_lossless_temporal_values() {
         .unwrap();
     for (display_row, source_row) in [(0, 2), (1, 0), (2, 1)] {
         let filter = sorted
-            .exact_filter_for_cell(time, display_row)
+            .exact_filter_for_cell(time, crate::ViewRow(display_row))
             .unwrap()
             .unwrap();
         let selected = dataset.filter(&[filter]).unwrap().unsorted();
-        assert_eq!(selected.source_rows(0, 10), [source_row]);
+        assert_eq!(
+            selected
+                .source_rows(crate::ViewRow(0), 10)
+                .map(|r| r.0)
+                .collect::<Vec<_>>(),
+            [source_row]
+        );
     }
-    assert!(sorted.exact_filter_for_cell(time, 3).unwrap().is_none());
+    assert!(sorted
+        .exact_filter_for_cell(time, crate::ViewRow(3))
+        .unwrap()
+        .is_none());
 }
 
 #[test]

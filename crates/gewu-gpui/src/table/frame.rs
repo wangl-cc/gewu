@@ -13,7 +13,12 @@ impl TableView {
 
         let find = self.find.read(cx);
         let row_y = |row: u64| HEADER_HEIGHT + layout.vertical.row_top(row) as f32;
-        let sources = self.data.view().source_rows_in(visible_rows.clone());
+        let visible_count = u32::try_from(visible_rows.end - visible_rows.start)
+            .expect("a viewport shows fewer than 2^32 rows");
+        let sources = self
+            .data
+            .view()
+            .source_rows(gewu_core::ViewRow(visible_rows.start), visible_count);
         assert_eq!(
             sources.len() as u64,
             visible_rows.end - visible_rows.start,

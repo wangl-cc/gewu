@@ -120,9 +120,9 @@ fn invalid_text_leaves_the_applied_view_intact() {
     assert_eq!(
         doc.unfiltered()
             .unsorted()
-            .format_column(c0, 0, 10)
+            .format_column(c0, gewu_core::ViewRow(0), 10)
             .unwrap(),
-        before.format_column(c0, 0, 10).unwrap()
+        before.format_column(c0, gewu_core::ViewRow(0), 10).unwrap()
     );
 }
 
@@ -206,7 +206,12 @@ fn high_cardinality_exact_text_filters_do_not_require_a_value_index() {
         }])
         .unwrap()
         .unsorted();
-    assert_eq!(view.source_rows(0, 10), [100_000]);
+    assert_eq!(
+        view.source_rows(gewu_core::ViewRow(0), 10)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        [100_000]
+    );
 }
 
 #[test]
@@ -264,7 +269,12 @@ fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
             }])
             .unwrap()
             .unsorted();
-        assert_eq!(view.source_rows(0, 10), expected);
+        assert_eq!(
+            view.source_rows(gewu_core::ViewRow(0), 10)
+                .map(|r| r.0)
+                .collect::<Vec<_>>(),
+            expected
+        );
     }
 }
 
@@ -309,7 +319,12 @@ fn candidate_values_round_trip_large_integers_decimals_and_zoned_timestamps() {
                 }])
                 .unwrap()
                 .unsorted();
-            assert_eq!(view.source_rows(0, 10), [row as u64]);
+            assert_eq!(
+                view.source_rows(gewu_core::ViewRow(0), 10)
+                    .map(|r| r.0)
+                    .collect::<Vec<_>>(),
+                [row as u64]
+            );
         }
     }
 }

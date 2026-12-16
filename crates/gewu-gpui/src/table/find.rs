@@ -88,7 +88,7 @@ impl FindController {
 
     /// None means the background search has not classified this cell yet.
     #[cfg(test)]
-    pub(crate) fn cached_match(&self, column: ColumnId, row: u64) -> Option<bool> {
+    pub(crate) fn cached_match(&self, column: ColumnId, row: gewu_core::ViewRow) -> Option<bool> {
         self.session.cached_match(column, row)
     }
 

@@ -124,7 +124,13 @@ impl TableWindow {
     }
 
     pub fn source_rows(&self) -> Vec<u64> {
-        self.read(|t| t.data.view().source_rows(0, u32::MAX))
+        self.read(|t| {
+            t.data
+                .view()
+                .source_rows(gewu_core::ViewRow(0), u32::MAX)
+                .map(|r| r.0)
+                .collect::<Vec<_>>()
+        })
     }
 
     pub fn clipboard(&self) -> Option<String> {

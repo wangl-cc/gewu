@@ -14,6 +14,7 @@ use regex::RegexBuilder;
 
 use crate::{
     column::predicate::compile_find, execution::predicate::Predicate, row_ids::RowIds, ColumnId,
+    ViewRow,
 };
 
 type Result<T> = std::result::Result<T, FindError>;
@@ -28,7 +29,7 @@ const FIND_BATCH_ROWS: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CellMatch {
     /// Zero-based row offset in the captured view, not a source row number.
-    pub display_row: crate::ViewRow,
+    pub display_row: ViewRow,
     /// Source schema column ID.
     pub column: ColumnId,
 }
@@ -45,7 +46,7 @@ pub struct FindCounts {
 /// Match flags for a bounded block of display rows, one bitmap per requested column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindHighlight {
-    pub start: u64,
+    pub start: ViewRow,
     pub n_rows: u32,
     /// One entry per requested column, in request order.
     pub columns: Vec<ColumnHighlight>,
@@ -173,7 +174,12 @@ impl Find {
     /// Evaluate only the requested columns, such as those on screen, over a
     /// bounded block of display rows. Every column must belong to the captured
     /// scope; the block is clipped to the available rows.
-    pub fn highlight(&self, columns: &[ColumnId], start: u64, count: u32) -> Result<FindHighlight> {
+    pub fn highlight(
+        &self,
+        columns: &[ColumnId],
+        ViewRow(start): ViewRow,
+        count: u32,
+    ) -> Result<FindHighlight> {
         if !(1..=MAX_FIND_HIGHLIGHT_ROWS).contains(&count) {
             return Err(crate::FindError::InvalidHighlightRows {
                 value: count,
@@ -218,7 +224,7 @@ impl Find {
             result.push(ColumnHighlight { column, matched });
         }
         Ok(FindHighlight {
-            start,
+            start: ViewRow(start),
             n_rows: n_rows as u32,
             columns: result,
         })
@@ -254,7 +260,7 @@ impl Find {
             while position >= batch_start && position < batch_end {
                 if scratch.matched[position - batch_start] {
                     found.push(CellMatch {
-                        display_row: crate::ViewRow((position / n_columns) as u64),
+                        display_row: ViewRow((position / n_columns) as u64),
                         column: self.columns[position % n_columns].0,
                     });
                     if found.len() == limit as usize {

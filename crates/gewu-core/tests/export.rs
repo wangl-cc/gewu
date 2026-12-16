@@ -314,8 +314,10 @@ fn parquet_export_honors_explicit_compression() {
     let reopened = reopened.unfiltered().unsorted();
     for column in [c0, c1] {
         assert_eq!(
-            reopened.format_column(column, 0, 5).unwrap(),
-            doc.format_column(column, 0, 5).unwrap()
+            reopened
+                .format_column(column, gewu_core::ViewRow(0), 5)
+                .unwrap(),
+            doc.format_column(column, gewu_core::ViewRow(0), 5).unwrap()
         );
     }
 }
@@ -517,7 +519,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
         nested_as_text: true,
         ..ExportOptions::default()
     };
-    let display = doc.format_column(c1, 0, 4).unwrap();
+    let display = doc.format_column(c1, gewu_core::ViewRow(0), 4).unwrap();
     let text = doc
         .export(&[c0, c1], FileType::Tsv)
         .unwrap()

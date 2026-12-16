@@ -144,17 +144,17 @@ impl Drop for Count {
 
 /// Matching cells per (column, block), each sharing the bitmap of the read that found them.
 #[derive(Default)]
-struct Highlights(HashMap<(ColumnId, u64), (u64, Rc<ColumnHighlight>)>);
+struct Highlights(HashMap<(ColumnId, u64), (ViewRow, Rc<ColumnHighlight>)>);
 
 impl Highlights {
-    fn cached_match(&self, column: ColumnId, row: u64) -> Option<bool> {
+    fn cached_match(&self, column: ColumnId, ViewRow(row): ViewRow) -> Option<bool> {
         self.0
             .get(&(column, row / HIGHLIGHT_BLOCK_ROWS))
-            .map(|(start, column)| column.matches((row - start) as usize))
+            .map(|(start, column)| column.matches((row - start.0) as usize))
     }
 
     fn store(&mut self, result: FindHighlight) {
-        let first = result.start / HIGHLIGHT_BLOCK_ROWS;
+        let first = result.start.0 / HIGHLIGHT_BLOCK_ROWS;
         let count = u64::from(result.n_rows).div_ceil(HIGHLIGHT_BLOCK_ROWS);
         for column in result.columns {
             // A batched read can fill several cache slots with the same bitmap.
@@ -222,7 +222,7 @@ impl CountJob {
 pub struct HighlightJob {
     find: Arc<Find>,
     columns: Vec<ColumnId>,
-    start: u64,
+    start: ViewRow,
     rows: u32,
 }
 
@@ -327,7 +327,7 @@ impl FindSession {
     }
 
     /// `None` means the background search has not classified this cell yet.
-    pub fn cached_match(&self, column: ColumnId, row: u64) -> Option<bool> {
+    pub fn cached_match(&self, column: ColumnId, row: ViewRow) -> Option<bool> {
         self.highlights.cached_match(column, row)
     }
 
@@ -354,7 +354,7 @@ impl FindSession {
             }) {
             Some(true)
         } else {
-            self.cached_match(column, row.0)
+            self.cached_match(column, row)
         };
         if !hit.unwrap_or(text_matchable) {
             return;
@@ -631,7 +631,7 @@ impl FindSession {
         Some(HighlightJob {
             find,
             columns: missing,
-            start: block * HIGHLIGHT_BLOCK_ROWS,
+            start: ViewRow(block * HIGHLIGHT_BLOCK_ROWS),
             rows: ((stop - block) * HIGHLIGHT_BLOCK_ROWS) as u32,
         })
     }

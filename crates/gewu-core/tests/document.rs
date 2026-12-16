@@ -8,7 +8,9 @@ mod common;
 use common::{open_batch, sample};
 
 fn names(doc: &Arc<OrderedView>) -> Vec<String> {
-    let segment = doc.format_column(ColumnId::from_raw(0), 0, 100).unwrap();
+    let segment = doc
+        .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(0), 100)
+        .unwrap();
     (0..segment.row_count())
         .map(|r| segment.cell(r).unwrap().to_string())
         .collect()
@@ -57,9 +59,14 @@ fn parquet_schema_nullability_is_independent_of_cell_values() {
     assert!(choices.values.is_none());
     assert_eq!(choices.null_count, 1);
     let view = rows.unsorted();
-    assert_eq!(view.format_column(missing, 0, 1).unwrap().cell(0), None);
     assert_eq!(
-        view.exact_filter_for_cell(missing, 0)
+        view.format_column(missing, gewu_core::ViewRow(0), 1)
+            .unwrap()
+            .cell(0),
+        None
+    );
+    assert_eq!(
+        view.exact_filter_for_cell(missing, gewu_core::ViewRow(0))
             .unwrap()
             .unwrap()
             .filter,
@@ -418,7 +425,11 @@ fn dates_format_parse_and_filter() {
     let c2 = ColumnId::from_raw(2);
     let initial = dataset.unfiltered().unsorted();
     assert_eq!(
-        initial.format_column(c1, 1, 1).unwrap().cell(0).unwrap(),
+        initial
+            .format_column(c1, gewu_core::ViewRow(1), 1)
+            .unwrap()
+            .cell(0)
+            .unwrap(),
         "2024-01-02"
     );
 
@@ -430,7 +441,11 @@ fn dates_format_parse_and_filter() {
         .is_err());
 
     assert_eq!(
-        initial.format_column(c2, 0, 1).unwrap().cell(0).unwrap(),
+        initial
+            .format_column(c2, gewu_core::ViewRow(0), 1)
+            .unwrap()
+            .cell(0)
+            .unwrap(),
         "2024-01-01T09:00:00Z"
     );
 

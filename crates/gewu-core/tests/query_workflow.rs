@@ -52,7 +52,12 @@ fn batch_queries_preserve_source_codes_composition_and_highlights() {
         .filter(|i| i % 3 == 2 && i % 2 == 0)
         .map(|i| i as u64)
         .collect::<Vec<_>>();
-    assert_eq!(view.source_rows(0, len as u32), expected);
+    assert_eq!(
+        view.source_rows(gewu_core::ViewRow(0), len as u32)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        expected
+    );
 
     let invalid = [ColumnFilter {
         column: c0,
@@ -62,7 +67,12 @@ fn batch_queries_preserve_source_codes_composition_and_highlights() {
         doc.filter(&invalid),
         Err(Error::Filter(gewu_core::FilterError::ReversedRange { .. }))
     ));
-    assert_eq!(view.source_rows(0, 1), expected[..1]);
+    assert_eq!(
+        view.source_rows(gewu_core::ViewRow(0), 1)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        expected[..1]
+    );
 }
 
 #[test]
@@ -104,5 +114,10 @@ fn query_spec_reorders_predicates_by_cost_and_shares_dataset() {
         .filter(|i| i % 5 == 0)
         .map(|i| i as u64)
         .collect();
-    assert_eq!(view.source_rows(0, 100), expected);
+    assert_eq!(
+        view.source_rows(gewu_core::ViewRow(0), 100)
+            .map(|r| r.0)
+            .collect::<Vec<_>>(),
+        expected
+    );
 }
