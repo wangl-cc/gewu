@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use gpui_kit::{ElementId, Modifiers, test::TestWindowExt};
 
-use super::{TableWindow, action, click, move_column, tab_to, window};
+use super::{TableWindow, action, click, move_column, window};
 use crate::{
     actions::{EditFilter, ManageColumns},
     table::columns::fixture::col,
+    ui_fixture::tab_to,
 };
 
 #[test]
@@ -338,7 +339,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
     click(&mut w, "find-column");
     w.ui.update(|window, cx| window.input("METRIC", cx));
     w.settle();
-    tab_to(&mut w, checkbox);
+    tab_to(&mut w.ui, checkbox);
     for (key, position) in [("alt-down", 24), ("alt-up", 12)] {
         for _ in 0..12 {
             w.keys(key);
@@ -364,7 +365,7 @@ fn column_rows_reorder_from_the_keyboard_and_their_menu() {
     let order = |w: &TableWindow| w.read(|t| t.data.columns.ids()[..3].to_vec());
     let group = ("toggle-column", ids[0].into_raw() as usize);
     action(&mut w, ManageColumns);
-    tab_to(&mut w, group);
+    tab_to(&mut w.ui, group);
     // The row keeps keyboard focus as it moves.
     w.keys("alt-down alt-down");
     assert_eq!(order(&w), [ids[1], ids[2], ids[0]]);

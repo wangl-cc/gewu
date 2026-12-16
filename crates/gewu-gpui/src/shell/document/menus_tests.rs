@@ -5,7 +5,7 @@ use gpui_kit::{Action, App, OwnedMenuItem, VisualTestContext, px, test::TestWind
 use super::{Session, displayed_rows, fixture};
 use crate::{
     shell::{ClearRecent, Documents, GetInfo, ImportOptions},
-    ui_fixture::click_open_item,
+    ui_fixture::{click_open_item, tab_to},
 };
 
 fn menu_item(cx: &App, menu: &str, title: &str) -> (Box<dyn Action>, bool) {
@@ -253,20 +253,8 @@ fn desktop_menu_mouse_dismissal_does_not_retarget_keyboard_copy() {
             ui.update(|w, cx| w.press(key, cx));
             ui.run_until_parked();
         }
-        for _ in 0..40 {
-            ui.update(|w, cx| {
-                w.press("tab", cx);
-                w.render_frame(cx);
-            });
-            ui.run_until_parked();
-            if ui.update(|w, _| w.find("Edit").focused()) == Some(true) {
-                break;
-            }
-        }
-        ui.update(|w, cx| {
-            assert_eq!(w.find("Edit").focused(), Some(true));
-            w.press("enter", cx);
-        });
+        tab_to(&mut ui, "Edit");
+        ui.update(|w, cx| w.press("enter", cx));
         ui.run_until_parked();
         click_open_item(&mut ui, "Copy");
         assert_eq!(

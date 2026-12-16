@@ -50,18 +50,6 @@ fn click(w: &mut TableWindow, id: impl Into<ElementId>) {
     w.settle();
 }
 
-/// Tab from the current focus until `id` has it.
-fn tab_to(w: &mut TableWindow, id: impl Into<ElementId>) {
-    let id = id.into();
-    for _ in 0..40 {
-        if w.ui.update(|window, _| window.find(id.clone()).focused()) == Some(true) {
-            return;
-        }
-        w.keys("tab");
-    }
-    panic!("Tab never reached {id:?}");
-}
-
 #[test]
 fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() {
     use std::fmt::Write as _;

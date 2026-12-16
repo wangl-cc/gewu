@@ -1,7 +1,7 @@
 use gpui_kit::{Modifiers, test::TestWindowExt};
 
-use super::{TableWindow, action, click, tab_to, window};
-use crate::{actions::EditFilter, table::columns::fixture::col};
+use super::{TableWindow, action, click, window};
+use crate::{actions::EditFilter, table::columns::fixture::col, ui_fixture::tab_to};
 
 #[test]
 fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
@@ -131,7 +131,7 @@ fn tab_still_moves_after_the_focused_button_removes_itself() {
     action(&mut w, EditFilter);
     click(&mut w, "all-values");
     click(&mut w, "apply-filter");
-    tab_to(&mut w, "empty-clear-filters");
+    tab_to(&mut w.ui, "empty-clear-filters");
     press(&mut w, "space");
     w.ui.update(|window, _| {
         assert!(window.try_find("empty-clear-filters").is_none());
