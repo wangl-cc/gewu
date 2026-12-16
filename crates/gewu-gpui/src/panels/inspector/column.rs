@@ -61,7 +61,7 @@ impl Inspector {
             .text_body()
             .font_weight(FontWeight::SEMIBOLD)
             .on_click(cx.listener(move |panel, _, _, cx| {
-                panel.settings.expansion[section as usize] = Some(!expanded);
+                panel.settings.expansion.set(section, !expanded);
                 panel.load(cx);
                 cx.notify();
             }));

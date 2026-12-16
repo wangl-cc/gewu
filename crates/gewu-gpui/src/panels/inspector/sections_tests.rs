@@ -54,8 +54,9 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
     let text = &schema[0];
     let mut settings = InspectorSettings::default();
     let selected = |col: &ColumnInfo, s: InspectorSettings| {
-        Section::available(col)
-            .filter(|k| s.expanded(*k, col))
+        s.expansion
+            .available(col)
+            .filter_map(|(section, expanded)| expanded.then_some(section))
             .collect::<Vec<_>>()
     };
     assert_eq!(selected(numeric, settings), [
@@ -85,8 +86,8 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
     settings.bins = 2;
     let changed = snapshots(settings);
     assert!(Arc::ptr_eq(&stats(&changed), &original));
-    settings.expansion[Section::Statistics as usize] = Some(false);
-    settings.expansion[Section::Values as usize] = Some(true);
+    settings.expansion.set(Section::Statistics, false);
+    settings.expansion.set(Section::Values, true);
     assert_eq!(selected(numeric, settings), [
         Section::Overview,
         Section::Distribution,

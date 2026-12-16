@@ -12,20 +12,6 @@ pub(super) enum Section {
 }
 
 impl Section {
-    pub(super) fn available(col: &ColumnInfo) -> impl Iterator<Item = Self> {
-        let a = col.analysis;
-        [
-            (Self::Overview, true),
-            (Self::Statistics, a.statistics),
-            (Self::Distribution, a.distribution),
-            (Self::Values, a.values),
-            (Self::Lengths, a.lengths),
-            (Self::Structure, a.structure),
-        ]
-        .into_iter()
-        .filter_map(|(s, ok)| ok.then_some(s))
-    }
-
     pub(super) fn title(self) -> &'static str {
         match self {
             Self::Overview => "Overview",
@@ -38,14 +24,58 @@ impl Section {
     }
 }
 
-impl InspectorSettings {
-    pub(super) fn expanded(&self, section: Section, column: &ColumnInfo) -> bool {
-        self.expansion[section as usize].unwrap_or(match section {
-            Section::Overview => true,
-            Section::Statistics | Section::Distribution => column.analysis.distribution,
-            Section::Values => !column.analysis.distribution,
-            Section::Lengths | Section::Structure => false,
-        })
+/// A section follows the current column's default until the user explicitly toggles it.
+#[derive(Clone, Copy, Default)]
+pub(super) struct SectionExpansion {
+    overview: Option<bool>,
+    statistics: Option<bool>,
+    distribution: Option<bool>,
+    values: Option<bool>,
+    lengths: Option<bool>,
+    structure: Option<bool>,
+}
+
+impl SectionExpansion {
+    pub(super) fn set(&mut self, section: Section, expanded: bool) {
+        let choice = match section {
+            Section::Overview => &mut self.overview,
+            Section::Statistics => &mut self.statistics,
+            Section::Distribution => &mut self.distribution,
+            Section::Values => &mut self.values,
+            Section::Lengths => &mut self.lengths,
+            Section::Structure => &mut self.structure,
+        };
+        *choice = Some(expanded);
+    }
+
+    fn available(self, column: &ColumnInfo) -> impl Iterator<Item = (Section, bool)> {
+        let a = column.analysis;
+        [
+            (Section::Overview, true, self.overview.unwrap_or(true)),
+            (
+                Section::Statistics,
+                a.statistics,
+                self.statistics.unwrap_or(a.distribution),
+            ),
+            (
+                Section::Distribution,
+                a.distribution,
+                self.distribution.unwrap_or(true),
+            ),
+            (
+                Section::Values,
+                a.values,
+                self.values.unwrap_or(!a.distribution),
+            ),
+            (Section::Lengths, a.lengths, self.lengths.unwrap_or(false)),
+            (
+                Section::Structure,
+                a.structure,
+                self.structure.unwrap_or(false),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(section, available, expanded)| available.then_some((section, expanded)))
     }
 }
 
@@ -75,9 +105,11 @@ impl ColumnResults {
     ) -> Self {
         let id = col.id;
         let cache = snapshot.analyses();
-        let sections = Section::available(&col)
-            .map(|section| {
-                let result = settings.expanded(section, &col).then(|| match section {
+        let sections = settings
+            .expansion
+            .available(&col)
+            .map(|(section, expanded)| {
+                let result = expanded.then(|| match section {
                     Section::Overview => cache.count_nulls(id).map(SectionData::Overview),
                     Section::Statistics => cache.statistics(id).map(SectionData::Statistics),
                     Section::Distribution => cache

@@ -14,7 +14,7 @@ use gpui_kit::{
     base::{self, TestSupportExt},
     *,
 };
-use sections::{ColumnResults, SectionData};
+use sections::{ColumnResults, SectionData, SectionExpansion};
 
 use super::charts::{self, ScatterChart};
 use crate::ui::{button, segment, segmented_tabs, style::RoleStyles};
@@ -47,9 +47,9 @@ enum Showing {
 const DEFAULT_SCATTER_LIMIT: u32 = 2048;
 
 #[derive(Clone, Copy)]
-pub(crate) struct InspectorSettings {
+struct InspectorSettings {
     width: f32,
-    expansion: [Option<bool>; 6],
+    expansion: SectionExpansion,
     page: Page,
     bins: u32,
     x_scale: AxisScale,
@@ -61,7 +61,7 @@ impl Default for InspectorSettings {
     fn default() -> Self {
         Self {
             width: 300.,
-            expansion: [None; 6],
+            expansion: SectionExpansion::default(),
             page: Page::Column,
             bins: charts::DEFAULT_BINS,
             x_scale: AxisScale::Linear,
