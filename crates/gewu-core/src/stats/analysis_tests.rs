@@ -180,6 +180,84 @@ fn distribution_rejects_unsupported_types_and_logarithmic_temporal_axes() {
 }
 
 #[test]
+fn decimal_deviation_keeps_one_unit_at_any_offset() {
+    use arrow::{
+        array::{Decimal32Array, Decimal64Array, Decimal128Array, Decimal256Array},
+        datatypes::i256,
+    };
+
+    let large: i256 = "9".repeat(76).parse().unwrap();
+    let columns: [(ArrayRef, f64); 4] = [
+        (
+            Arc::new(
+                Decimal32Array::from(vec![123, 124])
+                    .with_precision_and_scale(9, -2)
+                    .unwrap(),
+            ),
+            100.0,
+        ),
+        (
+            Arc::new(
+                Decimal64Array::from(vec![10_i64.pow(16), 10_i64.pow(16) + 1])
+                    .with_precision_and_scale(18, 2)
+                    .unwrap(),
+            ),
+            0.01,
+        ),
+        (
+            Arc::new(
+                Decimal128Array::from(vec![None, Some(10_i128.pow(18) + 1), Some(10_i128.pow(18))])
+                    .with_precision_and_scale(20, 2)
+                    .unwrap(),
+            ),
+            0.01,
+        ),
+        (
+            Arc::new(
+                Decimal256Array::from(vec![-large, -large + i256::ONE])
+                    .with_precision_and_scale(76, 76)
+                    .unwrap(),
+            ),
+            1e-76,
+        ),
+    ];
+    for (array, unit) in columns {
+        let stats = view(&array).statistics(ColumnId::new(0)).unwrap();
+        let actual = stats.std_dev.unwrap();
+        let expected = unit / 2.0_f64.sqrt();
+        assert!(
+            (actual - expected).abs() <= expected * 1e-14,
+            "{:?}: {actual} != {expected}",
+            array.data_type()
+        );
+    }
+}
+
+#[test]
+fn decimal_mean_survives_large_subtotals_and_cancellation() {
+    use arrow::{array::Decimal256Array, datatypes::i256};
+
+    let large: i256 = "9".repeat(76).parse().unwrap();
+    for (value, expected_mean) in [(large, 1e74), (-large, -1e74)] {
+        let mut values = vec![value; 8];
+        let stats = |values: Vec<i256>| {
+            let array: ArrayRef = Arc::new(
+                Decimal256Array::from(values)
+                    .with_precision_and_scale(76, 2)
+                    .unwrap(),
+            );
+            view(&array).statistics(ColumnId::new(0)).unwrap()
+        };
+        let constant = stats(values.clone());
+        assert_eq!(constant.std_dev, Some(0.0));
+        assert!((constant.mean.unwrap() / expected_mean - 1.0).abs() < 1e-14);
+        values.push(i256::from(17));
+        values.extend([-value; 8]);
+        assert_eq!(stats(values).mean, Some(0.01));
+    }
+}
+
+#[test]
 fn statistics_reports_non_finite_values_without_misleading_moments() {
     let c0 = ColumnId::new(0);
     for values in [vec![Some(f64::INFINITY)], vec![

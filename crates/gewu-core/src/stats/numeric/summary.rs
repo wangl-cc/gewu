@@ -1,8 +1,12 @@
 //! Native extrema and moments, with scalar conversion for mean and variance.
 
-use arrow::{array::PrimitiveArray, datatypes::ArrowPrimitiveType};
+use arrow::{
+    array::PrimitiveArray,
+    datatypes::{ArrowPrimitiveType, DecimalType, i256},
+};
+use num_traits::ToPrimitive;
 
-use super::{IntegerColumn, RealColumn, RealType};
+use super::{DecimalColumn, FloatColumn, IntegerColumn};
 use crate::col_view::Selection;
 
 impl<'a, T: ArrowPrimitiveType> IntegerColumn<'a, T>
@@ -25,9 +29,66 @@ where
     }
 }
 
-impl<'a, T: RealType> RealColumn<'a, T> {
+impl<T: ArrowPrimitiveType> FloatColumn<'_, T>
+where
+    T::Native: Into<f64>,
+{
     pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
-        summarize(self.array, selection, |v| T::as_float(v, self.scale))
+        summarize(self.0, selection, Into::into)
+    }
+}
+
+impl<T: DecimalType> DecimalColumn<'_, T>
+where
+    T::Native: Into<i256>,
+{
+    pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
+        let mut origin = None;
+        let mut sum = DecimalSum::default();
+        let mut summary = summarize(self.array, selection, |v| {
+            let coefficient = v.into();
+            sum.add(coefficient);
+            // Even opposite 76-digit coefficients have a difference that fits
+            // in i256. Only out-of-precision data can exceed that span, and
+            // then the signs differ so floating subtraction cannot cancel.
+            let first = *origin.get_or_insert(coefficient);
+            match coefficient.checked_sub(first) {
+                Some(delta) => as_float(delta),
+                None => as_float(coefficient) - as_float(first),
+            }
+        });
+        let divisor = 10_f64.powi(i32::from(self.scale));
+        summary.mean = origin.map(|_| sum.value() / summary.count as f64 / divisor);
+        summary.std_dev = summary.std_dev.map(|deviation| deviation / divisor);
+        summary
+    }
+}
+
+fn as_float(value: i256) -> f64 {
+    value
+        .to_f64()
+        .expect("decimal coefficients fit in f64's exponent range")
+}
+
+/// Exact sum of at most usize::MAX coefficients. The signed low part plus
+/// `carry * 2^256` preserves cancellation even after a subtotal exceeds i256.
+#[derive(Default)]
+struct DecimalSum {
+    low: i256,
+    carry: i64,
+}
+
+impl DecimalSum {
+    fn add(&mut self, value: i256) {
+        let (low, overflow) = self.low.overflowing_add(value);
+        self.low = low;
+        if overflow {
+            self.carry += if value < i256::ZERO { -1 } else { 1 };
+        }
+    }
+
+    fn value(&self) -> f64 {
+        self.carry as f64 * 2_f64.powi(256) + as_float(self.low)
     }
 }
 

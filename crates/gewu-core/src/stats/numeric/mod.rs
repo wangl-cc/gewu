@@ -26,6 +26,8 @@ pub struct NumericStatistics {
     /// Approximate temporal mean rounded to the physical unit and formatted by Core.
     /// None for non-temporal values or means outside the representable i64 domain.
     pub mean_label: Option<String>,
+    /// Sample standard deviation in the column's units. Integers and
+    /// decimals are centered before conversion to floating point.
     pub std_dev: Option<f64>,
     pub nan_count: u64,
     pub infinite_count: u64,
@@ -87,13 +89,13 @@ macro_rules! dispatch {
             Duration(TimeUnit::Microsecond) => IntegerColumn(a.as_primitive::<DurationMicrosecondType>()).$method($($arg),*),
             Timestamp(TimeUnit::Nanosecond, _) => IntegerColumn(a.as_primitive::<TimestampNanosecondType>()).$method($($arg),*),
             Duration(TimeUnit::Nanosecond) => IntegerColumn(a.as_primitive::<DurationNanosecondType>()).$method($($arg),*),
-            Float16 => RealColumn::new(a.as_primitive::<Float16Type>()).$method($($arg),*),
-            Float32 => RealColumn::new(a.as_primitive::<Float32Type>()).$method($($arg),*),
-            Float64 => RealColumn::new(a.as_primitive::<Float64Type>()).$method($($arg),*),
-            Decimal32(..) => RealColumn::new(a.as_primitive::<Decimal32Type>()).$method($($arg),*),
-            Decimal64(..) => RealColumn::new(a.as_primitive::<Decimal64Type>()).$method($($arg),*),
-            Decimal128(..) => RealColumn::new(a.as_primitive::<Decimal128Type>()).$method($($arg),*),
-            Decimal256(..) => RealColumn::new(a.as_primitive::<Decimal256Type>()).$method($($arg),*),
+            Float16 => FloatColumn(a.as_primitive::<Float16Type>()).$method($($arg),*),
+            Float32 => FloatColumn(a.as_primitive::<Float32Type>()).$method($($arg),*),
+            Float64 => FloatColumn(a.as_primitive::<Float64Type>()).$method($($arg),*),
+            Decimal32(_, scale) => DecimalColumn { array: a.as_primitive::<Decimal32Type>(), scale: *scale }.$method($($arg),*),
+            Decimal64(_, scale) => DecimalColumn { array: a.as_primitive::<Decimal64Type>(), scale: *scale }.$method($($arg),*),
+            Decimal128(_, scale) => DecimalColumn { array: a.as_primitive::<Decimal128Type>(), scale: *scale }.$method($($arg),*),
+            Decimal256(_, scale) => DecimalColumn { array: a.as_primitive::<Decimal256Type>(), scale: *scale }.$method($($arg),*),
             _ => unreachable!("Numeric validates supported types"),
         }
     }};
@@ -270,62 +272,45 @@ where
     }
 }
 
-/// Operations that differ between native floating values and decimal coefficients.
-trait RealType: ArrowPrimitiveType {
-    fn as_float(value: Self::Native, scale: i32) -> f64;
-}
+struct FloatColumn<'a, T: ArrowPrimitiveType>(&'a PrimitiveArray<T>);
 
-macro_rules! float_type {
-    ($($ty:ty),* $(,)?) => {$(
-        impl RealType for $ty {
-            fn as_float(value: Self::Native, _: i32) -> f64 { f64::from(value) }
-        }
-    )*};
-}
-float_type!(Float16Type, Float32Type, Float64Type);
-
-macro_rules! decimal_type {
-    ($($ty:ty),* $(,)?) => {$(
-        impl RealType for $ty {
-            fn as_float(value: Self::Native, scale: i32) -> f64 {
-                single_decimal_to_float_lossy::<Self, _>(
-                    &|v| v.to_f64().expect("decimal coefficients fit in f64's exponent range"),
-                    value, scale,
-                )
-            }
-        }
-    )*};
-}
-decimal_type!(Decimal32Type, Decimal64Type, Decimal128Type, Decimal256Type);
-
-/// Borrowed native values plus the decimal scale, with no owned array buffers.
-struct RealColumn<'a, T: RealType> {
-    array: &'a PrimitiveArray<T>,
-    scale: i32,
-}
-
-impl<'a, T: RealType> RealColumn<'a, T> {
-    fn new(array: &'a PrimitiveArray<T>) -> Self {
-        let scale = match array.data_type() {
-            DataType::Decimal32(_, scale)
-            | DataType::Decimal64(_, scale)
-            | DataType::Decimal128(_, scale)
-            | DataType::Decimal256(_, scale) => i32::from(*scale),
-            _ => 0,
-        };
-        Self { array, scale }
+impl<T: ArrowPrimitiveType> FloatColumn<'_, T>
+where
+    T::Native: Into<f64>,
+{
+    fn write_f64(self, selection: &Selection<'_>, out: &mut [f64]) {
+        write_f64(self.0, selection, out, Into::into)
     }
 
+    fn median_values(self, selection: &Selection<'_>) -> Option<ArrayRef> {
+        median_values(self.0, selection, |value| value.into().is_nan())
+    }
+}
+
+struct DecimalColumn<'a, T: DecimalType> {
+    array: &'a PrimitiveArray<T>,
+    scale: i8,
+}
+
+impl<T: DecimalType> DecimalColumn<'_, T>
+where
+    T::Native: ToPrimitive,
+{
     fn write_f64(self, selection: &Selection<'_>, out: &mut [f64]) {
         write_f64(self.array, selection, out, |value| {
-            T::as_float(value, self.scale)
+            single_decimal_to_float_lossy::<T, _>(
+                &|v| {
+                    v.to_f64()
+                        .expect("decimal coefficients fit in f64's exponent range")
+                },
+                value,
+                i32::from(self.scale),
+            )
         })
     }
 
     fn median_values(self, selection: &Selection<'_>) -> Option<ArrayRef> {
-        median_values(self.array, selection, |value| {
-            T::as_float(value, self.scale).is_nan()
-        })
+        median_values(self.array, selection, |_| false)
     }
 }
 

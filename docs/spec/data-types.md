@@ -34,7 +34,7 @@ Numeric charts offer Linear and Log10 scales. Scatter X and Y scales are indepen
 
 Decimal32, Decimal64, Decimal128 and Decimal256 store an integer coefficient with a decimal scale. For example, coefficient 123 with scale 2 represents 1.23. Find uses the same input-precision intervals as floating-point Find, but comparisons retain exact decimal coefficients, including Decimal256. Equality and range bounds also retain decimal precision.
 
-Floating-point statistics and plot coordinates can approximate large integers and decimals. Use the displayed extrema and supplied exact endpoint text when exact values matter; do not reconstruct a filter endpoint from a rounded floating-point value.
+The sample standard deviation uses differences between integer or decimal coefficients before converting them to floating point. Two prices one cent apart retain that difference even when their absolute values round to the same floating-point number. The resulting statistics and plot coordinates are approximate. Use the displayed extrema and supplied exact endpoint text when exact values matter.
 
 ## Dates, times and timestamps
 

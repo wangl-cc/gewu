@@ -46,27 +46,21 @@ fn decimal_scalar_conversion_matches_arrows_scale_and_rounding() {
 fn check_decimal_conversion(array: ArrayRef) {
     let converted = cast(&array, &DataType::Float64).unwrap();
     let expected = converted.as_primitive::<Float64Type>();
-    for row in 0..array.len() {
+    let mut actual = vec![0.0; array.len()];
+    Numeric::new(&array)
+        .unwrap()
+        .write_f64(&Selection::Range(0..array.len()), &mut actual);
+    for (row, value) in actual.into_iter().enumerate() {
         if array.is_null(row) {
-            continue;
+            assert!(value.is_nan());
+        } else {
+            assert_eq!(
+                value.to_bits(),
+                expected.value(row).to_bits(),
+                "{:?} row {row}",
+                array.data_type()
+            );
         }
-        let actual = match array.data_type() {
-            DataType::Decimal128(_, scale) => Decimal128Type::as_float(
-                array.as_primitive::<Decimal128Type>().value(row),
-                i32::from(*scale),
-            ),
-            DataType::Decimal256(_, scale) => Decimal256Type::as_float(
-                array.as_primitive::<Decimal256Type>().value(row),
-                i32::from(*scale),
-            ),
-            _ => unreachable!("test decimal types"),
-        };
-        assert_eq!(
-            actual.to_bits(),
-            expected.value(row).to_bits(),
-            "{:?} row {row}",
-            array.data_type()
-        );
     }
 }
 

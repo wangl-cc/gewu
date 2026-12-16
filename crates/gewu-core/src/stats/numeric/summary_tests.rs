@@ -4,7 +4,7 @@ use super::*;
 
 fn summary(values: &[f64]) -> NumericSummary {
     let array = Float64Array::from(values.to_vec());
-    RealColumn::new(&array).summarize(&Selection::Range(0..values.len()))
+    FloatColumn(&array).summarize(&Selection::Range(0..values.len()))
 }
 
 #[test]
