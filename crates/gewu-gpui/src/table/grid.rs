@@ -213,8 +213,10 @@ impl GridModel {
         changed
     }
 
-    /// Row or column coordinates changed: a drag or hover over the old grid ends.
-    pub(super) fn reset_interaction(&mut self) {
+    /// End drags and hovers and install the selection in the new row and column order.
+    /// Positions in the previous order cannot be compared with the new ones.
+    pub(super) fn reset_interaction(&mut self, selection: Option<Selection>) {
+        self.selection = selection;
         self.drag = Drag::None;
         self.header_hover = None;
         self.thumb_hover = None;

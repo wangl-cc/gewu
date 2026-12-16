@@ -209,25 +209,19 @@ impl Document {
         event: &TableEvent,
         cx: &mut Context<Self>,
     ) {
-        match event {
-            TableEvent::ContextChanged => {
-                if let Some(panel) = &self.inspector {
-                    let (snapshot, columns) = {
-                        let table = table.read(cx);
-                        (table.snapshot(), table.visible_columns())
-                    };
-                    panel.update(cx, |panel, cx| panel.set_context(snapshot, columns, cx));
-                }
-            }
-            TableEvent::SelectionChanged => {
-                // Reordering visible columns moves the cell's coordinates but keeps its identity.
-                if let Some(panel) = &self.inspector
-                    && let Some(mark) = panel.read(cx).marked_point()
-                    && table.read(cx).selected_source_cell() != Some(mark)
-                {
-                    panel.update(cx, |panel, cx| panel.mark_scatter(None, cx));
-                }
-            }
+        let Some(panel) = &self.inspector else {
+            return;
+        };
+        // A column can move with its selection or be replaced at the same position.
+        if let Some(mark) = panel.read(cx).marked_point()
+            && table.read(cx).selected_source_cell() != Some(mark)
+        {
+            panel.update(cx, |panel, cx| panel.mark_scatter(None, cx));
+        }
+        if matches!(event, TableEvent::ContextChanged) {
+            let table = table.read(cx);
+            let (snapshot, columns) = (table.snapshot(), table.visible_columns());
+            panel.update(cx, |panel, cx| panel.set_context(snapshot, columns, cx));
         }
     }
 }

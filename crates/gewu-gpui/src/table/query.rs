@@ -140,14 +140,12 @@ impl TableView {
     /// Publish one context change even when new rows and a deferred hide arrive together.
     fn publish_grid_change(&mut self, columns: Option<ColumnUpdate>, cx: &mut Context<Self>) {
         self.layouts = layout::GridLayouts::unpainted(self.grid.scroll());
-        self.grid.reset_interaction();
         // Only a column edit within the same row order can carry selection forward.
-        match columns {
-            Some(update) => {
-                self.set_selection(update.selection, cx);
-                self.sync_find_columns(update.change, cx);
-            }
-            None => self.set_selection(None, cx),
+        if let Some(update) = columns {
+            self.grid.reset_interaction(update.selection);
+            self.sync_find_columns(update.change, cx);
+        } else {
+            self.grid.reset_interaction(None);
         }
         self.dismiss_stale_overlays();
         cx.emit(TableEvent::ContextChanged);

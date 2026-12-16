@@ -131,6 +131,44 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
 }
 
 #[test]
+fn replacing_the_selected_column_at_the_same_position_clears_the_scatter_mark() {
+    use gpui_kit::{point, px, size};
+
+    let mut w = window();
+    w.ui.simulate_resize(size(px(800.), px(720.)));
+    let columns = w.read(|t| t.data.columns.ids());
+    let (group, score) = (columns[0], columns[1]);
+    action(&mut w, ManageColumns);
+    move_column(&mut w, score, "Move Up");
+    click(&mut w, "close-dialog");
+    action(&mut w, crate::actions::ShowChartInspector);
+    let plot = w.ui.update(|win, _| win.find("scatter-plot").bounds());
+    let data = crate::panels::scatter_data_bounds(plot);
+    w.click(point(data.left(), data.bottom()), Modifiers::default());
+    let selection = w.selection().unwrap();
+    assert_eq!(w.read(|t| t.selected_column()), Some(score));
+    w.ui.update(|win, _| {
+        assert_eq!(
+            win.find("scatter-plot").label(),
+            Some("Scatter plot, 5 points, row 1 selected")
+        );
+    });
+    action(&mut w, ManageColumns);
+    let toggle = ("toggle-column", score.into_raw() as usize);
+    click(&mut w, toggle);
+    click(&mut w, toggle);
+    click(&mut w, "close-dialog");
+    assert_eq!(w.selection(), Some(selection));
+    assert_eq!(w.read(|t| t.selected_column()), Some(group));
+    w.ui.update(|win, _| {
+        assert_eq!(
+            win.find("scatter-plot").label(),
+            Some("Scatter plot, 5 points")
+        );
+    });
+}
+
+#[test]
 fn inspector_drag_clamps_width_and_keeps_the_table_usable_in_a_narrow_window() {
     use gpui_kit::{point, px, size};
 

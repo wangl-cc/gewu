@@ -51,8 +51,9 @@ const MIN_COLUMN: f32 = 76.;
 
 /// What the document hosting a table reacts to.
 pub(crate) enum TableEvent {
-    /// The displayed snapshot or the visible columns changed.
+    /// The snapshot or visible columns changed, including any selection remapping.
     ContextChanged,
+    /// The selection changed within the same row and column order.
     SelectionChanged,
 }
 
