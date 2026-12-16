@@ -9,6 +9,31 @@ use super::{Document, Session, displayed_rows, fixture};
 use crate::shell::{Documents, ImportOptions, OpenFiles, import::Load};
 
 #[test]
+fn linux_startup_error_stays_visible_until_dismissed() {
+    let session = Session::on(gpui_kit::OperatingSystem::Linux);
+    session.app.update(|cx| {
+        crate::shell::report_window_error("File chooser portal unavailable", cx);
+        crate::shell::quit_if_windowless(cx);
+    });
+    session.app.run_until_parked();
+    let handle = session.app.read(|cx| {
+        assert_eq!(cx.windows().len(), 1);
+        cx.windows()[0]
+    });
+    let mut ui = VisualTestContext::from_window(handle, &session.app);
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(
+            w.find("open-error").label(),
+            Some("File chooser portal unavailable")
+        );
+        w.click("dismiss-open-error", cx);
+    });
+    ui.run_until_parked();
+    session.app.read(|cx| assert!(cx.windows().is_empty()));
+}
+
+#[test]
 fn cancelling_open_quits_only_when_there_is_no_desktop_window_or_menu_bar() {
     use std::{cell::Cell, rc::Rc};
 

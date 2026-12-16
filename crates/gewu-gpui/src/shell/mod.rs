@@ -177,23 +177,64 @@ fn with_active_window(cx: &mut App, action: fn(&Window)) {
 }
 
 fn report_window_error(message: &str, cx: &mut App) {
+    const TITLE: &str = "Could Not Open Table";
     if let Some(active) = cx.active_window() {
         let _ = active.update(cx, |_, window, cx| {
-            window.prompt(
-                PromptLevel::Critical,
-                "Could Not Open Table",
-                Some(message),
-                &["OK"],
-                cx,
+            window.prompt(PromptLevel::Critical, TITLE, Some(message), &["OK"], cx)
+        });
+        return;
+    }
+    // The Linux backend sends notifications on a detached thread. With no window
+    // the event loop can exit before the notification reaches the desktop.
+    if cx.platform_info().os == OperatingSystem::Linux && cx.windows().is_empty() {
+        let error = cx.new(|_| StartupError(message.to_owned().into()));
+        match platform::open_utility_window(TITLE, 460., 180., error, cx) {
+            Ok(_) => return,
+            Err(error) => eprintln!("{TITLE}: {message} (could not open error window: {error})"),
+        }
+    }
+    cx.show_system_notification(SystemNotification {
+        tag: "gewu-open-error".into(),
+        title: TITLE.into(),
+        body: message.to_owned().into(),
+        actions: Vec::new(),
+    });
+}
+
+struct StartupError(SharedString);
+
+impl Render for StartupError {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gpui_kit::base::{SelectableText, TestSupportExt};
+
+        use crate::ui::{button, container, style::RoleStyles};
+        let colors = crate::theme::GewuPalette::get(cx);
+        div()
+            .size_full()
+            .bg(colors.canvas)
+            .text_color(colors.foreground)
+            .text_body()
+            .flex()
+            .flex_col()
+            .p_4()
+            .gap_3()
+            .child(
+                div()
+                    .id("open-error")
+                    .role(Role::Label)
+                    .aria_label(self.0.clone())
+                    .test_support()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(SelectableText::new("open-error-message", self.0.clone())),
             )
-        });
-    } else {
-        cx.show_system_notification(SystemNotification {
-            tag: "gewu-open-error".into(),
-            title: "Could Not Open Table".into(),
-            body: message.to_owned().into(),
-            actions: Vec::new(),
-        });
+            .child(
+                container::footer().child(
+                    button("dismiss-open-error", "Close", true, cx)
+                        .on_click(|_, window, _| window.remove_window()),
+                ),
+            )
     }
 }
 

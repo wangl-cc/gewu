@@ -10,6 +10,8 @@ Get Info and the file opening error screen label the reveal action **Show in Fin
 
 On Windows and Linux the native title bar shows the document name. The toolbar places File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** when the window is narrow. File includes Settings and Quit. Cancelling the initial file picker exits the app if no window is open.
 
+On Linux, if the initial file picker or first document window fails to open, Gewu keeps the error visible in a separate window until you close it. If the desktop cannot create that window either, Gewu writes the error to standard error and requests a system notification.
+
 View > Show Chart Inspector opens the chart directly. View > Analyze Selected Column (Command-Option-I) opens the Column page for the current table column. Command-Option-R toggles source row numbers across document windows.
 
 On macOS the document name, Find field and Inspector toggle are vertically centered in a single title-bar row. The status bar shows the row and column counts. The native window controls stay reachable at narrow widths. Workbooks show scrollable worksheet tabs on the left of the status bar and document status on the right. For CSV, TSV and XLSX, File > Import Options… lets you change whether the first row supplies the column names, including after opening a file from Finder.
