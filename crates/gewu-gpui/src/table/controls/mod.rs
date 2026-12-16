@@ -214,23 +214,26 @@ impl TableView {
         if let Some(menu) = self.controls.menu() {
             elements.push(menu.element(window, cx));
         }
-        let panel = match self.controls.panel() {
-            Some(Panel::Filter { editor, .. }) => editor.clone().into_any_element(),
-            Some(Panel::Columns(list)) => self.columns_panel(list, window, cx),
-            Some(Panel::ConfirmHide(confirm)) => self.hide_confirmation(confirm, window, cx),
-            Some(Panel::Cell { value, .. }) => self.cell_panel(value.as_ref(), window, cx),
+        let Some(overlays::OpenPanel { content, focus }) = self.controls.active_panel() else {
+            return elements;
+        };
+        let panel = match content {
+            Panel::Filter { editor, .. } => editor.clone().into_any_element(),
+            Panel::Columns(list) => self.columns_panel(list, window, cx),
+            Panel::ConfirmHide(confirm) => self.hide_confirmation(confirm, window, cx),
+            Panel::Cell { value, .. } => self.cell_panel(value.as_ref(), window, cx),
             // The status-bar triggers own the geometry of their popups.
-            Some(Panel::Filters | Panel::Sort) | None => return elements,
+            Panel::Filters | Panel::Sort => return elements,
         };
         let entity = cx.weak_entity();
-        let target = match self.controls.panel() {
-            Some(Panel::Cell { anchor, .. }) => Some(PopoverTarget::Point(*anchor)),
+        let target = match content {
+            Panel::Cell { anchor, .. } => Some(PopoverTarget::Point(*anchor)),
             _ => filter_anchor.map(PopoverTarget::Header),
         };
         let overlay = if let Some(target) = target {
             let popup = div()
                 .id("table-popover")
-                .track_focus(&self.controls.panel_focus)
+                .track_focus(focus)
                 .occlude()
                 .on_mouse_down_out(cx.listener(|table, _, window, cx| {
                     table.close_panel(window, cx);
@@ -272,7 +275,7 @@ impl TableView {
         } else {
             base::Dialog::new(cx)
                 .accessibility_label("Table options")
-                .focus_handle(self.controls.panel_focus.clone())
+                .focus_handle(focus.clone())
                 .backdrop(
                     div()
                         .size_full()

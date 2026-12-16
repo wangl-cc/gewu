@@ -8,23 +8,26 @@ use super::{
     container,
 };
 
+#[derive(Default)]
 pub(in crate::table) struct Controls {
-    panel: Option<Panel>,
+    panel: Option<OpenPanel>,
     menu: Option<OpenMenu>,
-    pub(super) panel_focus: FocusHandle,
+}
+
+// The window restores focus when the focused handle goes away. A handle
+// retained by the table after its panel closed would leave keys without a target.
+pub(super) struct OpenPanel {
+    pub(super) content: Panel,
+    pub(super) focus: FocusHandle,
 }
 
 impl Controls {
-    pub(in crate::table) fn new(cx: &mut App) -> Self {
-        Self {
-            panel: None,
-            menu: None,
-            panel_focus: cx.focus_handle(),
-        }
+    pub(super) fn active_panel(&self) -> Option<&OpenPanel> {
+        self.panel.as_ref()
     }
 
     pub(super) fn panel(&self) -> Option<&Panel> {
-        self.panel.as_ref()
+        self.panel.as_ref().map(|p| &p.content)
     }
 
     pub(super) fn menu(&self) -> Option<&OpenMenu> {
@@ -32,15 +35,15 @@ impl Controls {
     }
 
     pub(super) fn columns_mut(&mut self) -> Option<&mut ColumnList> {
-        match &mut self.panel {
-            Some(Panel::Columns(list)) => Some(list),
+        match &mut self.panel.as_mut()?.content {
+            Panel::Columns(list) => Some(list),
             _ => None,
         }
     }
 
     pub(super) fn confirmation_mut(&mut self) -> Option<&mut HideConfirmation> {
-        match &mut self.panel {
-            Some(Panel::ConfirmHide(confirm)) => Some(confirm),
+        match &mut self.panel.as_mut()?.content {
+            Panel::ConfirmHide(confirm) => Some(confirm),
             _ => None,
         }
     }
@@ -74,7 +77,8 @@ impl TableView {
         )
     }
 
-    /// Close the open menu and panel without moving focus.
+    /// Leave an unrelated focus alone. If the panel owned focus, the
+    /// document restores it when the panel and its menu are dropped.
     pub(crate) fn dismiss_panels(&mut self, cx: &mut Context<Self>) {
         let menu = self.controls.menu.take();
         let panel = self.controls.panel.take();
@@ -84,39 +88,62 @@ impl TableView {
     }
 
     /// Discard overlays anchored to cells or columns that no longer exist.
-    pub(in crate::table) fn dismiss_stale_overlays(&mut self) {
-        self.controls.menu = None;
-        if matches!(self.controls.panel, Some(Panel::Cell { .. }))
+    pub(in crate::table) fn dismiss_stale_overlays(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.controls.panel(), Some(Panel::Cell { .. }))
             || self
                 .filter_panel_column()
                 .is_some_and(|id| self.data.columns.position(id).is_none())
         {
-            self.controls.panel = None;
+            self.dismiss_panels(cx);
+        } else {
+            self.controls.menu = None;
         }
     }
 
     pub(in crate::table) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
-        match &self.controls.panel {
+        match self.controls.panel() {
             Some(Panel::Filter { editor, .. }) => {
                 editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
             }
             Some(Panel::Filters) if self.data.applied_query().filters.is_empty() => {
-                self.controls.panel = None
+                self.dismiss_panels(cx)
             }
             _ => {}
         }
     }
 
     /// The host takes focus on entry, before any of the panel's fields are rendered.
-    pub(super) fn open_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_panel(
+        &mut self,
+        mut panel: Panel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.controls.menu = None;
-        if let Some(Panel::Columns(list)) = self.controls.panel.replace(panel)
-            && let Some(confirmation) = self.controls.confirmation_mut()
+        if let Panel::ConfirmHide(confirmation) = &mut panel
+            && let Some(OpenPanel {
+                content: Panel::Columns(list),
+                ..
+            }) = self.controls.panel.take()
         {
             confirmation.return_to = Some(list);
         }
-        window.focus(&self.controls.panel_focus, cx);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.controls.panel = Some(OpenPanel {
+            content: panel,
+            focus,
+        });
         cx.notify();
+    }
+
+    pub(super) fn menu_return_focus(&self, window: &Window, cx: &App) -> FocusHandle {
+        window.focused(cx).unwrap_or_else(|| {
+            self.controls
+                .active_panel()
+                .map_or(&self.focus, |panel| &panel.focus)
+                .clone()
+        })
     }
 
     /// Explicit panel commands close the panel together with any menu it owns.

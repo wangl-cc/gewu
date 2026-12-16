@@ -94,6 +94,8 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
         w.settle();
         assert!(w.read(|t| t.data.columns.position(group).is_none()));
         assert_eq!(w.read(|t| t.filter_panel_column()), None);
+        w.keys("down");
+        assert!(w.selection().is_some());
     }
 }
 

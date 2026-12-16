@@ -147,7 +147,7 @@ impl TableView {
         } else {
             self.grid.reset_interaction(None);
         }
-        self.dismiss_stale_overlays();
+        self.dismiss_stale_overlays(cx);
         cx.emit(TableEvent::ContextChanged);
     }
 }

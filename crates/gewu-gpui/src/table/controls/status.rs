@@ -1,6 +1,6 @@
 //! The table's contributions to the document status bar: counts, query state, notices and
 //! the applied-condition summaries with their popovers.
-use gpui_kit::{assets::IconName, base::TestSupportExt};
+use gpui_kit::{assets::IconName, base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
 use crate::{
@@ -106,7 +106,7 @@ impl TableView {
         ]
         .into_iter()
         .filter(|(summary, count)| {
-            *count > 0 || (*summary == Summary::Sorts && self.open_summary() == Some(*summary))
+            *count > 0 || (*summary == Summary::Sorts && self.summary_focus(*summary).is_some())
         })
         .map(|(summary, count)| self.condition_summary(summary, count, window, cx))
         .collect()
@@ -120,10 +120,11 @@ impl TableView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let open = self.open_summary() == Some(summary);
-        let content = open.then(|| match summary {
-            Summary::Filters => self.filter_summary(window, cx),
-            Summary::Sorts => self.sort_summary(window, cx),
+        let focus = self.summary_focus(summary);
+        let open = focus.is_some();
+        let content = focus.map(|focus| match summary {
+            Summary::Filters => self.filter_summary(focus, window, cx),
+            Summary::Sorts => self.sort_summary(focus, window, cx),
         });
         let (id, noun, mark) = match summary {
             Summary::Filters => (
@@ -149,7 +150,7 @@ impl TableView {
             .offset(px(4.))
             .open(open)
             .overlay_closable(self.controls.menu().is_none())
-            .track_focus(&self.controls.panel_focus)
+            .when_some(focus, |popup, focus| popup.track_focus(focus))
             .trigger(crate::ui::status_trigger(id, mark, label, open, cx))
             .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
                 if *open {
@@ -158,7 +159,7 @@ impl TableView {
                         Summary::Sorts => Panel::Sort,
                     };
                     t.open_panel(panel, w, cx);
-                } else if t.open_summary() == Some(summary) {
+                } else if t.summary_focus(summary).is_some() {
                     t.close_panel(w, cx);
                 }
                 cx.notify();
@@ -167,23 +168,25 @@ impl TableView {
             .into_any_element()
     }
 
-    fn open_summary(&self) -> Option<Summary> {
-        match self.controls.panel() {
-            Some(Panel::Filters) => Some(Summary::Filters),
-            Some(Panel::Sort) => Some(Summary::Sorts),
+    fn summary_focus(&self, summary: Summary) -> Option<&FocusHandle> {
+        let panel = self.controls.active_panel()?;
+        match (summary, &panel.content) {
+            (Summary::Filters, Panel::Filters) | (Summary::Sorts, Panel::Sort) => {
+                Some(&panel.focus)
+            }
             _ => None,
         }
     }
 
-    fn filter_summary(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn filter_summary(
+        &self,
+        focus: &FocusHandle,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let mut panel = container::list_popover(
-            "filter-summary",
-            "Active filters",
-            &self.controls.panel_focus,
-            window,
-            cx,
-        );
+        let mut panel =
+            container::list_popover("filter-summary", "Active filters", focus, window, cx);
         for entry in &self.data.applied_query().filters {
             let id = entry.column;
             let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
@@ -276,8 +279,8 @@ impl TableView {
     ) {
         if emptied {
             self.close_panel(window, cx);
-        } else {
-            window.focus(&self.controls.panel_focus, cx);
+        } else if let Some(panel) = self.controls.active_panel() {
+            window.focus(&panel.focus, cx);
         }
     }
 }

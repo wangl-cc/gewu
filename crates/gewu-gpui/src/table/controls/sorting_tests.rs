@@ -39,7 +39,14 @@ fn editing_sorts_without_any_shows_a_status_entry_only_while_the_summary_is_open
         assert!(summary.bottom() <= trigger.bounds().top());
         assert!(summary.right() <= window.viewport_size().width);
         assert!(window.try_find("clear-sorts").is_none());
-        let focus = w.table.read(cx).controls.panel_focus.clone();
+        let focus = w
+            .table
+            .read(cx)
+            .controls
+            .active_panel()
+            .unwrap()
+            .focus
+            .clone();
         assert!(focus.contains_focused(window, cx));
     });
     w.keys("escape");
@@ -85,7 +92,14 @@ fn dismissing_a_sort_menu_returns_key_input_to_the_summary() {
     w.ui.update(|window, cx| {
         assert!(window.try_find("popup-menu").is_none());
         assert!(window.find("sort-summary").visible());
-        let focus = w.table.read(cx).controls.panel_focus.clone();
+        let focus = w
+            .table
+            .read(cx)
+            .controls
+            .active_panel()
+            .unwrap()
+            .focus
+            .clone();
         assert!(focus.contains_focused(window, cx));
     });
     action(&mut w, Cancel);
@@ -115,7 +129,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
         )
     });
     w.keys("escape");
-    let focus = w.read(|table| table.controls.panel_focus.clone());
+    let focus = w.read(|table| table.controls.active_panel().unwrap().focus.clone());
     w.ui.update(|window, cx| assert!(focus.contains_focused(window, cx)));
     w.ui.update(|window, cx| window.right_click(("sort-column", 1usize), cx));
     w.settle();
@@ -152,7 +166,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
     w.keys("escape");
     click(&mut w, "sort-count");
-    let focus = w.read(|table| table.controls.panel_focus.clone());
+    let focus = w.read(|table| table.controls.active_panel().unwrap().focus.clone());
     w.ui.update(|window, _| {
         assert!(
             window.find("sort-summary").bounds().bottom()

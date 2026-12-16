@@ -304,9 +304,7 @@ impl TableView {
             ("Move to Bottom", Some(last)),
         ];
         let weak = cx.weak_entity();
-        let return_focus = window
-            .focused(cx)
-            .unwrap_or_else(|| self.controls.panel_focus.clone());
+        let return_focus = self.menu_return_focus(window, cx);
         self.present_menu(at, return_focus, window, cx, |mut menu, _| {
             for (label, target) in targets {
                 let target = target.filter(|&target| target != position);

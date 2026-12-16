@@ -189,7 +189,7 @@ impl TableView {
             _find_changed: changed,
             _find_reveal: reveal,
             notice: None,
-            controls: controls::Controls::new(cx),
+            controls: controls::Controls::default(),
             query_task: None,
             copy_task: None,
         }

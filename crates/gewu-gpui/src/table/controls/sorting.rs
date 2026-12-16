@@ -121,9 +121,7 @@ impl TableView {
                     };
                     let len = t.data.requested_query().sorts.len();
                     let weak = cx.weak_entity();
-                    let return_focus = window
-                        .focused(cx)
-                        .unwrap_or_else(|| t.controls.panel_focus.clone());
+                    let return_focus = t.menu_return_focus(window, cx);
                     t.present_menu(event.position, return_focus, window, cx, |mut menu, _| {
                         for (label, step, enabled) in
                             [("Move Up", -1, at > 0), ("Move Down", 1, at + 1 < len)]
@@ -162,17 +160,16 @@ impl TableView {
     }
 
     /// The sort editor. It opens without any rules so the first can be added.
-    pub(super) fn sort_summary(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn sort_summary(
+        &self,
+        focus: &FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let sorts = &self.data.requested_query().sorts;
         let choices = self.sort_choices();
-        let mut panel = container::list_popover(
-            "sort-summary",
-            "Sort",
-            &self.controls.panel_focus,
-            window,
-            cx,
-        )
-        .w(SUMMARY_WIDTH);
+        let mut panel =
+            container::list_popover("sort-summary", "Sort", focus, window, cx).w(SUMMARY_WIDTH);
         // Keep editing the latest request while the grid and counts show the applied view.
         if *sorts != self.data.applied_query().sorts {
             let label = "Sort changes pending";
