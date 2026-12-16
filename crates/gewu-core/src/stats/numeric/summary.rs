@@ -10,7 +10,18 @@ where
     T::Native: Into<i128>,
 {
     pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
-        summarize(self.0, selection, |v| v.into() as f64)
+        // Variance is translation invariant. Subtract before converting a
+        // cluster of large integers to preserve small differences. Accumulate
+        // the original values in i128 for the mean to avoid cancellation.
+        let mut origin = None;
+        let mut sum = 0_i128;
+        let mut summary = summarize(self.0, selection, |v| {
+            let value = v.into();
+            sum += value;
+            (value - *origin.get_or_insert(value)) as f64
+        });
+        summary.mean = origin.map(|_| sum as f64 / summary.count as f64);
+        summary
     }
 }
 
@@ -24,6 +35,7 @@ impl<'a, T: RealType> RealColumn<'a, T> {
 /// policies.
 #[derive(Default)]
 pub(super) struct NumericSummary {
+    count: u64,
     pub mean: Option<f64>,
     pub std_dev: Option<f64>,
     pub nan_count: u64,
@@ -35,15 +47,15 @@ pub(super) struct NumericSummary {
 fn summarize<T, F>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
-    as_float: F,
+    mut as_float: F,
 ) -> NumericSummary
 where
     T: ArrowPrimitiveType,
-    F: Fn(T::Native) -> f64,
+    F: FnMut(T::Native) -> f64,
 {
     let mut summary = NumericSummary::default();
     let mut infinite_count = 0;
-    let (mut n, mut mean, mut m2) = (0u64, 0.0, 0.0);
+    let (mut mean, mut residual, mut m2) = (0.0, 0.0, 0.0);
     let mut scale = f64::MIN_POSITIVE;
     // (value, row) of the smallest and largest so far.
     let mut min: Option<(T::Native, usize)> = None;
@@ -55,23 +67,29 @@ where
             return;
         }
         infinite_count += u64::from(value.is_infinite());
-        // Welford in power-of-two units keeps differences and squared differences
-        // bounded, without rounding away low bits of large, nearby values. Use
-        // the smallest normal scale for subnormals; never normalize by infinity.
+        // Keep differences and squares bounded in power-of-two units.
+        // Use the smallest normal scale for subnormals.
         if value.is_finite() {
             let next_scale = f64::from_bits(value.to_bits() & 0x7ff0_0000_0000_0000);
             if next_scale > scale {
                 let ratio = scale / next_scale;
                 mean *= ratio;
+                residual *= ratio;
                 m2 = (m2 * ratio) * ratio;
                 scale = next_scale;
             }
         }
         let value = value / scale;
-        n += 1;
-        let delta = value - mean;
-        mean += delta / n as f64;
-        m2 += delta * (value - mean);
+        summary.count += 1;
+        // Welford needs both distances to the running mean, which can lie
+        // between adjacent floats. Carry the part of each update lost to
+        // rounding and include it in both distances.
+        let delta = (value - mean) - residual;
+        let step = delta / summary.count as f64 + residual;
+        let next = mean + step;
+        residual = step - (next - mean);
+        mean = next;
+        m2 += delta * ((value - mean) - residual);
         if min.is_none_or(|(min, _)| native < min) {
             min = Some((native, row));
         }
@@ -79,6 +97,7 @@ where
             max = Some((native, row));
         }
     });
+    let n = summary.count;
     if n > 0 {
         summary.mean = Some(mean * scale);
         summary.std_dev = Some(if n > 1 {
