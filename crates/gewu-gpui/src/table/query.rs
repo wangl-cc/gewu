@@ -139,6 +139,8 @@ impl TableView {
 
     /// Publish one context change even when new rows and a deferred hide arrive together.
     fn publish_grid_change(&mut self, columns: Option<ColumnUpdate>, cx: &mut Context<Self>) {
+        self.layouts = layout::GridLayouts::unpainted(self.grid.scroll());
+        self.grid.reset_interaction();
         // Only a column edit within the same row order can carry selection forward.
         match columns {
             Some(update) => {
@@ -147,7 +149,6 @@ impl TableView {
             }
             None => self.set_selection(None, cx),
         }
-        self.grid.reset_interaction();
         self.dismiss_stale_overlays();
         cx.emit(TableEvent::ContextChanged);
     }

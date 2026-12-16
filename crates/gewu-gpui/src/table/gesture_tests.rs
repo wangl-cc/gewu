@@ -10,7 +10,10 @@ use super::{
     ui_fixture::{ROW_HEIGHT, TableWindow, workflow},
 };
 use crate::table::{
-    columns::fixture::{cell, col},
+    columns::{
+        ColumnEdit,
+        fixture::{cell, col},
+    },
     selection::Selection,
 };
 
@@ -35,6 +38,16 @@ fn drag(window: &mut TableWindow, from: Point<Pixels>, to: Point<Pixels>) {
         .ui
         .simulate_mouse_up(to, MouseButton::Left, modifiers);
     window.settle();
+}
+
+/// Dispatch this directly to keep the normal pointer helpers from drawing before the press.
+fn press(button: MouseButton, position: Point<Pixels>) -> PlatformInput {
+    PlatformInput::MouseDown(MouseDownEvent {
+        button,
+        position,
+        click_count: 1,
+        ..Default::default()
+    })
 }
 
 fn wheel(window: &mut TableWindow, dx: f32, dy: f32) {
@@ -145,6 +158,44 @@ fn selection_uses_the_column_widths_measured_for_this_frame() {
 }
 
 #[test]
+fn a_hidden_header_cannot_receive_a_context_click_before_repaint() {
+    let mut w = workflow();
+    let position = w.header(2);
+    w.ui.update(|window, cx| {
+        w.table.update(cx, |table, cx| {
+            let last = table.data.columns[col(2)].id;
+            assert!(table.edit_columns(ColumnEdit::Hide([last].into()), cx));
+        });
+        window.dispatch_event(press(MouseButton::Right, position), cx);
+        assert!(w.table.read(cx).focus.is_focused(window));
+    });
+}
+
+#[test]
+fn a_queued_frame_cannot_select_a_different_column_after_reordering() {
+    let (_files, mut w) = open();
+    let position = w.cell(0, 0);
+    w.ui.update(|window, cx| {
+        w.table.update(cx, |table, _| table.scroll_to_row(5));
+        window.render_frame(cx);
+        // Replace the order while the painted layout still awaits its deferred commit.
+        w.table.update(cx, |table, cx| {
+            assert!(table.layouts.painted_slot().borrow().is_some());
+            let edit = ColumnEdit::Move {
+                from: col(0),
+                to: col(1),
+            };
+            assert!(table.edit_columns(edit, cx));
+        });
+        window.dispatch_event(press(MouseButton::Left, position), cx);
+    });
+    assert!(w.selection().is_none());
+    w.settle();
+    w.click(position, Modifiers::default());
+    assert_eq!(w.selection(), Some(Selection::single(cell(5, 0))));
+}
+
+#[test]
 fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
     use crate::table::columns::ColumnWidth;
 
@@ -181,15 +232,7 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
             assert!(table.data.columns.entry(last).width == ColumnWidth::Unmeasured);
         }
         // Dispatch within the same app update, before GPUI can flush the deferred commit.
-        window.dispatch_event(
-            PlatformInput::MouseDown(MouseDownEvent {
-                button: MouseButton::Left,
-                position: click,
-                click_count: 1,
-                ..Default::default()
-            }),
-            cx,
-        );
+        window.dispatch_event(press(MouseButton::Left, click), cx);
     });
     w.read(|table| {
         assert_eq!(table.layouts.drawn().vertical.anchor().row, 128);

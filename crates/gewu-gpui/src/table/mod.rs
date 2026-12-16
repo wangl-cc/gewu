@@ -176,15 +176,7 @@ impl TableView {
             _window_activation: cx
                 .observe_window_activation(window, Self::window_activation_changed),
             data,
-            layouts: layout::GridLayouts::new(Layout {
-                bounds: Bounds::default(),
-                viewport: Size::default(),
-                gutter: 0.,
-                columns: vec![],
-                scroll_x: 0.,
-                content_width: 0.,
-                vertical: scroll.clone(),
-            }),
+            layouts: layout::GridLayouts::unpainted(&scroll),
             grid: GridModel::new(scroll),
             _find_viewport: cx.subscribe_self(|table, _: &layout::FindViewportChanged, cx| {
                 table.refresh_highlights(cx);
@@ -207,7 +199,7 @@ impl TableView {
         let columns = layout
             .columns
             .iter()
-            .filter_map(|laid| self.data.columns.get(laid.column).map(|c| c.id))
+            .map(|laid| self.data.columns[laid.column].id)
             .collect();
         self.find.update(cx, |find, cx| {
             find.set_viewport(layout.vertical.visible_rows(), columns, cx)

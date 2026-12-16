@@ -388,34 +388,36 @@ impl HeaderPart {
 /// How far left of the glyph a press still opens the filter.
 const FUNNEL_SLOP: f32 = 5.;
 
-struct MeasuredColumn {
-    id: gewu_core::ColumnId,
-    width: f32,
-}
-
 /// A layout for this frame and the measurements it discovered. Prepaint can fill the
 /// text cache, but changes to width, scroll and Find are committed after drawing.
 pub(super) struct GridFrameLayout {
     pub(super) layout: Rc<Layout>,
-    measured: BTreeMap<VisibleCol, MeasuredColumn>,
+    measured: BTreeMap<VisibleCol, f32>,
     font_size: f32,
     horizontal: HorizontalScroll,
 }
 
 pub(super) struct FindViewportChanged;
 
-/// The committed layout and the slot each painted frame queues its layout in. The fields
-/// are private to this module: input reads the layout only through [`TableView::layout`],
-/// which first commits the frame on screen, and rendering through [`Self::drawn`].
+/// Layouts for one row and column order. Replacing both the committed layout and the
+/// canvas's queue leaves no hit targets until a frame paints in the new coordinates.
 pub(super) struct GridLayouts {
     committed: Rc<Layout>,
     painted: Rc<RefCell<Option<GridFrameLayout>>>,
 }
 
 impl GridLayouts {
-    pub(super) fn new(initial: Layout) -> Self {
+    pub(super) fn unpainted(scroll: &VerticalScroll) -> Self {
         Self {
-            committed: Rc::new(initial),
+            committed: Rc::new(Layout {
+                bounds: Bounds::default(),
+                viewport: Size::default(),
+                gutter: 0.,
+                columns: vec![],
+                scroll_x: 0.,
+                content_width: 0.,
+                vertical: scroll.clone(),
+            }),
             painted: Rc::default(),
         }
     }
@@ -443,18 +445,15 @@ impl TableView {
     ) -> GridFrameLayout {
         let auto_hide = cx.should_auto_hide_scrollbars();
         let mut layout = self.compute_layout(bounds, auto_hide);
-        let mut measured = BTreeMap::<VisibleCol, MeasuredColumn>::new();
+        let mut measured = BTreeMap::new();
         loop {
             let mut changed = false;
             for laid in &layout.columns {
                 let column = laid.column;
-                let col = self.data.columns.entry(column);
-                if col.width == ColumnWidth::Unmeasured
+                if self.data.columns.entry(column).width == ColumnWidth::Unmeasured
                     && let Entry::Vacant(entry) = measured.entry(column)
                 {
-                    let id = col.info.id;
-                    let width = self.initial_width(column, window);
-                    entry.insert(MeasuredColumn { id, width });
+                    entry.insert(self.initial_width(column, window));
                     changed = true;
                 }
             }
@@ -466,10 +465,10 @@ impl TableView {
                 layout.gutter,
                 &self.data.columns,
                 |column| {
-                    measured.get(&column).map_or_else(
-                        || self.data.columns.width(column),
-                        |measured| measured.width,
-                    )
+                    measured
+                        .get(&column)
+                        .copied()
+                        .unwrap_or_else(|| self.data.columns.width(column))
                 },
                 self.grid.scroll(),
                 self.grid.horizontal(),
@@ -504,17 +503,11 @@ impl TableView {
             return;
         };
         if frame.font_size == self.prefs.font_size {
-            for (column, measurement) in frame.measured {
-                if self
-                    .data
-                    .columns
-                    .get(column)
-                    .is_some_and(|c| c.id == measurement.id)
-                    && self.data.columns.entry(column).width == ColumnWidth::Unmeasured
-                {
+            for (column, width) in frame.measured {
+                if self.data.columns.entry(column).width == ColumnWidth::Unmeasured {
                     self.data
                         .columns
-                        .set_width(column, ColumnWidth::Measured(measurement.width));
+                        .set_width(column, ColumnWidth::Measured(width));
                 }
             }
         }

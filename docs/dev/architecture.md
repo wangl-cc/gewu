@@ -31,7 +31,7 @@ Hiding a column illustrates why the distinction matters. A column with an applie
 ## Identity and lifetime
 
 - **Rows and columns.** A source row identifies a record within a dataset. A display row belongs to one ordering. A scatter point retains its source row and the table resolves it in the current order. Column edits remap selection by column ID while the row order survives. Installing a new row order clears the selection.
-- **Frames.** Painting, accessibility and anchored controls share one layout. Input reads the latest painted geometry even if it arrives before the deferred frame callback. A viewport change tells Find which highlights are needed.
+- **Frames.** Painting, accessibility and anchored controls share one layout. Input reads the latest painted geometry even if it arrives before the deferred frame callback. Changing the row order or visible columns retires both committed and queued hit targets until the new grid paints. A viewport change tells Find which highlights are needed.
 - **Copy and export.** Both capture the displayed rows and visible column order at initiation. A later edit cannot change the output. The newest copy across windows takes precedence. Native clipboard change counters also detect intervening writes from other applications where available.
 
 ## Desktop boundaries
