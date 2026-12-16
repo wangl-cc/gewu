@@ -1,9 +1,13 @@
 //! Parquet-specific decoding, metadata and encoding.
 
-use std::{collections::BTreeSet, fs::File};
+use std::{collections::BTreeSet, fs::File, sync::Arc};
 
+use arrow::datatypes::{DataType, FieldRef, Schema};
 use parquet::{
-    arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder},
+    arrow::{
+        ArrowWriter,
+        arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions, ParquetRecordBatchReaderBuilder},
+    },
     basic::Compression,
     file::properties::WriterProperties,
 };
@@ -14,8 +18,46 @@ use super::{
 };
 use crate::{FileMetadata, ParquetCompression, Result};
 
+// Parquet stores booleans as bits. Its Arrow reader cannot rebuild a boolean
+// dictionary from that physical type. Request the native bitmap for these leaves
+// while preserving other Arrow hints (notably time zones) and field metadata.
+fn read_field(field: &FieldRef) -> FieldRef {
+    use DataType::*;
+    let ty = match field.data_type() {
+        Dictionary(_, value) if **value == Boolean => Boolean,
+        Struct(fields) => Struct(fields.iter().map(read_field).collect()),
+        List(child) => List(read_field(child)),
+        LargeList(child) => LargeList(read_field(child)),
+        ListView(child) => ListView(read_field(child)),
+        LargeListView(child) => LargeListView(read_field(child)),
+        FixedSizeList(child, size) => FixedSizeList(read_field(child), *size),
+        Map(child, sorted) => Map(read_field(child), *sorted),
+        _ => return field.clone(),
+    };
+    Arc::new(field.as_ref().clone().with_data_type(ty))
+}
+
+fn reader_metadata(file: &File) -> Result<ArrowReaderMetadata, ReadError> {
+    let reader = ArrowReaderMetadata::load(file, ArrowReaderOptions::new())?;
+    let schema = reader.schema();
+    let fields = schema.fields.iter().map(read_field).collect();
+    if fields == schema.fields {
+        return Ok(reader);
+    }
+    let schema = Schema {
+        fields,
+        metadata: schema.metadata.clone(),
+    };
+    let options = ArrowReaderOptions::new().with_schema(Arc::new(schema));
+    Ok(ArrowReaderMetadata::try_new(
+        reader.metadata().clone(),
+        options,
+    )?)
+}
+
 pub(super) fn read(file: File) -> Result<LoadedFile, ReadError> {
-    let builder = ParquetRecordBatchReaderBuilder::try_new(file)?;
+    let reader = reader_metadata(&file)?;
+    let builder = ParquetRecordBatchReaderBuilder::new_with_metadata(file, reader);
     let meta = builder.metadata();
     let compression: BTreeSet<String> = meta
         .row_groups()

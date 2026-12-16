@@ -14,7 +14,7 @@ On macOS, the filename extension follows the format chosen in the save panel. On
 
 ## Parquet
 
-Parquet preserves nested types and nulls and is the preferred format for typed round trips.
+Parquet preserves nested types and nulls and is the preferred format for typed round trips. Gewu reads dictionary-encoded Arrow booleans as plain booleans, preserving their values and nulls.
 
 Export defaults to Zstd compression. The macOS save panel also offers Snappy, Gzip, Brotli, LZ4 and uncompressed output. Compression affects storage, not the exported values or types.
 

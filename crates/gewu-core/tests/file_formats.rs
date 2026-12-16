@@ -89,6 +89,44 @@ mod parquet {
     }
 
     #[test]
+    fn reads_dictionary_booleans_including_nested_fields_without_losing_other_arrow_types() {
+        use arrow::{
+            array::{Array, BooleanArray, DictionaryArray, StructArray, TimestampMillisecondArray},
+            datatypes::{DataType, Field, Int32Type},
+        };
+        let flags: ArrayRef = Arc::new(DictionaryArray::<Int32Type>::new(
+            Int32Array::from(vec![Some(1), None, Some(0)]),
+            Arc::new(BooleanArray::from(vec![false, true])),
+        ));
+        let nested = StructArray::from(vec![(
+            Arc::new(Field::new("flag", flags.data_type().clone(), true)),
+            flags.clone(),
+        )]);
+        let times: ArrayRef = Arc::new(
+            TimestampMillisecondArray::from(vec![0, 1, 2]).with_timezone("America/New_York"),
+        );
+        let batch = RecordBatch::try_from_iter([
+            ("flag", flags),
+            ("nested", Arc::new(nested) as ArrayRef),
+            ("time", times.clone()),
+        ])
+        .unwrap();
+        let dataset = open_batch(&batch, ".parquet");
+        assert_eq!(dataset.schema().field(2).data_type(), times.data_type());
+        let DataType::Struct(fields) = dataset.schema().field(1).data_type() else {
+            panic!()
+        };
+        assert_eq!(fields[0].data_type(), &DataType::Boolean);
+        let view = dataset.unfiltered().unsorted();
+        let column = view
+            .format_column(dataset.column_id("flag").unwrap(), ViewRow(0), 3)
+            .unwrap();
+        assert_eq!(column.cell(0), Some("true"));
+        assert_eq!(column.cell(1), None);
+        assert_eq!(column.cell(2), Some("false"));
+    }
+
+    #[test]
     fn parquet_schema_nullability_is_independent_of_cell_values() {
         use arrow::{
             array::NullArray,
