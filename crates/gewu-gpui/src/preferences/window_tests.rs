@@ -22,7 +22,7 @@ fn tab_reaches_the_first_control_as_soon_as_settings_opens() {
 }
 
 #[test]
-fn tab_still_moves_after_the_focused_control_goes_away() {
+fn tab_moves_after_the_focused_control_becomes_disabled() {
     let app = TestAppContext::single();
     let mut settings = open_settings(&app);
     settings.update(|w, cx| {
@@ -30,13 +30,8 @@ fn tab_still_moves_after_the_focused_control_goes_away() {
         for _ in 0..2 {
             w.click(("minus", 1usize), cx);
         }
-        eprintln!(
-            "minus1 focused={:?} disabled={:?}",
-            w.find(("minus", 1usize)).focused(),
-            w.find(("minus", 1usize)).disabled()
-        );
+        assert_eq!(w.find(("minus", 1usize)).disabled(), Some(true));
         w.press("tab", cx);
-        eprintln!("plus1 focused={:?}", w.find(("plus", 1usize)).focused());
         assert_eq!(w.find(("plus", 1usize)).focused(), Some(true));
     });
 }
