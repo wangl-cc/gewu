@@ -9,11 +9,11 @@ use gpui_kit::{
 use super::Document;
 use crate::shell::{Documents, install_file_actions};
 
-#[path = "document_menu_tests.rs"]
+#[path = "menus_tests.rs"]
 mod menus;
-#[path = "document_opening_tests.rs"]
+#[path = "opening_tests.rs"]
 mod opening;
-#[path = "document_worksheet_tests.rs"]
+#[path = "worksheets_tests.rs"]
 mod worksheets;
 
 fn displayed_rows(doc: &Document, cx: &App) -> u64 {
