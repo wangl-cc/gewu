@@ -40,3 +40,22 @@ fn tab_still_moves_after_the_focused_control_goes_away() {
         assert_eq!(w.find(("plus", 1usize)).focused(), Some(true));
     });
 }
+
+#[test]
+fn checkbox_applies_the_choice_shown_in_the_window_to_newer_settings() {
+    let app = TestAppContext::single();
+    let mut settings = open_settings(&app);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    std::fs::write(&path, br#"{"show_row_numbers":false,"font_size":17}"#).unwrap();
+    settings.update(|w, cx| {
+        cx.set_global(crate::preferences::SettingsPath(path.clone()));
+        w.render_frame(cx);
+        assert_eq!(w.find(("pref", 0usize)).checked(), Some(true));
+        w.click(("pref", 0usize), cx);
+        let prefs = super::Preferences::get(cx);
+        assert!(!prefs.show_row_numbers);
+        assert_eq!(prefs.font_size, 17.);
+        assert!(super::file::load_from(&path) == prefs);
+    });
+}

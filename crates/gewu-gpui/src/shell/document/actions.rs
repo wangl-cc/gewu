@@ -42,7 +42,8 @@ impl Document {
                 doc.show_inspector_page(InspectorPage::Chart, cx)
             }))
             .on_action(|_: &actions::ToggleRowNumbers, _, cx| {
-                Preferences::update(cx, |p| p.show_row_numbers = !p.show_row_numbers);
+                let show = !Preferences::get(cx).show_row_numbers;
+                Preferences::update(cx, |p| p.show_row_numbers = show);
             })
             .on_action(move |_: &GetInfo, _, cx| {
                 info::open(info_table.read(cx).snapshot().dataset(), cx);

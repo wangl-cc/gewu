@@ -69,17 +69,15 @@ pub(super) fn init(cx: &mut App) {
         updater.update(cx, |this, cx| this.check(true, cx));
     });
     cx.on_action(|_: &ToggleUpdateChecks, cx| {
-        Preferences::update(cx, |p| {
-            p.automatic_update_checks = !p.automatic_update_checks;
-        });
+        let enabled = !Preferences::get(cx).automatic_update_checks;
+        Preferences::update(cx, |p| p.automatic_update_checks = enabled);
         update_menus(cx);
         let updater = cx.global::<UpdateService>().0.clone();
         updater.update(cx, |this, cx| this.schedule(cx));
     });
     cx.on_action(|_: &ToggleAutomaticUpdates, cx| {
-        Preferences::update(cx, |p| {
-            p.automatic_update_install = !p.automatic_update_install;
-        });
+        let enabled = !Preferences::get(cx).automatic_update_install;
+        Preferences::update(cx, |p| p.automatic_update_install = enabled);
         update_menus(cx);
     });
     updater.update(cx, |this, cx| this.schedule(cx));

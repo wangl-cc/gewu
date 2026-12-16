@@ -204,21 +204,25 @@ impl Render for Settings {
                 .child(div().flex_1().child("High contrast"))
                 .child(contrast),
         );
-        let choice = |index: usize, label, checked, toggle: fn(&mut Preferences)| {
+        let choice = |index: usize, label, checked: bool, set: fn(&mut Preferences, bool)| {
             checkbox(("pref", index), label, checked, cx, move |_, _, cx| {
-                Preferences::update(cx, toggle);
+                Preferences::update(cx, |prefs| set(prefs, !checked));
             })
         };
-        view.child(choice(0, "Show row numbers", p.show_row_numbers, |p| {
-            p.show_row_numbers = !p.show_row_numbers
-        }))
+        view.child(choice(
+            0,
+            "Show row numbers",
+            p.show_row_numbers,
+            |p, checked| p.show_row_numbers = checked,
+        ))
         .child(
             div().pl(CHECKBOX_INDENT).child(
-                choice(1, "Start row numbering at 1", p.row_number_base == 1, |p| {
-                    if p.show_row_numbers {
-                        p.row_number_base = 1 - p.row_number_base;
-                    }
-                })
+                choice(
+                    1,
+                    "Start row numbering at 1",
+                    p.row_number_base == 1,
+                    |p, checked| p.row_number_base = u64::from(checked),
+                )
                 .disabled(!p.show_row_numbers),
             ),
         )
@@ -227,20 +231,20 @@ impl Render for Settings {
             2,
             "Include column names when copying",
             p.copy_includes_headers,
-            |p| p.copy_includes_headers = !p.copy_includes_headers,
+            |p, checked| p.copy_includes_headers = checked,
         ))
         .child(choice(
             3,
             "Remember last export format",
             p.remember_export_format,
-            |p| p.remember_export_format = !p.remember_export_format,
+            |p, checked| p.remember_export_format = checked,
         ))
         .child(section("Confirmation", false))
         .child(choice(
             4,
             "Confirm hiding sorted or filtered columns",
             !p.skip_hide_warning,
-            |p| p.skip_hide_warning = !p.skip_hide_warning,
+            |p, checked| p.skip_hide_warning = !checked,
         ))
     }
 }

@@ -92,15 +92,12 @@ impl Preferences {
         cx.try_global::<Self>().copied().unwrap_or_default()
     }
 
-    pub fn update(cx: &mut App, f: impl FnOnce(&mut Self)) {
+    /// Apply one edit to the latest settings. Resolve toggles against the value
+    /// shown in the window before entering this callback.
+    pub fn update(cx: &mut App, edit: impl FnOnce(&mut Self)) {
         let before = Self::get(cx);
-        let mut after = before;
-        f(&mut after);
-        if before == after {
-            return;
-        }
-        if let Some(SettingsPath(path)) = cx.try_global::<SettingsPath>() {
-            after = match file::save_to(path, &before, &after) {
+        let after = if let Some(SettingsPath(path)) = cx.try_global::<SettingsPath>() {
+            match file::update_at(path, edit) {
                 Ok(saved) => saved,
                 Err(error) => {
                     cx.show_system_notification(SystemNotification {
@@ -111,7 +108,14 @@ impl Preferences {
                     });
                     return;
                 }
-            };
+            }
+        } else {
+            let mut session = before;
+            edit(&mut session);
+            session
+        };
+        if before == after {
+            return;
         }
         cx.set_global(after);
         if before.high_contrast != after.high_contrast
