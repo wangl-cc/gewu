@@ -2,6 +2,8 @@
 
 Run the following from the workspace root. On macOS, use Xcode with the Metal toolchain and allow access to a Metal device. On Linux, enter `nix develop .#ui-capture` first. This shell selects Mesa's Lavapipe software Vulkan driver and supplies DejaVu fonts. No display server, GPU or desktop session is required on Linux.
 
+Capture uses the app’s default GPUI Fast backend. To run with GPUI Pre, add `--no-default-features --features gpui-pre` to the Cargo command before `--`.
+
 ```sh
 cargo run --locked -p gewu-ui-capture
 ```

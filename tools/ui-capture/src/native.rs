@@ -28,7 +28,7 @@ pub(super) fn run(
         cfg!(any(windows, target_os = "macos")),
         "use headless capture on Linux"
     );
-    gewu_gpui::examples::application()
+    capture::application()
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {

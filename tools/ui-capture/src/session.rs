@@ -7,10 +7,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use gewu_gpui::{
-    capture::{self, DocumentSession},
-    examples::scatter_data_bounds,
-};
+use gewu_gpui::capture::{self, DocumentSession, scatter_data_bounds};
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, MouseButton,
     Pixels, PlatformTextSystem, Point, Render, Role, Size, Window,

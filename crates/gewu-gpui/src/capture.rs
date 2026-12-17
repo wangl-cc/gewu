@@ -11,6 +11,7 @@ use crate::{
     actions, platform, preferences, shell,
     theme::{GewuPalette, Theme},
 };
+pub use crate::{panels::scatter_data_bounds, shell::application};
 
 fn all_themes() -> impl Iterator<Item = &'static Theme> {
     Theme::LIGHT

@@ -17,7 +17,7 @@ The default app uses gpui-fast. To build with upstream GPUI instead, pass `--no-
 cargo test --locked --workspace
 cargo test --locked -p gewu-gpui --example scroll
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p gewu-gpui --no-default-features --features gpui-pre --all-targets -- -D warnings
+cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre --all-targets -- -D warnings
 cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre --bin gewu-gpui
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
@@ -33,7 +33,7 @@ for codec in csv parquet xlsx; do
 done
 ```
 
-[CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints all application targets and links the executable in the dev profile. Select only `gewu-gpui` for that job because the capture tool would enable gpui-fast through Cargo feature unification.
+[CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile. Both packages forward the same backend selection. Building the app separately keeps capture hooks and toolkit test support out of the executable.
 
 Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 

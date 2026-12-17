@@ -10,12 +10,17 @@ publish = false
 # This dev tool retains Cargo's default lints. The application crates opt into the workspace policy.
 [lints]
 
+[features]
+default = ["gpui-fast"]
+gpui-fast = ["gewu-gpui/gpui-fast"]
+gpui-pre = ["gewu-gpui/gpui-pre"]
+
 [dependencies]
 anyhow = "1"
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
 tempfile = "3"
-gewu-gpui = { path = "../../crates/gewu-gpui", features = ["ui-capture"] }
-gpui-kit = { workspace = true, features = ["gpui-fast", "test-support"] }
+gewu-gpui = { path = "../../crates/gewu-gpui", default-features = false, features = ["ui-capture"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
