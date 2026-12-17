@@ -1,7 +1,7 @@
 //! Edits to the requested sort priority list, shared by the header, menus and sort editor.
 use gewu_core::{ColumnId, ColumnSort};
 
-pub(super) enum SortEdit {
+pub enum SortEdit {
     Cycle {
         column: ColumnId,
         multiple: bool,
@@ -24,7 +24,7 @@ pub(super) enum SortEdit {
 }
 
 impl SortEdit {
-    pub(super) fn apply(self, rules: &mut Vec<ColumnSort>) {
+    pub fn apply(self, rules: &mut Vec<ColumnSort>) {
         let position = |id| rules.iter().position(|rule| rule.column == id);
         match self {
             Self::Cycle { column, multiple } => {

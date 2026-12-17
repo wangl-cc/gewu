@@ -1,6 +1,7 @@
 //! The status bar's sort summary: adding, replacing, reversing and reordering sort rules.
 use std::collections::HashSet;
 
+use gewu_app::SortEdit;
 use gewu_core::{ColumnId, ColumnSort};
 use gpui_kit::{
     assets::IconName,
@@ -12,7 +13,6 @@ use super::{ColumnDrag, Order, Panel, TableView};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     keymap::context,
-    table::sort::SortEdit,
     theme::metrics,
     ui::{
         choice::{Choice, ChoiceField, ChoiceStyle, column_labels},

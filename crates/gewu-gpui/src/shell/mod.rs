@@ -14,7 +14,6 @@ pub(crate) mod assets;
 mod clipboard;
 pub(crate) mod document;
 mod export;
-mod import;
 mod info;
 mod menus;
 mod picker;

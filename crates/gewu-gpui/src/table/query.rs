@@ -1,12 +1,11 @@
 //! Run query jobs and publish row and column changes to the grid, Find and document.
 //! TableData decides when a pending hide takes effect.
-use gewu_app::{QueryCompletion, QueryJob, QueryResult};
+use gewu_app::{QueryCompletion, QueryJob, QueryResult, SortEdit};
 use gewu_core::{ColumnFilter, ColumnId, Filter};
 
 use super::{
     columns::{ColumnEdit, ColumnUpdate},
     data::ColumnOutcome,
-    sort::SortEdit,
     *,
 };
 

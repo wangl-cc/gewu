@@ -1,9 +1,8 @@
 use super::*;
-use crate::table::columns::fixture::columns;
 
 #[test]
 fn cycling_the_primary_sort_preserves_other_rules_only_in_multi_sort() {
-    let ids = columns(2, 80.).ids();
+    let ids = [0, 1].map(ColumnId::from_raw);
     let mut rules = Vec::new();
     for &column in &ids {
         SortEdit::Cycle {
@@ -38,7 +37,7 @@ fn cycling_the_primary_sort_preserves_other_rules_only_in_multi_sort() {
 
 #[test]
 fn replacement_keeps_direction_and_cannot_duplicate_a_column() {
-    let ids = columns(3, 80.).ids();
+    let ids = [0, 1, 2].map(ColumnId::from_raw);
     let mut rules = vec![
         ColumnSort {
             column: ids[0],

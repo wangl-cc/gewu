@@ -1,9 +1,10 @@
 //! Document layout, including the title bar, Inspector and status bar.
+use gewu_app::import::Load;
 use gpui_kit::{prelude::FluentBuilder, *};
 
 use super::Document;
 use crate::{
-    shell::{import::Load, menus, open_paths},
+    shell::{menus, open_paths},
     table::TableView,
     ui::style::RoleStyles,
 };

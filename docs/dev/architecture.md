@@ -7,7 +7,7 @@ Gewu separates the meaning of a query from the decision to display its result. M
 | Layer | Owns |
 | --- | --- |
 | [gewu-core](../../crates/gewu-core/README.md) | Arrow data, file formats, typed comparisons, filtering, sorting, Find, statistics and export. Each operation works on a fixed snapshot. |
-| [gewu-app](../../crates/gewu-app/src) | The applied query and its views, reuse of analyses, coalescing of edits and Find navigation, counts and highlight caching. It decides which results are current. |
+| [gewu-app](../../crates/gewu-app/src) | Import requests, sort rules, the applied query and its views, reuse of analyses, coalescing of edits and Find navigation, counts and highlight caching. It decides which results are current. |
 | [gewu-gpui](../../crates/gewu-gpui/src) | Windows, background task execution, visible columns, selection, editor drafts, layout, input and desktop services. It decides when to schedule work and how to present the result. |
 
 Dependencies run from GPUI to App to Core. GPUI also uses Core types directly. Both model crates can run without a window or a GPUI dependency. The shell connects table and Inspector actions through snapshots and stable identities. Shared controls accept data and events from their callers, keeping them independent of document and panel internals.

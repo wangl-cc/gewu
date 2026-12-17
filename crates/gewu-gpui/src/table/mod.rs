@@ -21,7 +21,6 @@ mod query;
 mod render;
 mod scroll;
 mod selection;
-mod sort;
 
 use std::{cell::RefCell, ops::Range, rc::Rc};
 

@@ -1,5 +1,6 @@
 //! The grid's context menus and the cell detail popover.
 
+use gewu_app::SortEdit;
 use gpui_kit::{base, prelude::FluentBuilder, *};
 
 use super::{Cell, Panel, Selection, TableView, button};
@@ -8,7 +9,7 @@ use crate::{
         AnalyzeColumn, AnalyzeSelectedColumn, ClearColumnFilter, ClearColumnSort, ClearSorting,
         CopyCell, EditFilter, FilterColumn, HideColumn, ManageColumns, SortColumn, ViewCell,
     },
-    table::{HEADER_HEIGHT, grid::GridHit, sort::SortEdit},
+    table::{HEADER_HEIGHT, grid::GridHit},
     theme::metrics,
     ui::{container, menu},
 };

@@ -1,12 +1,13 @@
 use std::{cell::Cell, fs, rc::Rc};
 
+use gewu_app::import::Load;
 use gpui_kit::{
     Entity, ExternalPaths, FileDropEvent, InputEvent, VisualTestContext, point, px,
     test::TestWindowExt,
 };
 
 use super::{Document, Session, displayed_rows, fixture};
-use crate::shell::{Documents, ImportOptions, OpenFiles, import::Load};
+use crate::shell::{Documents, ImportOptions, OpenFiles};
 
 #[test]
 fn linux_startup_error_stays_visible_until_dismissed() {

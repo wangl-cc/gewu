@@ -3,15 +3,12 @@
 //! and status bar. Document-wide commands are handled here and forwarded to the table.
 use std::path::PathBuf;
 
+use gewu_app::import::{Import, ImportSession, ReadOutcome};
 use gewu_core::{Dataset, FileMetadata, FileType, OpenOptions};
 use gpui_kit::*;
 
 use self::worksheets::WorksheetTabs;
-use super::{
-    export::ExportController,
-    import::{Import, ImportSession, ReadOutcome},
-    record_recent,
-};
+use super::{export::ExportController, record_recent};
 use crate::{
     panels::Inspector,
     platform,

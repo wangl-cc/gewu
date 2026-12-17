@@ -8,9 +8,12 @@ use gewu_core::{ColumnFilter, ColumnSort, Dataset, FilteredView, OrderedView, Re
 
 mod analysis;
 pub mod find;
+pub mod import;
 mod query;
+mod sort;
 pub use analysis::Analyses;
 pub use query::{QueryCompletion, QueryJob, QueryResult, QuerySession};
+pub use sort::SortEdit;
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct TableQuery {

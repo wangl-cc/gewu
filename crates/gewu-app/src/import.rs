@@ -4,19 +4,19 @@
 
 /// The options a document reads its file with.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Import {
+pub struct Import {
     pub sheet: Option<String>,
     pub has_header: bool,
 }
 
-pub(super) enum Load {
+pub enum Load {
     Ready,
     Pending(Import),
     Failed(Import, gewu_core::Error),
 }
 
 /// What to do with a finished read.
-pub(super) enum ReadOutcome<T> {
+pub enum ReadOutcome<T> {
     /// The read is the latest request: install its table.
     Install(T),
     /// The latest request failed; the shown table, if any, stays.
@@ -27,7 +27,7 @@ pub(super) enum ReadOutcome<T> {
     Withdrawn,
 }
 
-pub(super) struct ImportSession {
+pub struct ImportSession {
     /// The import of the shown table, or the first request before any table is shown.
     displayed: Import,
     has_table: bool,
@@ -38,7 +38,7 @@ pub(super) struct ImportSession {
 
 impl ImportSession {
     /// A document's first request. A reader should start.
-    pub(super) fn new(initial: Import) -> Self {
+    pub fn new(initial: Import) -> Self {
         Self {
             displayed: initial.clone(),
             has_table: false,
@@ -47,18 +47,18 @@ impl ImportSession {
         }
     }
 
-    pub(super) fn load(&self) -> &Load {
+    pub fn load(&self) -> &Load {
         &self.load
     }
 
-    #[cfg(test)]
-    pub(super) fn displayed(&self) -> &Import {
+    /// The displayed options, or the initial options before the first successful read.
+    pub fn displayed(&self) -> &Import {
         &self.displayed
     }
 
     /// The import the controls show as chosen: the pending request, a failed request while
     /// no table is shown, or else the shown table's.
-    pub(super) fn selection(&self) -> &Import {
+    pub fn selection(&self) -> &Import {
         match &self.load {
             Load::Pending(import) => import,
             Load::Failed(import, _) if !self.has_table => import,
@@ -68,7 +68,7 @@ impl ImportSession {
 
     /// Request `import`. Returns whether a reader should start; one already reading picks
     /// up the latest request when it finishes.
-    pub(super) fn request(&mut self, import: Import) -> bool {
+    pub fn request(&mut self, import: Import) -> bool {
         if self.has_table && self.displayed == import {
             self.load = Load::Ready;
             return false;
@@ -79,7 +79,7 @@ impl ImportSession {
 
     /// A reader starts: the request it reads, or `None` when nothing is pending any more.
     /// Several requests may arrive before the reader runs; it reads the latest.
-    pub(super) fn begin_read(&mut self) -> Option<Import> {
+    pub fn begin_read(&mut self) -> Option<Import> {
         let Load::Pending(import) = &self.load else {
             self.reading = false;
             return None;
@@ -88,7 +88,7 @@ impl ImportSession {
         Some(import.clone())
     }
 
-    pub(super) fn read_finished<T>(
+    pub fn read_finished<T>(
         &mut self,
         import: Import,
         result: gewu_core::Result<T>,
@@ -112,7 +112,7 @@ impl ImportSession {
     }
 
     /// A table read with `import` is shown. Its sheet may be resolved from the request.
-    pub(super) fn installed(&mut self, import: Import) {
+    pub fn installed(&mut self, import: Import) {
         self.displayed = import;
         self.has_table = true;
         self.load = Load::Ready;

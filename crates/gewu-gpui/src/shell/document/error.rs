@@ -1,9 +1,10 @@
 //! Import failure views for a first open and a failed table replacement.
+use gewu_app::import::Import;
 use gpui_kit::{base::Theme, *};
 
 use super::Document;
 use crate::{
-    shell::{choose_files, import::Import, reveal_file_label},
+    shell::{choose_files, reveal_file_label},
     ui::{button, disclosure, style::RoleStyles},
 };
 

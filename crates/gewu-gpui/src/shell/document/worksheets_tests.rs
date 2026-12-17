@@ -1,9 +1,10 @@
 use std::fs;
 
+use gewu_app::import::Load;
 use gpui_kit::{px, test::TestWindowExt};
 
 use super::{Session, fixture};
-use crate::shell::{Documents, ImportOptions, import::Load};
+use crate::shell::{Documents, ImportOptions};
 
 #[test]
 fn single_value_distribution_centers_one_tick_under_the_bar() {
