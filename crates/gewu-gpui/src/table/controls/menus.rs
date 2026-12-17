@@ -48,9 +48,9 @@ impl TableView {
         let focus = self.focus.clone();
         // Which commands apply to this column, decided once from the requested query.
         let query = self.data.requested_query();
-        let has_sort = query.sorts.iter().any(|s| s.column == column_id);
-        let sorted = !query.sorts.is_empty();
-        let filtered = query.filters.iter().any(|f| f.column == column_id);
+        let has_sort = query.sorts().iter().any(|s| s.column == column_id);
+        let sorted = !query.sorts().is_empty();
+        let filtered = query.filter(column_id).is_some();
         let anchor = if target.is_some() {
             event.position + point(px(4.), px(12.))
         } else {

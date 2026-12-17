@@ -1,8 +1,9 @@
 use std::io::Write;
 
-use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Dataset, Filter};
+use gewu_core::{ColumnId, ColumnSort, Dataset, Filter};
 
 use super::*;
+use crate::SortEdit;
 
 fn setup() -> (QuerySession, ColumnId) {
     let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
@@ -13,30 +14,32 @@ fn setup() -> (QuerySession, ColumnId) {
 }
 
 fn sort(column: ColumnId, descending: bool) -> impl FnOnce(&mut TableQuery) {
-    move |query| query.sorts = vec![ColumnSort { column, descending }]
+    move |query| {
+        query.edit_sort(SortEdit::Clear);
+        query.edit_sort(SortEdit::SetDirection(ColumnSort { column, descending }));
+    }
 }
 
 #[test]
 fn filter_order_does_not_schedule_work_or_replace_the_displayed_view() {
     let (mut session, score) = setup();
     let group = session.displayed().dataset().column_id("group").unwrap();
-    let first = session
-        .edit(|query| {
-            query.filters = [group, score]
-                .map(|column| ColumnFilter {
-                    column,
-                    filter: Filter::NotNull,
-                })
-                .into();
-        })
-        .unwrap();
-    assert!(session.edit(|query| query.filters.reverse()).is_none());
+    let set = |columns: [ColumnId; 2]| {
+        move |query: &mut TableQuery| {
+            query.clear_filters();
+            for column in columns {
+                query.set_filter(column, Filter::NotNull);
+            }
+        }
+    };
+    let first = session.edit(set([group, score])).unwrap().run();
+    assert!(session.edit(set([score, group])).is_none());
     assert!(matches!(
-        session.finish(first.run()),
+        session.finish(first),
         QueryCompletion::Installed(_)
     ));
     let displayed = session.displayed().view().clone();
-    assert!(session.edit(|query| query.filters.reverse()).is_none());
+    assert!(session.edit(set([group, score])).is_none());
     assert!(Arc::ptr_eq(session.displayed().view(), &displayed));
 }
 
@@ -77,13 +80,13 @@ fn reverting_an_active_sort_discards_its_result_without_another_job() {
     let (mut session, score) = setup();
     let original = session.displayed().view().clone();
     let first = session.edit(sort(score, false)).unwrap().run();
-    assert!(session.edit(|q| q.sorts.clear()).is_none());
+    assert!(session.edit(|q| q.edit_sort(SortEdit::Clear)).is_none());
     assert!(matches!(
         session.finish(first),
         QueryCompletion::Reverted(_)
     ));
     assert!(Arc::ptr_eq(session.displayed().view(), &original));
-    assert!(session.requested().sorts.is_empty());
+    assert!(session.requested().sorts().is_empty());
     assert!(!session.is_running());
 }
 
@@ -147,7 +150,7 @@ fn queued_work_reads_the_latest_request_when_the_worker_starts() {
         session.finish(queued.run()),
         QueryCompletion::Installed(_)
     ));
-    assert!(session.displayed().query().sorts[0].descending);
+    assert!(session.displayed().query().sorts()[0].descending);
 }
 
 #[test]
@@ -155,12 +158,7 @@ fn a_sort_during_filtering_keeps_the_finished_filter_without_publishing_it() {
     let (mut session, score) = setup();
     let original = session.displayed().view().clone();
     let filtered = session
-        .edit(|q| {
-            q.filters.push(ColumnFilter {
-                column: score,
-                filter: Filter::NotNull,
-            })
-        })
+        .edit(|q| q.set_filter(score, Filter::NotNull))
         .unwrap()
         .run();
     let rows = filtered.result.as_ref().unwrap().filtered().clone();
@@ -181,18 +179,13 @@ fn returning_to_displayed_filters_keeps_their_analyses() {
     let (mut session, score) = setup();
     let rows = session.displayed().filtered().clone();
     let filtered = session
-        .edit(|q| {
-            q.filters.push(ColumnFilter {
-                column: score,
-                filter: Filter::NotNull,
-            })
-        })
+        .edit(|q| q.set_filter(score, Filter::NotNull))
         .unwrap()
         .run();
     assert!(
         session
             .edit(|q| {
-                q.filters.clear();
+                q.clear_filters();
                 sort(score, true)(q);
             })
             .is_none()

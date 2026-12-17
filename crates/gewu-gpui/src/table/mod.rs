@@ -280,11 +280,11 @@ impl TableView {
     pub(crate) fn has_conditions(&self) -> bool {
         [self.data.applied_query(), self.data.requested_query()]
             .iter()
-            .any(|query| !query.filters.is_empty() || !query.sorts.is_empty())
+            .any(|query| !query.filters().is_empty() || !query.sorts().is_empty())
     }
 
     pub(crate) fn has_requested_filters(&self) -> bool {
-        !self.data.requested_query().filters.is_empty()
+        !self.data.requested_query().filters().is_empty()
     }
 
     /// The selected column, once the displayed query has settled.

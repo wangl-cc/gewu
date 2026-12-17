@@ -1,3 +1,5 @@
+use gewu_app::SortEdit;
+
 use super::*;
 use crate::table::{
     columns::fixture::{cell, col},
@@ -19,13 +21,15 @@ fn cached_blocks_are_replaced_with_the_sorted_view() {
         column: data.columns[col(1)].id,
         descending: true,
     };
-    let job = data.edit_query(|q| q.sorts = vec![sort]).unwrap();
+    let job = data
+        .edit_query(|q| q.edit_sort(SortEdit::SetDirection(sort)))
+        .unwrap();
 
     assert!(matches!(
         data.finish_query(job.run(), None),
         TableUpdate::Rows(None)
     ));
-    assert_eq!(data.applied_query().sorts, [sort]);
+    assert_eq!(data.applied_query().sorts(), [sort]);
     assert!(data.cell(cell(1, 0)).is_none());
     data.prefetch([col(0)], 1..2);
     assert_eq!(data.cell(cell(0, 0)), Some(CellValue::Text("drop".into())));
@@ -90,7 +94,9 @@ fn a_reverted_query_still_hides_the_column_and_remaps_both_selection_endpoints()
         column: first,
         descending: false,
     };
-    let job = data.edit_query(|q| q.sorts.push(sort)).unwrap();
+    let job = data
+        .edit_query(|q| q.edit_sort(SortEdit::SetDirection(sort)))
+        .unwrap();
     let selection = Selection::single(cell(0, 1)).extended(cell(2, 2));
     assert!(matches!(
         data.edit_columns(ColumnEdit::Hide([first].into()), Some(&selection)),
@@ -116,7 +122,10 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
         descending: false,
     };
     let completed = data
-        .edit_query(|q| q.sorts = vec![sort(ids[0]), sort(ids[1])])
+        .edit_query(|q| {
+            q.edit_sort(SortEdit::SetDirection(sort(ids[0])));
+            q.edit_sort(SortEdit::SetDirection(sort(ids[1])));
+        })
         .unwrap()
         .run();
     assert!(matches!(
@@ -128,15 +137,15 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
         panic!("the remaining sort should run before any column disappears");
     };
     assert_eq!(data.columns.ids(), ids);
-    assert!(data.applied_query().sorts.is_empty());
-    assert_eq!(data.requested_query().sorts, [sort(ids[1])]);
+    assert!(data.applied_query().sorts().is_empty());
+    assert_eq!(data.requested_query().sorts(), [sort(ids[1])]);
 
     assert!(matches!(
         data.finish_query(next.run(), None),
         TableUpdate::Rows(Some(_))
     ));
     assert_eq!(data.columns.ids(), ids[1..]);
-    assert_eq!(data.applied_query().sorts, [sort(ids[1])]);
+    assert_eq!(data.applied_query().sorts(), [sort(ids[1])]);
 }
 
 #[test]
@@ -147,7 +156,9 @@ fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
         column: ids[0],
         descending: false,
     };
-    let job = data.edit_query(|q| q.sorts.push(sort)).unwrap();
+    let job = data
+        .edit_query(|q| q.edit_sort(SortEdit::SetDirection(sort)))
+        .unwrap();
     assert!(matches!(
         data.edit_columns(ColumnEdit::Hide(ids.iter().copied().collect()), None),
         ColumnOutcome::Waiting(None)
@@ -157,7 +168,10 @@ fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
         data.edit_columns(ColumnEdit::Show([ids[1]].into()), None),
         ColumnOutcome::Unchanged
     ));
-    assert!(data.edit_query(|q| q.sorts.push(sort)).is_none());
+    assert!(
+        data.edit_query(|q| q.edit_sort(SortEdit::SetDirection(sort)))
+            .is_none()
+    );
     let TableUpdate::Rows(Some(update)) =
         data.finish_query(job.run(), Some(&Selection::single(cell(0, 2))))
     else {

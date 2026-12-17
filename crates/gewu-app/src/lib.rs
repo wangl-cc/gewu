@@ -4,33 +4,18 @@
 
 use std::sync::Arc;
 
-use gewu_core::{ColumnFilter, ColumnSort, Dataset, FilteredView, OrderedView, Result};
+use gewu_core::{Dataset, FilteredView, OrderedView, Result};
 
 mod analysis;
 pub mod find;
 pub mod import;
 mod query;
 mod sort;
+mod table_query;
 pub use analysis::Analyses;
 pub use query::{Conditions, Hide, QueryCompletion, QueryJob, QueryResult, QuerySession};
 pub use sort::SortEdit;
-
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct TableQuery {
-    pub filters: Vec<ColumnFilter>,
-    pub sorts: Vec<ColumnSort>,
-}
-
-impl TableQuery {
-    /// Filters form a conjunction. Sort keys keep their user-specified priority.
-    fn order_filters(query: &mut Arc<Self>) {
-        if !query.filters.is_sorted_by_key(|filter| filter.column) {
-            Arc::make_mut(query)
-                .filters
-                .sort_by_key(|filter| filter.column);
-        }
-    }
-}
+pub use table_query::TableQuery;
 
 /// One displayed result. Cloning preserves the identity of its dataset, rows and analyses.
 #[derive(Clone)]
@@ -53,21 +38,16 @@ impl AppliedView {
 
     /// Apply to the full dataset. An unchanged query retains the ordered view; changing
     /// only the sort retains the filter result and all its cached analyses.
-    pub fn applying(&self, mut query: Arc<TableQuery>) -> Result<Self> {
-        TableQuery::order_filters(&mut query);
-        self.apply_ordered_query(query)
-    }
-
-    fn apply_ordered_query(&self, query: Arc<TableQuery>) -> Result<Self> {
+    pub fn applying(&self, query: Arc<TableQuery>) -> Result<Self> {
         if query == self.query {
             return Ok(self.clone());
         }
-        let analyses = if query.filters == self.query.filters {
+        let analyses = if query.filters() == self.query.filters() {
             self.analyses.clone()
         } else {
-            Arc::new(Analyses::new(self.dataset().filter(&query.filters)?))
+            Arc::new(Analyses::new(self.dataset().filter(query.filters())?))
         };
-        let view = analyses.rows.sort(&query.sorts)?;
+        let view = analyses.rows.sort(query.sorts())?;
         Ok(Self {
             query,
             analyses,

@@ -181,12 +181,7 @@ impl FilterEditor {
     }
 
     fn applied_filter(&self) -> Option<&Filter> {
-        self.snapshot
-            .query()
-            .filters
-            .iter()
-            .find(|entry| entry.column == self.column.id)
-            .map(|entry| &entry.filter)
+        self.snapshot.query().filter(self.column.id)
     }
 
     fn current_filter(&self, cx: &App) -> Option<Filter> {

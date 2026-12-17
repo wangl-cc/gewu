@@ -105,7 +105,7 @@ impl TableView {
             Some(Panel::Filter { editor, .. }) => {
                 editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
             }
-            Some(Panel::Filters) if self.data.applied_query().filters.is_empty() => {
+            Some(Panel::Filters) if self.data.applied_query().filters().is_empty() => {
                 self.dismiss_panels(cx)
             }
             _ => {}

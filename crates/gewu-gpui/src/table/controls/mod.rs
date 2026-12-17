@@ -149,13 +149,7 @@ impl TableView {
             return;
         };
         let snapshot = self.data.snapshot();
-        let requested_filter = self
-            .data
-            .requested_query()
-            .filters
-            .iter()
-            .find(|f| f.column == id)
-            .map(|f| &f.filter);
+        let requested_filter = self.data.requested_query().filter(id);
         let editor = cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter, window, cx));
         let events = cx.subscribe_in(
             &editor,

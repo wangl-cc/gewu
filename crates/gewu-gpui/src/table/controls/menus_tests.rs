@@ -124,14 +124,14 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
         w.read(|t| t
             .data
             .applied_query()
-            .sorts
+            .sorts()
             .iter()
             .map(|s| (s.column, s.descending))
             .collect::<Vec<_>>()),
         [(score, true)]
     );
     choose(&mut w, "Clear Column Sort");
-    assert!(w.read(|t| t.data.applied_query().sorts.is_empty()));
+    assert!(w.read(|t| t.data.applied_query().sorts().is_empty()));
     choose(&mut w, "Analyze Column");
     w.ui.update(|window, _| assert_eq!(window.find("Inspect column").value(), Some("score")));
     choose(&mut w, "Hide Column");
@@ -160,7 +160,10 @@ fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
             let table = w.table.read(cx);
             assert!(table.focus.is_focused(window));
             assert_eq!(table.data.columns.position(group).is_none(), key == "enter");
-            assert_eq!(table.data.applied_query().sorts.is_empty(), key == "enter");
+            assert_eq!(
+                table.data.applied_query().sorts().is_empty(),
+                key == "enter"
+            );
         });
     }
 }
@@ -196,7 +199,7 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     // beyond both unavailable clear commands and the separator.
     w.keys("down down down enter");
     w.ui.update(|window, _| assert!(window.find("filter-editor").visible()));
-    assert!(w.read(|table| table.data.requested_query().sorts.is_empty()));
+    assert!(w.read(|table| table.data.requested_query().sorts().is_empty()));
 }
 
 #[test]

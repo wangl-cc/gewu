@@ -75,7 +75,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
         if let Some(sort) = table
             .data
             .applied_query()
-            .sorts
+            .sorts()
             .iter()
             .find(|s| s.column == id)
         {

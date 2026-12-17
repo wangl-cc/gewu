@@ -14,15 +14,15 @@ fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
     let same = original.applying(Arc::default()).unwrap();
     assert!(Arc::ptr_eq(original.view(), same.view()));
     let statistics = original.analyses().statistics(score).unwrap();
-    let sorted = original
-        .applying(Arc::new(TableQuery {
-            sorts: vec![ColumnSort {
-                column: score,
-                descending: false,
-            }],
-            ..Default::default()
-        }))
-        .unwrap();
+    let query = |column| {
+        let mut query = TableQuery::default();
+        query.edit_sort(SortEdit::SetDirection(ColumnSort {
+            column,
+            descending: false,
+        }));
+        Arc::new(query)
+    };
+    let sorted = original.applying(query(score)).unwrap();
     assert!(Arc::ptr_eq(original.filtered(), sorted.filtered()));
     assert!(Arc::ptr_eq(
         &statistics,
@@ -36,14 +36,7 @@ fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
             .collect::<Vec<_>>(),
         [1, 0]
     );
-    let invalid = TableQuery {
-        sorts: vec![ColumnSort {
-            column: ColumnId::from_raw(100),
-            descending: false,
-        }],
-        ..Default::default()
-    };
-    assert!(sorted.applying(Arc::new(invalid)).is_err());
+    assert!(sorted.applying(query(ColumnId::from_raw(100))).is_err());
     assert_eq!(
         sorted
             .view()

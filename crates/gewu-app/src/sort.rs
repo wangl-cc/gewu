@@ -24,7 +24,7 @@ pub enum SortEdit {
 }
 
 impl SortEdit {
-    pub fn apply(self, rules: &mut Vec<ColumnSort>) {
+    pub(super) fn apply(self, rules: &mut Vec<ColumnSort>) {
         let position = |id| rules.iter().position(|rule| rule.column == id);
         match self {
             Self::Cycle { column, multiple } => {

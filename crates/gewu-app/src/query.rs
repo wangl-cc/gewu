@@ -83,11 +83,11 @@ impl QueryJob {
         let requested = self.dispatch.latest().clone();
         let base = self
             .reusable
-            .filter(|view| view.query().filters == requested.filters)
+            .filter(|view| view.query().filters() == requested.filters())
             .unwrap_or(self.displayed);
         QueryResult {
             dispatch: self.dispatch,
-            result: base.apply_ordered_query(requested.clone()),
+            result: base.applying(requested.clone()),
             requested,
         }
     }
@@ -127,12 +127,12 @@ impl QuerySession {
         Conditions {
             filtered: queries
                 .iter()
-                .flat_map(|q| q.filters.iter().map(|f| f.column))
+                .flat_map(|q| q.filters().iter().map(|f| f.column))
                 .filter(|id| ids.contains(id))
                 .collect(),
             sorted: queries
                 .iter()
-                .flat_map(|q| q.sorts.iter().map(|s| s.column))
+                .flat_map(|q| q.sorts().iter().map(|s| s.column))
                 .filter(|id| ids.contains(id))
                 .collect(),
         }
@@ -144,10 +144,7 @@ impl QuerySession {
             return Hide::Immediate;
         }
         self.pending_hides.extend(ids);
-        Hide::Deferred(self.edit(|query| {
-            query.filters.retain(|f| !ids.contains(&f.column));
-            query.sorts.retain(|s| !ids.contains(&s.column));
-        }))
+        Hide::Deferred(self.edit(|query| query.remove_conditions(ids)))
     }
 
     /// Explicitly showing a column withdraws its hide even when it is still visible.
@@ -160,10 +157,10 @@ impl QuerySession {
         if !ids.is_empty() {
             let query = self.displayed.query();
             for id in query
-                .filters
+                .filters()
                 .iter()
                 .map(|f| f.column)
-                .chain(query.sorts.iter().map(|s| s.column))
+                .chain(query.sorts().iter().map(|s| s.column))
             {
                 ids.remove(&id);
             }
@@ -174,7 +171,6 @@ impl QuerySession {
     /// Apply an edit to the latest request. An active job always finishes before a new one starts.
     pub fn edit(&mut self, edit: impl FnOnce(&mut TableQuery)) -> Option<QueryJob> {
         edit(Arc::make_mut(&mut self.requested));
-        TableQuery::order_filters(&mut self.requested);
         if let Phase::Running(dispatch) = &self.phase {
             *dispatch.latest() = self.requested.clone();
             return None;
@@ -193,8 +189,8 @@ impl QuerySession {
             dispatch,
             displayed: self.displayed.clone(),
             reusable: previous.filter(|view| {
-                view.query().filters == self.requested.filters
-                    && view.query().filters != self.displayed.query().filters
+                view.query().filters() == self.requested.filters()
+                    && view.query().filters() != self.displayed.query().filters()
             }),
         })
     }

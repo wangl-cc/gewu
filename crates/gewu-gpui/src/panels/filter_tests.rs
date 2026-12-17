@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gewu_app::AppliedView;
+use gewu_app::{AppliedView, TableQuery};
 use gewu_core::{Dataset, Filter};
 use gpui_kit::{px, test::TestWindowExt};
 
@@ -58,15 +58,9 @@ fn selecting_one_exact_value_submits_a_filter_and_retains_alternatives_when_reop
             Some(Filter::exact(vec![choices[0].value.clone()], false, false))
         )
     );
-    let filtered = snapshot
-        .applying(Arc::new(gewu_app::TableQuery {
-            filters: vec![gewu_core::ColumnFilter {
-                column: col.id,
-                filter: applied.1.clone().unwrap(),
-            }],
-            ..Default::default()
-        }))
-        .unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(col.id, applied.1.clone().unwrap());
+    let filtered = snapshot.applying(Arc::new(query)).unwrap();
     let (mut reopened, _) = open_filter_editor(&cx, filtered, col, applied.1.as_ref());
     reopened.update(|w, _| assert!(w.try_find(("facet", 1usize)).is_some()));
 }
@@ -119,15 +113,9 @@ fn an_existing_missing_policy_remains_editable_on_a_complete_column() {
     let complete = dataset();
     let score = complete.dataset().column_infos()[1].clone();
     let filter = Filter::range(Some("2".into()), None, false);
-    let filtered = complete
-        .applying(Arc::new(gewu_app::TableQuery {
-            filters: vec![gewu_core::ColumnFilter {
-                column: score.id,
-                filter: filter.clone(),
-            }],
-            ..Default::default()
-        }))
-        .unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(score.id, filter.clone());
+    let filtered = complete.applying(Arc::new(query)).unwrap();
     let (mut ui, _) = open_filter_editor(&app, filtered, score, Some(&filter));
     ui.update(|w, cx| w.click("Range", cx));
     settle(&mut ui);

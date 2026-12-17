@@ -18,7 +18,7 @@ fn leaving_the_window_closes_the_sort_picker_without_changing_its_draft() {
     w.settle();
     w.ui.update(|window, _| assert!(!window.is_window_active()));
     w.ui.update(|window, _| assert_eq!(window.find("add-sort").expanded(), Some(false)));
-    assert!(w.read(|t| t.data.requested_query().sorts.is_empty()));
+    assert!(w.read(|t| t.data.requested_query().sorts().is_empty()));
     w.ui.update(|window, _| window.activate_window());
     w.settle();
     click(&mut w, "add-sort");
@@ -147,7 +147,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
     let actual = w.read(|t| {
         t.data
             .applied_query()
-            .sorts
+            .sorts()
             .iter()
             .map(|s| (s.column, s.descending))
             .collect::<Vec<_>>()
@@ -186,7 +186,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
         w.read(|t| {
             t.data
                 .applied_query()
-                .sorts
+                .sorts()
                 .iter()
                 .map(|s| s.column)
                 .collect::<Vec<_>>()
@@ -196,7 +196,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     w.keys("alt-up");
     assert_eq!(order(&w), [ids[2], ids[0]]);
     click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
-    assert!(!w.read(|t| t.data.applied_query().sorts[0].descending));
+    assert!(!w.read(|t| t.data.applied_query().sorts()[0].descending));
     click(&mut w, ("remove-sort", ids[2].into_raw() as usize));
     w.ui.update(|window, cx| {
         assert!(window.find("sort-summary").visible());
@@ -221,14 +221,14 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
         win.click(("sort-direction", id), cx);
         win.render_frame(cx);
         let t = w.table.read(cx);
-        assert!(!t.data.applied_query().sorts[0].descending);
-        assert!(t.data.requested_query().sorts[0].descending);
+        assert!(!t.data.applied_query().sorts()[0].descending);
+        assert!(t.data.requested_query().sorts()[0].descending);
         assert_eq!(
             win.find("pending-sorts").label(),
             Some("Sort changes pending")
         );
     });
     w.settle();
-    assert!(w.read(|t| t.data.applied_query().sorts[0].descending));
+    assert!(w.read(|t| t.data.applied_query().sorts()[0].descending));
     w.ui.update(|win, _| assert!(win.try_find("pending-sorts").is_none()));
 }

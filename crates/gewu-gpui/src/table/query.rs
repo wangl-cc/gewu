@@ -1,6 +1,6 @@
 //! Run query jobs and publish row and column changes to the grid, Find and document.
 use gewu_app::{QueryJob, QueryResult, SortEdit};
-use gewu_core::{ColumnFilter, ColumnId, Filter};
+use gewu_core::{ColumnId, Filter};
 
 use super::{
     columns::{ColumnEdit, ColumnUpdate},
@@ -29,7 +29,7 @@ impl TableView {
     }
 
     pub(super) fn edit_sort(&mut self, edit: SortEdit, cx: &mut Context<Self>) {
-        self.edit_query(cx, |query| edit.apply(&mut query.sorts));
+        self.edit_query(cx, |query| query.edit_sort(edit));
     }
 
     pub(crate) fn filter_selected(&mut self, cx: &mut Context<Self>) {
@@ -62,16 +62,14 @@ impl TableView {
         filter: Option<Filter>,
         cx: &mut Context<Self>,
     ) {
-        self.edit_query(cx, |query| {
-            query.filters.retain(|f| f.column != id);
-            if let Some(filter) = filter {
-                query.filters.push(ColumnFilter { column: id, filter });
-            }
+        self.edit_query(cx, |query| match filter {
+            Some(filter) => query.set_filter(id, filter),
+            None => query.remove_filter(id),
         });
     }
 
     pub(crate) fn clear_filters(&mut self, cx: &mut Context<Self>) {
-        self.edit_query(cx, |q| q.filters.clear());
+        self.edit_query(cx, TableQuery::clear_filters);
     }
 
     pub(super) fn edit_query(

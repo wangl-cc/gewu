@@ -84,19 +84,17 @@ impl TableView {
         let details = self
             .data
             .applied_query()
-            .filters
-            .iter()
-            .find(|f| f.column == column.id)
-            .map(|f| {
+            .filter(column.id)
+            .map(|filter| {
                 format!(
                     "{} · {}",
                     column.technical_type,
-                    crate::ui::preview::filter_description(column, &f.filter)
+                    crate::ui::preview::filter_description(column, filter)
                 )
             })
             .unwrap_or_else(|| column.technical_type.clone());
         let mut tip = format!("{} · {details}", crate::table::cache::preview(&column.name));
-        let sorts = &self.data.applied_query().sorts;
+        let sorts = self.data.applied_query().sorts();
         if let Some((i, sort)) = sorts
             .iter()
             .enumerate()

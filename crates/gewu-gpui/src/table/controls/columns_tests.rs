@@ -132,7 +132,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
             w.settle();
         }
         assert_eq!(
-            w.read(|t| !t.data.applied_query().sorts.is_empty()),
+            w.read(|t| !t.data.applied_query().sorts().is_empty()),
             sort_already_displayed
         );
         w.ui.update(|window, cx| window.dispatch_action(Box::new(ManageColumns), cx));

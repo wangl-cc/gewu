@@ -103,22 +103,19 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
 #[test]
 fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
     use gewu_app::TableQuery;
-    use gewu_core::{ColumnFilter, Filter};
+    use gewu_core::Filter;
     use gpui_kit::{AppContext, TestAppContext};
 
     use super::super::{Inspector, Showing};
 
     let original = crate::panels::tests::dataset();
     let columns = original.dataset().column_infos();
-    let filtered = original
-        .applying(Arc::new(TableQuery {
-            filters: vec![ColumnFilter {
-                column: columns[0].id,
-                filter: Filter::exact(vec!["keep".into()], false, false),
-            }],
-            ..Default::default()
-        }))
-        .unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(
+        columns[0].id,
+        Filter::exact(vec!["keep".into()], false, false),
+    );
+    let filtered = original.applying(Arc::new(query)).unwrap();
     let app = TestAppContext::single();
     let inspector =
         app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
@@ -146,7 +143,7 @@ fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
 #[test]
 fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     use gewu_app::TableQuery;
-    use gewu_core::{ColumnFilter, Filter};
+    use gewu_core::Filter;
     use gpui_kit::{AppContext, TestAppContext};
 
     use super::super::{Inspector, Page, Showing};
@@ -154,15 +151,12 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     let original = crate::panels::tests::dataset();
     let columns = original.dataset().column_infos();
     let score = columns[1].id;
-    let filtered = original
-        .applying(Arc::new(TableQuery {
-            filters: vec![ColumnFilter {
-                column: columns[0].id,
-                filter: Filter::exact(vec!["keep".into()], false, false),
-            }],
-            ..Default::default()
-        }))
-        .unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(
+        columns[0].id,
+        Filter::exact(vec!["keep".into()], false, false),
+    );
+    let filtered = original.applying(Arc::new(query)).unwrap();
     let app = TestAppContext::single();
     let inspector =
         app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
