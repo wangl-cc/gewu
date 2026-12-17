@@ -7,16 +7,13 @@ use crate::table::{
 };
 
 #[test]
-fn cached_blocks_are_replaced_with_the_sorted_view() {
+fn complete_reads_follow_the_current_order_even_before_paint() {
     let mut data = sample();
-    data.prefetch([col(0)], 0..3);
-    assert_eq!(data.cell(cell(1, 0)), Some(CellValue::Text("drop".into())));
-    assert!(data.cell(cell(200, 0)).is_none());
     assert_eq!(
-        data.cell_preview(cell(1, 0)),
-        Some(CellValue::Text("drop".into()))
+        data.cell(cell(1, 0)).unwrap(),
+        CellValue::Text("drop".into())
     );
-    data.prefetch([col(0)], 1..2);
+    assert!(data.cell(cell(200, 0)).is_err());
     let sort = gewu_core::ColumnSort {
         column: data.columns[col(1)].id,
         descending: true,
@@ -30,9 +27,10 @@ fn cached_blocks_are_replaced_with_the_sorted_view() {
         TableUpdate::Rows(None)
     ));
     assert_eq!(data.applied_query().sorts(), [sort]);
-    assert!(data.cell(cell(1, 0)).is_none());
-    data.prefetch([col(0)], 1..2);
-    assert_eq!(data.cell(cell(0, 0)), Some(CellValue::Text("drop".into())));
+    assert_eq!(
+        data.cell(cell(0, 0)).unwrap(),
+        CellValue::Text("drop".into())
+    );
 }
 
 #[test]
@@ -182,16 +180,12 @@ fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
 }
 
 #[test]
-fn cached_null_is_distinct_from_unavailable_text() {
+fn null_is_distinct_from_unavailable_text() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("missing.csv");
     std::fs::write(&path, "name,score\nfirst,\nsecond,5\n").unwrap();
-    let mut data = TableData::from_dataset(Arc::new(Dataset::open(path).unwrap()));
+    let data = TableData::from_dataset(Arc::new(Dataset::open(path).unwrap()));
     let missing = cell(0, 1);
-    assert_eq!(data.cell_preview(missing), None);
-    data.prefetch([col(1)], 0..2);
-    assert_eq!(data.cell_preview(missing), Some(CellValue::Null));
-    assert_eq!(data.cell(missing), Some(CellValue::Null));
-    assert_eq!(data.cached_cell_text(missing), None);
-    assert_eq!(data.cell(cell(2, 1)), None);
+    assert_eq!(data.cell(missing).unwrap(), CellValue::Null);
+    assert!(data.cell(cell(2, 1)).is_err());
 }

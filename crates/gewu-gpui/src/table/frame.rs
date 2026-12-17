@@ -4,21 +4,18 @@ use super::{columns::VisibleCol, layout::LaidColumn, *};
 
 impl TableView {
     pub(super) fn build_frame(&mut self, layout: Rc<Layout>, cx: &App) -> Frame {
-        let visible = layout.columns.iter().map(|laid| laid.column);
         let visible_rows = layout.vertical.visible_rows();
-        let formatting_error = self
-            .data
-            .prefetch(visible, visible_rows.clone())
-            .map(|error| crate::ui::errors::message(error).into());
+        let view = self.data.view().clone();
+        let mut formatting_error = None;
+        let mut report = |error| {
+            formatting_error.get_or_insert_with(|| crate::ui::errors::message(&error).into());
+        };
 
         let find = self.find.read(cx);
         let row_y = |row: u64| HEADER_HEIGHT + layout.vertical.row_top(row) as f32;
         let visible_count =
             u32::try_from(visible_rows.end - visible_rows.start).unwrap_or(u32::MAX);
-        let sources = self
-            .data
-            .view()
-            .source_rows(gewu_core::ViewRow(visible_rows.start), visible_count);
+        let sources = view.source_rows(gewu_core::ViewRow(visible_rows.start), visible_count);
         assert_eq!(
             sources.len() as u64,
             visible_rows.end - visible_rows.start,
@@ -40,18 +37,25 @@ impl TableView {
         let mut columns = Vec::with_capacity(layout.columns.len());
         for &LaidColumn { column, x, width } in &layout.columns {
             let info = &self.data.columns[column];
+            let mut reader = match view.reader(info.id) {
+                Ok(reader) => reader,
+                Err(error) => {
+                    report(error);
+                    continue;
+                }
+            };
             let mut cells = Vec::with_capacity(rows.len());
             for row in &rows {
-                let cell = Cell {
-                    row: row.display,
-                    column,
-                };
-                let (text, null) = match self.data.cell_preview(cell) {
-                    Some(cache::CellValue::Text(text)) => (text, false),
-                    Some(cache::CellValue::Null) => (SharedString::new_static("null"), true),
-                    None => {
+                let cached = match self.data.cache.preview(info.id, row, &mut reader) {
+                    Ok(cell) => cell,
+                    Err(error) => {
+                        report(error);
                         continue;
                     }
+                };
+                let (text, null) = match &cached.value {
+                    cache::CellValue::Text(text) => (text.clone(), false),
+                    cache::CellValue::Null => (SharedString::new_static("null"), true),
                 };
                 let current = find
                     .current_match()
@@ -63,15 +67,16 @@ impl TableView {
                         size_(width, self.prefs.row_height),
                     ));
                 }
-                let data = &self.data;
-                find.cell_spans(
+                if let Err(error) = find.cell_spans(
                     info.id,
                     row.display,
                     info.capabilities.text_match,
-                    || data.cached_cell_text(cell),
-                    text.len(),
+                    cached,
+                    &mut reader,
                     &mut text_matches,
-                );
+                ) {
+                    report(error);
+                }
                 cells.push(PaintCell {
                     y: row.y,
                     text,
@@ -87,6 +92,7 @@ impl TableView {
                 cells,
             });
         }
+        self.data.cache.finish_frame();
         let header = layout
             .columns
             .iter()

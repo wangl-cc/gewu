@@ -69,7 +69,7 @@ impl Write for Prefix<'_> {
 }
 
 /// A zero-based row in the original dataset, independent of filtering or sorting.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SourceRow(pub u64);
 
 /// A zero-based row position in one particular ordered view.
@@ -139,7 +139,7 @@ impl OrderedView {
 
     /// Resolve a displayed position back to the original dataset.
     pub fn source_row_at(&self, row: ViewRow) -> Option<SourceRow> {
-        self.source_rows(row, 1).next()
+        self.rows.as_slice().get(row.0).map(|i| SourceRow(i as u64))
     }
 
     /// Find a zero-based source row in this display order without building a reverse index.

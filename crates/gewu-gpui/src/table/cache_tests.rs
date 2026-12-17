@@ -1,92 +1,101 @@
-use gewu_core::Dataset;
+use std::sync::Arc;
+
+use gewu_core::{ColumnSort, Dataset};
 
 use super::*;
-use crate::table::{columns::fixture::col, ui_fixture::workflow_data as sample};
+use crate::table::FrameRow;
 
-#[test]
-fn a_failed_visible_block_reports_the_error_without_yielding_cell_text() {
-    let data = sample();
-    let mut cache = DisplayCache::new(data.view().clone());
-    let id = data.columns[col(0)].id;
-    cache.blocks.insert(
-        (id, 0),
-        Block::new(
-            Err(gewu_core::Error::from(gewu_core::InternalError::Invariant(
-                "fixture".into(),
-            ))),
-            0,
-        ),
-    );
-    let error = cache.prefetch([id], 0..1).unwrap();
-    assert!(matches!(
-        error,
-        gewu_core::Error::Internal(gewu_core::InternalError::Invariant(text)) if text == "fixture"
-    ));
-    assert!(cache.cell_preview(id, ViewRow(0)).is_none());
-    assert!(cache.cell(id, ViewRow(0)).is_none());
-    assert!(cache.prefetch([data.columns[col(1)].id], 0..1).is_none());
+fn row(view: &OrderedView, index: u64) -> FrameRow {
+    let display = ViewRow(index);
+    FrameRow {
+        display,
+        source: view.source_row_at(display).unwrap(),
+        y: 0.,
+        label: SharedString::default(),
+        selected: false,
+    }
 }
 
 #[test]
-fn grid_preview_preserves_utf8_boundaries_and_single_line_while_details_keep_the_original() {
-    let long = "猫".repeat(500);
-    let short = "short enough for the grid and long enough to own its bytes";
-    let input = format!("label\n\"{long}\nsecond line\"\n{short}\n");
-    let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("long.csv");
-    std::fs::write(&file, input).unwrap();
-    let dataset = Arc::new(Dataset::open(file).unwrap());
-    let id = dataset.column_id("label").unwrap();
-    let mut cache = DisplayCache::new(dataset.unfiltered().unsorted());
-    cache.prefetch([id], 0..2);
-    let initial_budget = cache.bytes;
-    let clipped = cache
-        .cell_preview(id, ViewRow(0))
-        .unwrap()
-        .into_text()
-        .unwrap();
-    assert!(clipped.ends_with('…') && clipped.len() <= 1027);
-    let single_line = cache
-        .cell_preview(id, ViewRow(1))
-        .unwrap()
-        .into_text()
-        .unwrap();
+fn previews_follow_source_rows_across_sorts_and_expire_offscreen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.csv");
+    let long = "猫".repeat(350_000);
+    let short = "a single line that is long enough to own its bytes";
+    std::fs::write(
+        &path,
+        format!("label,sort\n\"{long}\nsecond line\",2\n{short},1\n"),
+    )
+    .unwrap();
+    let data = Arc::new(Dataset::open(path).unwrap());
+    let id = data.column_id("label").unwrap();
+    let filtered = data.unfiltered();
+    let original = filtered.unsorted();
+    let mut cache = DisplayCache::default();
+    let mut reader = original.reader(id).unwrap();
+    let first = cache.preview(id, &row(&original, 0), &mut reader).unwrap();
+    let (prefix, clipped) = first.prefix().unwrap();
+    assert!(clipped);
     assert_eq!(
+        prefix,
+        &long[..long.floor_char_boundary(GRID_PREVIEW_BYTES)]
+    );
+    let second = cache
+        .preview(id, &row(&original, 1), &mut reader)
+        .unwrap()
+        .value
+        .clone()
+        .into_text()
+        .unwrap();
+    cache.finish_frame();
+    assert_eq!(cache.cells.len(), 2);
+    let sorted = filtered
+        .sort(&[ColumnSort {
+            column: data.column_id("sort").unwrap(),
+            descending: false,
+        }])
+        .unwrap();
+    let mut reader = sorted.reader(id).unwrap();
+    let visible = cache.preview(id, &row(&sorted, 0), &mut reader).unwrap();
+    assert_eq!(visible.prefix().unwrap().0.as_ptr(), second.as_ptr());
+    assert_eq!(visible.prefix(), Some((short, false)));
+    let complete = || {
         cache
-            .cell(id, ViewRow(1))
+            .complete(&sorted, id, ViewRow(1))
             .unwrap()
             .into_text()
             .unwrap()
-            .as_ptr(),
-        single_line.as_ptr()
+    };
+    assert_eq!(complete().as_ref(), format!("{long}\nsecond line"));
+    assert_eq!(
+        cache.cells[&(id, SourceRow(0))].prefix().unwrap().0.len(),
+        1023
     );
-    assert_eq!(cache.bytes, initial_budget);
-    let original = cache.cell(id, ViewRow(0)).unwrap().into_text().unwrap();
-    assert_eq!(original.as_ref(), format!("{long}\nsecond line"));
-    assert_eq!(cache.bytes, initial_budget);
-    assert!(cache.cached_cell_text(id, ViewRow(0)).unwrap().0.len() <= GRID_PREVIEW_BYTES);
-    assert_eq!(preview("first\r\nsecond").as_ref(), "first…");
-}
-
-#[test]
-fn reading_a_large_cell_does_not_expand_the_resident_preview_block() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("long.csv");
-    let value = "x".repeat(1024 * 1024);
-    std::fs::write(&path, format!("label\n{value}\n")).unwrap();
-    let dataset = Arc::new(Dataset::open(path).unwrap());
-    let id = dataset.column_id("label").unwrap();
-    let mut cache = DisplayCache::new(dataset.unfiltered().unsorted());
-    cache.prefetch([id], 0..1);
-    assert!(cache.bytes < 3 * GRID_PREVIEW_BYTES);
+    cache.finish_frame();
+    assert_eq!(cache.cells.len(), 1);
     assert_eq!(
         cache
-            .cell(id, ViewRow(0))
+            .complete(&sorted, id, ViewRow(1))
             .unwrap()
             .into_text()
             .unwrap()
             .as_ref(),
-        value
+        format!("{long}\nsecond line")
     );
-    assert!(cache.bytes < 3 * GRID_PREVIEW_BYTES);
+    assert_eq!(cache.cells.len(), 1);
+}
+
+#[test]
+fn a_real_ellipsis_is_distinct_from_a_clipped_line() {
+    for (text, prefix, clipped) in [
+        ("first…", "first…", false),
+        ("first…\r\nsecond", "first…", true),
+        ("", "", false),
+    ] {
+        let cell = CachedCell::new(Preview {
+            text: Some(text),
+            truncated: false,
+        });
+        assert_eq!(cell.prefix(), Some((prefix, clipped)));
+    }
 }

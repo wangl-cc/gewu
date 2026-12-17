@@ -169,7 +169,7 @@ impl TableView {
         }))
         .on_action(cx.listener(|t, a: &CopyCell, _, cx| {
             if let Some(cell) = t.data.display_cell(a.row, a.column)
-                && let Some(value) = t.data.cell(cell)
+                && let Some(value) = t.read_cell(cell, cx)
             {
                 t.copy_cell_text(value.into_text().unwrap_or_default().to_string(), cx);
             }
@@ -181,6 +181,28 @@ impl TableView {
         }))
     }
 
+    fn read_cell(
+        &mut self,
+        cell: Cell,
+        cx: &mut Context<Self>,
+    ) -> Option<crate::table::cache::CellValue> {
+        use crate::table::Notice;
+        match self.data.cell(cell) {
+            Ok(value) => {
+                if matches!(self.notice, Some(Notice::ReadFailed(_))) {
+                    self.notice = None;
+                    cx.notify();
+                }
+                Some(value)
+            }
+            Err(error) => {
+                self.notice = Some(Notice::ReadFailed(error));
+                cx.notify();
+                None
+            }
+        }
+    }
+
     pub(in crate::table) fn show_cell(
         &mut self,
         cell: Cell,
@@ -188,7 +210,7 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         let layout = self.layout(cx);
-        let Some(value) = self.data.cell(cell) else {
+        let Some(value) = self.read_cell(cell, cx) else {
             return;
         };
         let anchor = layout.bounds.origin

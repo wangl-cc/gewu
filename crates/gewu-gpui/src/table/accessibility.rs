@@ -116,12 +116,12 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
         {
             let cell = Cell { row, column };
             let text = match table.data.cell(cell) {
-                None => continue,
-                Some(CellValue::Null) => SharedString::new_static("Missing value"),
-                Some(CellValue::Text(text)) if text.is_empty() => {
+                Err(_) => continue,
+                Ok(CellValue::Null) => SharedString::new_static("Missing value"),
+                Ok(CellValue::Text(text)) if text.is_empty() => {
                     SharedString::new_static("Empty string")
                 }
-                Some(CellValue::Text(text)) => text,
+                Ok(CellValue::Text(text)) => text,
             };
             let id = table.data.columns[column].id;
             let selected = table

@@ -1,5 +1,5 @@
-//! Translate query changes into grid coordinates and bind the display cache to its row order.
-use std::{ops::Range, sync::Arc};
+//! Translate query changes into grid coordinates and keep cell content scoped to the dataset.
+use std::sync::Arc;
 
 use gewu_app::{
     AppliedView, Hide, QueryCompletion, QueryJob, QueryResult, QuerySession, TableQuery,
@@ -31,7 +31,7 @@ pub(super) enum TableUpdate {
 pub(super) struct TableData {
     queries: QuerySession,
     pub(super) columns: crate::table::columns::TableColumns,
-    cache: DisplayCache,
+    pub(super) cache: DisplayCache,
 }
 
 impl TableData {
@@ -39,7 +39,7 @@ impl TableData {
         let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
         let displayed = AppliedView::new(dataset);
         Self {
-            cache: DisplayCache::new(displayed.view().clone()),
+            cache: DisplayCache::default(),
             queries: QuerySession::new(displayed),
             columns,
         }
@@ -117,7 +117,6 @@ impl TableData {
             QueryCompletion::Ignored => TableUpdate::Ignored,
             QueryCompletion::Failed => TableUpdate::Unchanged,
             QueryCompletion::Installed(hide) => {
-                self.cache = DisplayCache::new(self.view().clone());
                 // Selection coordinates belong to the old row order.
                 TableUpdate::Rows(self.apply_hides(hide, None))
             }
@@ -138,27 +137,10 @@ impl TableData {
         self.columns.edit(ColumnEdit::Hide(hide), selection)
     }
 
-    pub(super) fn prefetch(
-        &mut self,
-        columns: impl IntoIterator<Item = VisibleCol>,
-        rows: Range<u64>,
-    ) -> Option<&gewu_core::Error> {
+    /// Read a complete cell, even before its first paint or after eviction.
+    pub(super) fn cell(&self, cell: Cell) -> gewu_core::Result<CellValue> {
         self.cache
-            .prefetch(columns.into_iter().map(|c| self.columns[c].id), rows)
-    }
-
-    pub(super) fn cell(&self, cell: Cell) -> Option<CellValue> {
-        self.cache.cell(self.columns.get(cell.column)?.id, cell.row)
-    }
-
-    pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<(&str, bool)> {
-        self.cache
-            .cached_cell_text(self.columns.get(cell.column)?.id, cell.row)
-    }
-
-    pub(super) fn cell_preview(&self, cell: Cell) -> Option<CellValue> {
-        self.cache
-            .cell_preview(self.columns.get(cell.column)?.id, cell.row)
+            .complete(self.view(), self.columns[cell.column].id, cell.row)
     }
 }
 

@@ -13,6 +13,7 @@ use super::{
 pub(super) enum Notice {
     SelectCellToFilter,
     FilterFailed(gewu_core::Error),
+    ReadFailed(gewu_core::Error),
     CopyFailed(CopyFailure),
 }
 

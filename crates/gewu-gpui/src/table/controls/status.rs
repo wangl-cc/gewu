@@ -84,7 +84,7 @@ impl TableView {
             Some(Notice::CopyFailed(failure)) => {
                 items.push(failure_notice(failure.message(), cx));
             }
-            Some(Notice::FilterFailed(error)) => {
+            Some(Notice::FilterFailed(error) | Notice::ReadFailed(error)) => {
                 items.push(failure_notice(crate::ui::errors::message(error), cx));
             }
             _ => {}

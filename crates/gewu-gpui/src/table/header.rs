@@ -157,7 +157,6 @@ impl TableView {
                 .as_f32()
         };
         let rows = start..start.saturating_add(SAMPLE_ROWS).min(self.data.row_count());
-        self.data.prefetch([column], rows.clone());
         // Size for a future sort of any priority so sorting does not reflow measured columns.
         let last = self.data.snapshot().dataset().schema().fields().len();
         let sort = MARK_SIZE
@@ -178,17 +177,21 @@ impl TableView {
                 FontWeight::NORMAL,
             ))
             + HEADER_INSET;
-        for row in rows {
-            let cell = Cell {
-                row: gewu_core::ViewRow(row),
-                column,
-            };
-            if let Some(cache::CellValue::Text(text)) = self.data.cell_preview(cell) {
-                width =
-                    width.max(measure(&text, self.prefs.font_size, FontWeight::NORMAL) + 2. * PAD);
-            }
-            if width >= max {
-                break;
+        // Width sampling is independent of the painted viewport. A formatting
+        // error is reported by the frame, leaving the header width available.
+        if let Ok(mut reader) = self.data.view().reader(self.data.columns[column].id) {
+            for row in rows {
+                if width >= max {
+                    break;
+                }
+                let Ok(value) = reader.preview(gewu_core::ViewRow(row), cache::GRID_PREVIEW_BYTES)
+                else {
+                    break;
+                };
+                if let Some(text) = value.text {
+                    width = width
+                        .max(measure(text, self.prefs.font_size, FontWeight::NORMAL) + 2. * PAD);
+                }
             }
         }
         width.ceil().clamp(MIN_COLUMN, max)

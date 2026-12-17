@@ -218,50 +218,42 @@ impl FindController {
     }
 
     /// Draw literal hits immediately. Hidden and typed hits require engine confirmation.
-    pub(super) fn cell_spans<'a>(
+    pub(super) fn cell_spans(
         &self,
         column: ColumnId,
         row: ViewRow,
         text_matchable: bool,
-        source: impl FnOnce() -> Option<(&'a str, bool)>,
-        shown_len: usize,
+        cell: &super::cache::CachedCell,
+        reader: &mut gewu_core::ColumnReader<'_>,
         spans: &mut Vec<std::ops::Range<usize>>,
-    ) {
+    ) -> gewu_core::Result<()> {
         let (find, confirmed) = match self.session.cell_highlight(column, row) {
             Some(CellHighlight::Confirmed(find)) => (find, true),
             Some(CellHighlight::Candidate(find)) if text_matchable => (find, false),
-            _ => return,
+            _ => return Ok(()),
         };
-        let Some((cached, truncated)) = source() else {
-            return;
+        let Some((prefix, truncated)) = cell.prefix() else {
+            return Ok(());
         };
-        let prefix = super::cache::grid_prefix(cached);
-        // A confirmed hit can start in the prefix and finish beyond the cached block.
-        let limit = find.text_scan_bytes(prefix.len());
-        let extended = if confirmed && truncated && cached.len() < limit {
-            self.session
-                .view()
-                .and_then(|view| view.preview_column(column, row, 1, limit).ok())
-        } else {
-            None
-        };
-        let searched = if confirmed {
-            extended
-                .as_ref()
-                .and_then(|text| text.cell(0))
-                .unwrap_or(cached)
+        // A confirmed hit can start in the prefix and end beyond it.
+        let searched = if confirmed && truncated {
+            reader
+                .preview(row, find.text_scan_bytes(prefix.len()))?
+                .text
+                .unwrap_or(prefix)
         } else {
             prefix
         };
         let first = spans.len();
         spans.extend(find.text_match_ranges(searched, prefix.len()));
         if confirmed && spans.len() == first {
-            if prefix.len() < shown_len {
-                spans.push(prefix.len()..shown_len);
-            } else if !text_matchable && shown_len > 0 {
-                spans.push(0..shown_len);
+            if truncated {
+                spans.push(prefix.len()..prefix.len() + "…".len());
+            } else if !text_matchable && !prefix.is_empty() {
+                spans.push(0..prefix.len());
             }
         }
+        Ok(())
     }
 }
 
