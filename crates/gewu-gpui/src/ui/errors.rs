@@ -29,6 +29,15 @@ pub(crate) fn update_message(error: &crate::platform::update::HelperError) -> St
     use crate::platform::update::HelperError;
     match error {
         HelperError::Launch(error) => format!("The update helper could not start: {error}"),
+        HelperError::Busy => "Another update is in progress. Try again when it finishes.".into(),
+        HelperError::Transfer(detail) => format!("Could not download the update. {detail}"),
+        HelperError::Offer(detail) => format!("Check for updates again. {detail}"),
+        HelperError::Rejected(detail) => {
+            format!("Gewu could not verify the new app. The installed app is unchanged. {detail}")
+        }
+        HelperError::Install(detail) => format!(
+            "Could not install the update. Check that the Applications folder is writable. {detail}"
+        ),
         HelperError::Failed { status, message } if message.is_empty() => {
             format!("Update helper exited with {status}")
         }

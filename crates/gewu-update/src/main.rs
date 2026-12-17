@@ -16,8 +16,9 @@ mod security;
 fn main() -> std::process::ExitCode {
     if let Err(error) = macos::run(std::env::args_os().skip(1)) {
         use std::io::Write as _;
-        let _ = writeln!(std::io::stderr().lock(), "{error}");
-        return std::process::ExitCode::FAILURE;
+        let (code, message) = error.report();
+        let _ = writeln!(std::io::stderr().lock(), "{message}");
+        return std::process::ExitCode::from(code);
     }
     std::process::ExitCode::SUCCESS
 }

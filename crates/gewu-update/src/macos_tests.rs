@@ -53,7 +53,7 @@ fn the_lock_precedes_inspection_and_rechecking_avoids_a_second_download() {
     lock.try_lock().unwrap();
     // Neither plist nor executable exists yet. Contention must win over either error.
     let error = Installation::begin(&app, &helper).err().unwrap();
-    assert!(error.to_string().contains("Another application update"));
+    assert!(matches!(error, Failure::Busy));
     fixture(&app, "2.0.0", 2);
     drop(lock);
     let release =
@@ -95,7 +95,7 @@ fn rejected_candidate_cleans_staging_and_preserves_the_original() {
             Ok(())
         },
     );
-    assert!(result.is_err());
+    assert!(matches!(result, Err(Failure::Rejected(_))));
     assert_eq!(read_info_plist(&app).unwrap().build, 1);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
@@ -112,4 +112,20 @@ fn exchange_either_preserves_the_installation_or_swaps_two_complete_bundles() {
     exchange(&app, &candidate).unwrap();
     assert_eq!(read_info_plist(&app).unwrap().build, 2);
     assert_eq!(read_info_plist(&candidate).unwrap().build, 1);
+}
+
+#[test]
+fn exit_codes_match_the_documented_application_protocol() {
+    for (failure, expected) in [
+        (Failure::Other("detail".into()), 1),
+        (Failure::Busy, 2),
+        (Failure::Transfer("detail".into()), 3),
+        (Failure::Offer("detail".into()), 4),
+        (Failure::Rejected("detail".into()), 5),
+        (Failure::Install("detail".into()), 6),
+    ] {
+        let (code, detail) = failure.report();
+        assert_eq!(code, expected);
+        assert!(!detail.is_empty());
+    }
 }

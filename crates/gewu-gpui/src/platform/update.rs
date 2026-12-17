@@ -18,7 +18,12 @@ pub(crate) struct Release {
 #[derive(Debug)]
 pub(crate) enum HelperError {
     Launch(std::io::Error),
-    /// The helper exited unsuccessfully, with what it wrote to standard error.
+    Busy,
+    Transfer(String),
+    Offer(String),
+    Rejected(String),
+    Install(String),
+    /// Unclassified failure, including older helpers and process signals.
     Failed {
         status: ExitStatus,
         message: String,
@@ -69,9 +74,17 @@ impl Release {
         }
         let output = process.output().map_err(HelperError::Launch)?;
         if !output.status.success() {
-            return Err(HelperError::Failed {
-                status: output.status,
-                message: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(match output.status.code() {
+                Some(2) => HelperError::Busy,
+                Some(3) => HelperError::Transfer(message),
+                Some(4) => HelperError::Offer(message),
+                Some(5) => HelperError::Rejected(message),
+                Some(6) => HelperError::Install(message),
+                _ => HelperError::Failed {
+                    status: output.status,
+                    message,
+                },
             });
         }
         let output = std::str::from_utf8(&output.stdout)

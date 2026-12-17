@@ -51,4 +51,6 @@ When migrating later from a self-signed certificate to an Apple Developer ID cer
 
 The Updates menu stores `automatic_update_checks` and `automatic_update_install` in `settings.json`, and `last_update_check` in `state.json`. Automatic checks run at most once every 24 hours after a successful check, and retry after one hour if a check fails while Gewu is running. Manual checks are available immediately. The app calls `gewu-update check APP` to find the available version and passes that version to `gewu-update install APP EXPECTED_VERSION`. An empty successful response means there is no compatible update. Installation prints the confirmed version only after the bundle exchange succeeds. A changed offer requires another check.
 
+Helper failures use process exit codes. Code 2 means the installation directory is busy, 3 indicates a transfer failure, 4 an invalid or changed offer, 5 a rejected candidate and 6 a local installation failure. Code 1, unknown codes and signals are unclassified. Standard error carries diagnostic text. The app ignores standard output on failure.
+
 Before shipping, exercise an update with the actual release identity and a clean installation.

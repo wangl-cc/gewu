@@ -1,4 +1,5 @@
 use std::{
+    error::Error,
     ffi::OsString,
     fs::{self, File, TryLockError},
     path::{Path, PathBuf},
@@ -86,7 +87,34 @@ fn os_version() -> Result<Version> {
     ))
 }
 
-pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+// The application interprets these exit codes. Keep stderr diagnostic and compatible with
+// callers that predate the classified failures. See docs/dev/app-updates.md.
+#[derive(Debug)]
+pub(super) enum Failure {
+    Other(Box<dyn Error>),
+    Busy,
+    Transfer(Box<dyn Error>),
+    Offer(Box<dyn Error>),
+    Rejected(Box<dyn Error>),
+    Install(Box<dyn Error>),
+}
+
+impl Failure {
+    pub(super) fn report(self) -> (u8, String) {
+        match self {
+            Self::Other(error) => (1, error.to_string()),
+            Self::Busy => (2, "Another update holds the installation directory.".into()),
+            Self::Transfer(error) => (3, error.to_string()),
+            Self::Offer(error) => (4, error.to_string()),
+            Self::Rejected(error) => (5, error.to_string()),
+            Self::Install(error) => (6, error.to_string()),
+        }
+    }
+}
+
+type Outcome<T> = std::result::Result<T, Failure>;
+
+fn arguments(mut args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Option<Version>)> {
     let action = args.next();
     let path = args
         .next()
@@ -106,9 +134,13 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     if args.next().is_some() {
         return Err("Unexpected update arguments.".into());
     }
-    let app = fs::canonicalize(path)?;
-    let executable = std::env::current_exe()?;
-    let os = os_version()?;
+    Ok((fs::canonicalize(path)?, expected))
+}
+
+pub(super) fn run(args: impl Iterator<Item = OsString>) -> Outcome<()> {
+    let (app, expected) = arguments(args).map_err(Failure::Other)?;
+    let executable = std::env::current_exe().map_err(|error| Failure::Other(error.into()))?;
+    let os = os_version().map_err(Failure::Other)?;
     let (release, available) = if let Some(expected) = expected {
         let installation = Installation::begin(&app, &executable)?;
         let release = latest()?;
@@ -121,9 +153,11 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         })?;
         (release, available)
     } else {
-        let info = installed_info(&app, &executable)?;
+        let info = installed_info(&app, &executable).map_err(Failure::Other)?;
         let release = latest()?;
-        let available = release.available_for(&info.version, info.build, &os, None)?;
+        let available = release
+            .available_for(&info.version, info.build, &os, None)
+            .map_err(Failure::Offer)?;
         (release, available)
     };
     if available {
@@ -132,9 +166,10 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     Ok(())
 }
 
-fn latest() -> Result<Release> {
+fn latest() -> Outcome<Release> {
     let endpoint = format!("{REPOSITORY}/latest/download/update.json");
-    Release::parse(&http::get_bytes(&endpoint, 16 * 1024)?)
+    let body = http::get_bytes(&endpoint, 16 * 1024).map_err(Failure::Transfer)?;
+    Release::parse(&body).map_err(Failure::Offer)
 }
 
 fn installed_info(app: &Path, executable: &Path) -> Result<BundleInfo> {
@@ -155,20 +190,17 @@ struct Installation<'a> {
 }
 
 impl<'a> Installation<'a> {
-    fn begin(app: &'a Path, executable: &Path) -> Result<Self> {
-        let parent = app
-            .parent()
-            .ok_or("The application has no enclosing directory.")?;
-        let directory = File::open(parent)?;
+    fn begin(app: &'a Path, executable: &Path) -> Outcome<Self> {
+        let parent = app.parent().ok_or_else(|| {
+            Failure::Install("The application has no enclosing directory.".into())
+        })?;
+        let directory = File::open(parent).map_err(|e| Failure::Install(e.into()))?;
         match directory.try_lock() {
             Ok(()) => (),
-            Err(TryLockError::WouldBlock) => return Err(
-                "Another application update holds this directory. Try again after it completes."
-                    .into(),
-            ),
-            Err(TryLockError::Error(error)) => return Err(error.into()),
+            Err(TryLockError::WouldBlock) => return Err(Failure::Busy),
+            Err(TryLockError::Error(error)) => return Err(Failure::Install(error.into())),
         }
-        let info = installed_info(app, executable)?;
+        let info = installed_info(app, executable).map_err(Failure::Install)?;
         Ok(Self {
             app,
             parent,
@@ -183,17 +215,23 @@ impl<'a> Installation<'a> {
         os: &Version,
         expected: &Version,
         fetch: impl FnOnce(&Path) -> Result<()>,
-    ) -> Result<bool> {
-        if !release.available_for(&self.info.version, self.info.build, os, Some(expected))? {
+    ) -> Outcome<bool> {
+        if !release
+            .available_for(&self.info.version, self.info.build, os, Some(expected))
+            .map_err(Failure::Offer)?
+        {
             return Ok(false);
         }
-        let staging = tempfile::Builder::new().prefix(".gewu-update-").tempdir_in(self.parent)
-            .map_err(|error| format!("Cannot stage an update beside {}. Move Gewu to a writable Applications folder and retry. {error}", self.app.display()))?;
+        let staging = tempfile::Builder::new()
+            .prefix(".gewu-update-")
+            .tempdir_in(self.parent)
+            .map_err(|error| Failure::Install(error.into()))?;
         let archive = staging.path().join("update.zip");
-        fetch(&archive)?;
-        let candidate = expand(&archive, &staging.path().join("expanded"))?;
-        check_candidate(self.app, &candidate, release, os)?;
-        exchange(self.app, &candidate)?;
+        fetch(&archive).map_err(Failure::Transfer)?;
+        let candidate =
+            expand(&archive, &staging.path().join("expanded")).map_err(Failure::Install)?;
+        check_candidate(self.app, &candidate, release, os).map_err(Failure::Rejected)?;
+        exchange(self.app, &candidate).map_err(Failure::Install)?;
         Ok(true)
     }
 }

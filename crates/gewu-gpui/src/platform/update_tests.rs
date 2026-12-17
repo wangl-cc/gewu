@@ -35,6 +35,34 @@ fn withdrawn_release_and_unexpected_helper_version_cannot_report_an_installation
     fs::write(&helper, "#!/bin/sh\necho 'no network' >&2\nexit 3\n").unwrap();
     assert!(matches!(
         release.run(None),
-        Err(HelperError::Failed { message, .. }) if message == "no network"
+        Err(HelperError::Transfer(message)) if message == "no network"
     ));
+}
+
+#[test]
+fn failure_codes_override_stdout_and_do_not_depend_on_diagnostic_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let helper = dir.path().join("updater");
+    let release = Release {
+        bundle: dir.path().to_owned(),
+        helper: helper.clone(),
+    };
+    for code in [1, 2, 3, 4, 5, 6, 99] {
+        fs::write(
+            &helper,
+            format!("#!/bin/sh\necho '1.2.3'\necho 'detail' >&2\nexit {code}\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+        let failure = release.run(None).unwrap_err();
+        assert!(matches!(
+            (code, failure),
+            (2, HelperError::Busy)
+                | (3, HelperError::Transfer(_))
+                | (4, HelperError::Offer(_))
+                | (5, HelperError::Rejected(_))
+                | (6, HelperError::Install(_))
+                | (1 | 99, HelperError::Failed { .. })
+        ));
+    }
 }
