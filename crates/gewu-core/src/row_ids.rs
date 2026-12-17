@@ -1,6 +1,8 @@
 //! Zero-allocation row ID representations for unfiltered, filtered, and sorted views.
 
-use std::{ops::Range, sync::Arc};
+use std::ops::Range;
+
+use arrow::buffer::ScalarBuffer;
 
 /// Source rows are addressed by `u32` IDs, so a dataset holds at most this many rows.
 pub(crate) const MAX_ROWS: usize = u32::MAX as usize;
@@ -10,8 +12,8 @@ pub(crate) const MAX_ROWS: usize = u32::MAX as usize;
 pub(crate) enum RowIds {
     /// All rows `0..n` in source order, with no backing allocation.
     All(usize),
-    /// Explicit list of source row IDs in display order.
-    Selected(Arc<[u32]>),
+    /// Freeze a completed filter or sort vector in place and share it across snapshots.
+    Selected(ScalarBuffer<u32>),
 }
 
 impl RowIds {
@@ -37,7 +39,7 @@ impl RowIds {
     pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::All(a), Self::All(b)) => a == b,
-            (Self::Selected(a), Self::Selected(b)) => Arc::ptr_eq(a, b),
+            (Self::Selected(a), Self::Selected(b)) => a.ptr_eq(b),
             _ => false,
         }
     }

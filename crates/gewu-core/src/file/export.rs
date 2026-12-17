@@ -67,7 +67,7 @@ impl ExportRows {
     #[cfg(all(test, any(feature = "csv", feature = "xlsx")))]
     pub(super) fn selected(rows: &[u32]) -> Self {
         Self::new(
-            RowIds::Selected(rows.into()),
+            RowIds::Selected(rows.to_vec().into()),
             std::iter::once(0..rows.len() as u64),
         )
     }

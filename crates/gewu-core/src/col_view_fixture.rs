@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use super::*;
 use crate::row_ids::{RowIds, RowSlice};
 
@@ -21,7 +19,7 @@ impl Fixture {
     pub(crate) fn new(array: &ArrayRef, rows: Vec<u32>) -> Self {
         Self {
             column: Column::new("test", array.clone()).unwrap(),
-            rows: RowIds::Selected(Arc::from(rows)),
+            rows: RowIds::Selected(rows.into()),
             mask: None,
         }
     }
