@@ -6,7 +6,7 @@ use std::{
 };
 
 use gewu_core::{
-    AxisScale, ColumnId, FilterChoices, FilteredView, Histogram, LengthSummary, NumericStatistics,
+    AxisScale, ColumnId, FilterChoices, FilteredView, LengthSummary, NumericStatistics,
     RangeHistogram, Result, ScatterResult, ValueSummary,
 };
 
@@ -104,7 +104,6 @@ pub struct Analyses {
     pub(super) rows: Arc<FilteredView>,
     count_nulls: Slots<ColumnId, (), u64>,
     statistics: Slots<ColumnId, (), NumericStatistics>,
-    distribution: Slots<ColumnId, (u32, AxisScale), Histogram>,
     distribution_with_ranges: Slots<ColumnId, (u32, AxisScale), RangeHistogram>,
     values: Slots<ColumnId, (), ValueSummary>,
     lengths: Slots<ColumnId, u32, LengthSummary>,
@@ -118,7 +117,6 @@ impl Analyses {
             rows,
             count_nulls: Slots::default(),
             statistics: Slots::default(),
-            distribution: Slots::default(),
             distribution_with_ranges: Slots::default(),
             values: Slots::default(),
             lengths: Slots::default(),
@@ -137,17 +135,6 @@ impl Analyses {
     pub fn statistics(&self, column: ColumnId) -> Result<Arc<NumericStatistics>> {
         self.statistics
             .read(column, (), || self.rows.statistics(column))
-    }
-
-    pub fn distribution(
-        &self,
-        column: ColumnId,
-        bins: u32,
-        scale: AxisScale,
-    ) -> Result<Arc<Histogram>> {
-        self.distribution.read(column, (bins, scale), || {
-            self.rows.distribution(column, bins, scale)
-        })
     }
 
     pub fn values(&self, column: ColumnId) -> Result<Arc<ValueSummary>> {
