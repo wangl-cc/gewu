@@ -31,8 +31,8 @@ mod types;
 mod view;
 
 pub use column::{
-    ColumnCapabilities, ColumnError, ColumnId, ColumnInfo, ColumnOperation, FilterChoices,
-    FilterError, FilterKind, ValueCategory, ValueChoice, ValueParseError,
+    ColumnCapabilities, ColumnError, ColumnId, ColumnInfo, ColumnOperation, ExactValue,
+    FilterChoices, FilterError, FilterKind, ValueCategory, ValueChoice, ValueParseError,
 };
 pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
@@ -41,10 +41,10 @@ pub use file::{
     FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
 };
 pub use find::{
-    CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight,
-    FindStep, MAX_FIND_HIGHLIGHT_ROWS,
+    CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight, FindStep,
+    MAX_FIND_HIGHLIGHT_ROWS,
 };
-pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, TextMatch};
+pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, RangeInput, TextMatch};
 pub use scalar::BoundError;
 pub use stats::{
     AnalysisCapabilities, AnalysisError, AnalysisField, AnalysisOperation, AxisScale, Histogram,

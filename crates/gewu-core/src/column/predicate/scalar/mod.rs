@@ -39,6 +39,26 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predi
     })
 }
 
+pub(super) fn exact<'a>(array: &'a ArrayRef, value: &crate::ExactValue) -> Result<Predicate<'a>> {
+    use crate::column::{exact::Value, predicate::range};
+    match &value.0 {
+        Value::Text(text) => equals(array, text),
+        Value::Boolean(target) => Ok(bool_predicate(array, *target)),
+        Value::Float(_, bits) => {
+            let target = f64::from_bits(*bits);
+            Ok(if target.is_nan() {
+                float::nan(array)
+            } else {
+                float::bound_range(array, target, target)
+            })
+        }
+        Value::Coefficient(_, value) => {
+            let endpoint = decimal::Endpoint::Finite(*value);
+            range::coefficient_range(array, endpoint, endpoint)
+        }
+    }
+}
+
 pub(super) fn equals<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
     let text = text.trim();
     match array.data_type() {

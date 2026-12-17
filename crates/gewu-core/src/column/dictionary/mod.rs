@@ -50,8 +50,6 @@ pub(crate) struct Dictionary {
     nulls: Option<NullBuffer>,
     /// Unique non-null values in sorted order.
     values: ArrayRef,
-    /// Formatted labels matching `values` 1:1, in sorted order.
-    labels: Vec<String>,
     /// Precomputed full-table counts, matching `values.len()` 1:1.
     all_counts: Vec<u64>,
 }
@@ -61,17 +59,15 @@ impl Dictionary {
         &self.values
     }
 
-    /// Select rows whose value code is matched (or, with `exclude`, unmatched);
-    /// null rows are selected by `include_nulls`.
+    /// Project matches over the distinct values back to rows, applying the null policy.
     pub(crate) fn matching_codes(
         self: &Arc<Self>,
         matched: &BooleanBuffer,
-        exclude: bool,
         include_nulls: bool,
     ) -> Selector<'static> {
         let mut allowed = [false; 256];
         for (code, hit) in matched.iter().enumerate() {
-            allowed[code] = hit != exclude;
+            allowed[code] = hit;
         }
         let dictionary = Arc::clone(self);
         Selector::new(Box::new(move |rows| {
@@ -277,7 +273,6 @@ impl Dictionary {
             codes,
             nulls: nulls.finish(),
             values: encoded.values,
-            labels: encoded.labels,
             all_counts: counts,
         }))
     }
@@ -290,13 +285,11 @@ impl Dictionary {
             codes: vec![0; len],
             nulls: (len > 0).then(|| NullBuffer::new_null(len)),
             values: array.slice(0, 0),
-            labels: Vec::new(),
             all_counts: Vec::new(),
         }
     }
 
-    /// Remap discovered codes and values into Arrow native sorted order,
-    /// generating precomputed string labels 1:1 with `values`.
+    /// Remap discovered codes and values into Arrow native sorted order.
     fn sort_and_remap(
         mut codes: Vec<u8>,
         nulls: Option<NullBuffer>,
@@ -305,17 +298,10 @@ impl Dictionary {
     ) -> Result<Option<Self>> {
         let len = values.len();
         if len <= 1 {
-            let labels = if len == 0 {
-                Vec::new()
-            } else {
-                let formatter = crate::format::formatter(values.as_ref())?;
-                vec![formatter.value(0).to_string()]
-            };
             return Ok(Some(Self {
                 codes,
                 nulls,
                 values,
-                labels,
                 all_counts,
             }));
         }
@@ -326,13 +312,6 @@ impl Dictionary {
             return Ok(None);
         };
         let sorted_values = arrow::compute::take(&values, &sort_indices, None)?;
-        let labels = {
-            let formatter = crate::format::formatter(sorted_values.as_ref())?;
-            (0..sorted_values.len())
-                .map(|i| formatter.value(i).to_string())
-                .collect()
-        };
-
         let mut remap = [0u8; 256];
         for (sorted_rank, &orig_code) in sort_indices.values().iter().enumerate() {
             remap[orig_code as usize] = sorted_rank as u8;
@@ -358,18 +337,12 @@ impl Dictionary {
             codes,
             nulls,
             values: sorted_values,
-            labels,
             all_counts: sorted_all_counts,
         }))
     }
 }
 
 impl Dictionary {
-    #[inline]
-    pub(crate) fn labels(&self) -> &[String] {
-        &self.labels
-    }
-
     #[inline]
     pub(crate) fn null_count(&self) -> u64 {
         self.nulls.as_ref().map_or(0, |n| n.null_count() as u64)

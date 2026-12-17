@@ -7,11 +7,10 @@
 
 pub(crate) mod dictionary;
 mod error;
+pub(crate) mod exact;
 mod id;
 mod metadata;
 pub(crate) mod predicate;
-pub(crate) mod value_text;
-
 use std::sync::{Arc, Mutex, OnceLock};
 
 use arrow::{
@@ -20,6 +19,7 @@ use arrow::{
 };
 pub(crate) use dictionary::Dictionary;
 pub use error::{ColumnError, ColumnOperation, FilterError, FilterKind, ValueParseError};
+pub use exact::ExactValue;
 pub use id::ColumnId;
 pub use metadata::{ColumnInfo, ValueCategory};
 
@@ -48,11 +48,11 @@ pub struct FilterChoices {
     pub null_count: u64,
 }
 
-/// A filter candidate with separate display and lossless input text.
+/// A filter candidate with a display label and an exact selection key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValueChoice {
-    pub label: String,
-    pub value: String,
+    pub label: Arc<str>,
+    pub value: ExactValue,
     pub count: u64,
 }
 

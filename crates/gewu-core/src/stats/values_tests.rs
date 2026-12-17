@@ -9,15 +9,18 @@ fn hash(value: usize) -> u64 {
 }
 
 #[test]
-fn dictionary_construction_errors_reach_value_analysis() {
+fn dictionary_counts_do_not_require_formatting_but_value_labels_report_errors() {
     let array: ArrayRef = Arc::new(
         arrow::array::TimestampSecondArray::from(vec![0]).with_timezone("Unknown/Timezone"),
     );
     let fixture = crate::col_view::fixture::Fixture::all(&array);
+    let view = fixture.view();
+    let column = view.column();
+    assert_eq!(column.dictionary().unwrap().unwrap().all_counts(), &[1]);
     assert!(matches!(
         analyze(fixture.view()),
-        Err(crate::AnalysisError::Column(crate::ColumnError::Internal(
-            crate::InternalError::Arrow(_)
+        Err(crate::AnalysisError::Internal(crate::InternalError::Arrow(
+            _
         )))
     ));
 }

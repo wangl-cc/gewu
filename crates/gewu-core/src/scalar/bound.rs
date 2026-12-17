@@ -35,14 +35,17 @@ pub enum BoundError {
     Arrow(#[from] arrow::error::ArrowError),
 }
 
-/// A parsed endpoint for one column's logical type. Construct through [`Self::parse`]
-/// for text inputs or a native constructor for numerical controls. Bounds are
-/// not interchangeable between different units, scales, widths or time zones.
+/// An inclusive endpoint bound to one column's logical type. Convert a histogram endpoint
+/// to [`crate::RangeInput`] to use it in a filter. Different units, scales, widths and
+/// time zones are not interchangeable.
 /// Cloning shares immutable parsed state; it does not copy labels or digits.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Bound {
+pub struct Bound {
     inner: Arc<BoundData>,
 }
+
+// All constructors reject NaN, including for the approximate axis coordinate.
+impl Eq for Bound {}
 
 #[derive(Clone, Debug, PartialEq)]
 struct BoundData {
@@ -284,7 +287,7 @@ impl Bound {
     }
 
     /// Lossless filter input text, independent of display formatting.
-    pub(crate) fn filter_text(&self) -> String {
+    pub fn filter_text(&self) -> String {
         match &self.inner.value {
             Value::Exact { literal, .. } => literal.filter_text(),
             Value::Float { .. } => self.inner.display.clone(),
@@ -293,13 +296,13 @@ impl Bound {
     }
 
     /// Label to restore in a text editor. It is not used to execute a filter.
-    pub(crate) fn display(&self) -> &str {
+    pub fn display(&self) -> &str {
         &self.inner.display
     }
 
     /// Approximate histogram coordinate. Adjacent large integer/decimal values
     /// can share this coordinate while remaining distinct filter endpoints.
-    pub(crate) fn axis_value(&self) -> f64 {
+    pub fn axis_value(&self) -> f64 {
         self.inner.axis
     }
 

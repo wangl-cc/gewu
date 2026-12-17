@@ -1,59 +1,39 @@
-use gewu_core::RangeBound;
+use std::sync::Arc;
+
+use gewu_core::Dataset;
 
 use super::{
     AxisScale, Histogram, RangeBounds, bin_interval, histogram_label, histogram_peak_label,
     middle_tick,
 };
 
-fn bound(coordinate: f64) -> RangeBound {
-    let text = coordinate.to_string();
-    RangeBound {
-        value: text.clone(),
-        label: text,
-        coordinate,
-    }
+fn ranges(values: &str) -> Vec<RangeBounds> {
+    let file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    std::fs::write(file.path(), format!("value\n{values}\n")).unwrap();
+    let dataset = Arc::new(Dataset::open(file.path()).unwrap());
+    let id = dataset.column_id("value").unwrap();
+    dataset
+        .unfiltered()
+        .distribution_with_ranges(id, 3, AxisScale::Linear)
+        .unwrap()
+        .ranges
 }
 
 #[test]
 fn floating_histogram_hints_use_the_real_exclusive_cut() {
-    let low: f64 = 15.4;
-    let high: f64 = 15.6;
-    let upper = bound(high.next_down());
-    let ranges = [
-        RangeBounds {
-            min: None,
-            max: Some(bound(low.next_down())),
-        },
-        RangeBounds {
-            min: Some(bound(low)),
-            max: Some(upper.clone()),
-        },
-        RangeBounds {
-            min: Some(bound(high)),
-            max: None,
-        },
-    ];
+    let ranges = ranges("15.2\n15.8");
     assert_eq!(bin_interval(&ranges, 0, true), "< 15.4");
     assert_eq!(bin_interval(&ranges, 1, true), "[15.4, 15.6)");
     assert_eq!(bin_interval(&ranges, 2, true), "≥ 15.6");
     assert_eq!(
         bin_interval(&ranges[..2], 1, true),
-        format!("15.4 – {}", upper.label),
+        format!("15.4 – {}", 15.6_f64.next_down()),
     );
 }
 
 #[test]
 fn integral_histogram_hints_keep_inclusive_bounds() {
-    let ranges = [
-        RangeBounds {
-            min: None,
-            max: Some(bound(49999.)),
-        },
-        RangeBounds {
-            min: Some(bound(50000.)),
-            max: Some(bound(99999.)),
-        },
-    ];
+    let ranges = ranges("0\n149999");
     assert_eq!(bin_interval(&ranges, 0, false), "≤ 49999");
     assert_eq!(bin_interval(&ranges, 1, false), "50000 – 99999");
 }

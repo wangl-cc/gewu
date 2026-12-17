@@ -30,20 +30,20 @@ pub(super) fn bin_interval(ranges: &[RangeBounds], index: usize, floating_point:
     if floating_point
         && let Some(upper) = &bounds.max
         && let Some(cut) = ranges.get(index + 1).and_then(|next| next.min.as_ref())
-        && cut.coordinate.next_down() == upper.coordinate
+        && cut.axis_value().next_down() == upper.axis_value()
     {
         // The next bin starts at the true cut. Showing it exclusively avoids exposing
         // the float predecessor that encodes this same interval in a filter.
         return match &bounds.min {
-            Some(lower) => format!("[{}, {})", lower.label, cut.label),
-            None => format!("< {}", cut.label),
+            Some(lower) => format!("[{}, {})", lower.display(), cut.display()),
+            None => format!("< {}", cut.display()),
         };
     }
     match (&bounds.min, &bounds.max) {
-        (Some(a), Some(b)) if a.label == b.label => a.label.clone(),
-        (Some(a), Some(b)) => format!("{} – {}", a.label, b.label),
-        (Some(a), None) => format!("≥ {}", a.label),
-        (None, Some(b)) => format!("≤ {}", b.label),
+        (Some(a), Some(b)) if a.display() == b.display() => a.display().to_owned(),
+        (Some(a), Some(b)) => format!("{} – {}", a.display(), b.display()),
+        (Some(a), None) => format!("≥ {}", a.display()),
+        (None, Some(b)) => format!("≤ {}", b.display()),
         (None, None) => "All plotted values".into(),
     }
 }

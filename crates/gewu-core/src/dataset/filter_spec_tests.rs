@@ -83,8 +83,8 @@ fn provided_bin_bounds_round_trip_above_double_integer_precision() {
             .filter(&[ColumnFilter {
                 column: c0,
                 filter: Filter::range(
-                    bounds.min.as_ref().map(|b| b.value.clone()),
-                    bounds.max.as_ref().map(|b| b.value.clone()),
+                    bounds.min.clone().map(Into::into),
+                    bounds.max.clone().map(Into::into),
                     false,
                 ),
             }])
@@ -240,7 +240,7 @@ fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
             .values
             .unwrap()
             .iter()
-            .map(|v| (v.value.as_str(), v.count))
+            .map(|v| (v.label.as_ref(), v.count))
             .collect::<Vec<_>>(),
         [("", 1), ("Cat", 1), ("cat", 1)],
         "choices respect only the other columns' filters"

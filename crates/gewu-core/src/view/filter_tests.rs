@@ -141,3 +141,87 @@ fn native_and_plain_dictionary_tallies_match() {
     let native_tally = tally_candidates(&native, None);
     assert_eq!(plain_tally, native_tally);
 }
+
+#[test]
+fn native_cell_choice_and_brushed_edge_cannot_be_reinterpreted_at_another_scale() {
+    use arrow::array::Decimal128Array;
+
+    use crate::{AxisScale, Error, RangeInput, ViewRow};
+
+    let decimal = |scale| -> ArrayRef {
+        Arc::new(
+            Decimal128Array::from(vec![10, 20, 30])
+                .with_precision_and_scale(8, scale)
+                .unwrap(),
+        )
+    };
+    let dataset =
+        crate::dataset::fixture::from_columns(vec![("first", decimal(1)), ("other", decimal(2))]);
+    let first = dataset.column_id("first").unwrap();
+    let other = dataset.column_id("other").unwrap();
+    let rows = dataset.unfiltered();
+    let cell = rows
+        .unsorted()
+        .exact_filter_for_cell(first, ViewRow(1))
+        .unwrap()
+        .unwrap();
+    let choices = rows.filter_choices(first).unwrap().values.unwrap();
+    let exact = Filter::exact(vec![choices[1].value.clone()], false, false);
+    assert_eq!(cell.filter, exact);
+    let bins = rows
+        .filter_distribution(first, 3, AxisScale::Linear)
+        .unwrap()
+        .unwrap();
+    let min: RangeInput = bins.ranges[1].min.clone().unwrap().into();
+    // Copying the editor text intentionally submits a literal in the destination type.
+    let manual = Filter::range(Some(min.text().into()), None, false);
+    let brushed = Filter::range(Some(min), None, false);
+    assert_ne!(manual, brushed);
+    assert_eq!(
+        dataset
+            .filter(&[ColumnFilter {
+                column: other,
+                filter: manual
+            }])
+            .unwrap()
+            .row_count(),
+        0
+    );
+    for filter in [exact, brushed] {
+        assert!(matches!(
+            dataset.filter(&[ColumnFilter {
+                column: other,
+                filter
+            }]),
+            Err(Error::Filter(FilterError::ValueTypeMismatch { .. }))
+        ));
+    }
+}
+
+#[test]
+fn exact_nan_selection_uses_dictionary_identity_and_matches_all_payloads() {
+    use arrow::array::Float64Array;
+
+    use crate::ViewRow;
+
+    let values = Float64Array::from(vec![
+        f64::NAN,
+        f64::from_bits(0x7ff8_0000_0000_0001),
+        f64::INFINITY,
+    ]);
+    let dataset = crate::dataset::fixture::from_columns(vec![("x", Arc::new(values))]);
+    let id = dataset.column_id("x").unwrap();
+    let rows = dataset.unfiltered();
+    let choices = rows.filter_choices(id).unwrap().values.unwrap();
+    let nan = choices.iter().find(|choice| choice.count == 2).unwrap();
+    let expected = Filter::exact(vec![nan.value.clone()], false, false);
+    for row in [0, 1] {
+        let cell = rows
+            .unsorted()
+            .exact_filter_for_cell(id, ViewRow(row))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cell.filter, expected);
+        assert_eq!(dataset.filter(&[cell]).unwrap().row_count(), 2);
+    }
+}

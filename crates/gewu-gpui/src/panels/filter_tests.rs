@@ -179,7 +179,10 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
     let col = snapshot.dataset().column_infos()[0].clone();
     let facet = snapshot.analyses().filter_choices(col.id).unwrap();
     let choices = facet.values.as_ref().unwrap();
-    let target = choices.iter().position(|c| c.value == chosen).unwrap();
+    let target = choices
+        .iter()
+        .position(|c| c.value.literal() == chosen)
+        .unwrap();
     let (mut ui, submitted) = open_filter_editor(&app, snapshot.clone(), col, None);
     let search = ui.update(|w, cx| {
         for (index, choice) in choices.iter().enumerate() {
@@ -205,12 +208,16 @@ fn long_equal_previews_search_the_complete_label_and_submit_only_the_exact_selec
     settle(&mut ui);
     assert_eq!(
         submitted.take().1,
-        Some(Filter::exact(vec![chosen.clone()], false, false))
+        Some(Filter::exact(vec![chosen.clone().into()], false, false))
     );
     for filter in [
         Filter::contains(chosen.clone(), true, false),
-        Filter::range(Some(chosen.clone()), Some(chosen.clone()), false),
-        Filter::exact(vec![chosen, "early\nnewline".into()], true, true),
+        Filter::range(
+            Some(chosen.clone().into()),
+            Some(chosen.clone().into()),
+            false,
+        ),
+        Filter::exact(vec![chosen.into(), "early\nnewline".into()], true, true),
     ] {
         let description = filter_description(&snapshot.dataset().column_infos()[0], &filter);
         assert!(description.len() < 240 && !description.contains(['\r', '\n']));
@@ -235,7 +242,12 @@ fn a_search_narrows_select_all_to_the_matching_values() {
     let col = snapshot.dataset().column_infos()[0].clone();
     let facet = snapshot.analyses().filter_choices(col.id).unwrap();
     let choices = facet.values.as_ref().unwrap();
-    let index = |name: &str| choices.iter().position(|c| c.value == name).unwrap();
+    let index = |name: &str| {
+        choices
+            .iter()
+            .position(|c| c.value.literal() == name)
+            .unwrap()
+    };
     let (alpha, alpine) = (index("alpha"), index("alpine"));
     let (mut ui, submitted) = open_filter_editor(&app, snapshot, col, None);
     let state = |w: &gpui_kit::Window| {

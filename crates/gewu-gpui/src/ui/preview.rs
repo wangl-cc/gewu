@@ -45,9 +45,13 @@ pub(crate) fn filter_description(
     };
     let summary = match condition {
         FilterCondition::Range { min, max } => match (min, max) {
-            (Some(a), Some(b)) => format!("{} to {} inclusive", value_preview(a), value_preview(b)),
-            (Some(a), None) => format!("At least {}", value_preview(a)),
-            (None, Some(b)) => format!("At most {}", value_preview(b)),
+            (Some(a), Some(b)) => format!(
+                "{} to {} inclusive",
+                value_preview(a.text()),
+                value_preview(b.text())
+            ),
+            (Some(a), None) => format!("At least {}", value_preview(a.text())),
+            (None, Some(b)) => format!("At most {}", value_preview(b.text())),
             (None, None) if column.floating_point => "Full range (excludes NaN)".into(),
             (None, None) => "Full range".into(),
         },
@@ -77,7 +81,7 @@ pub(crate) fn filter_description(
 }
 
 pub(crate) fn exact_description<'a>(
-    values: impl ExactSizeIterator<Item = &'a String>,
+    values: impl ExactSizeIterator<Item = &'a gewu_core::ExactValue>,
     exclude: bool,
 ) -> String {
     let count = values.len();
@@ -86,7 +90,7 @@ pub(crate) fn exact_description<'a>(
     }
     let preview = values
         .take(3)
-        .map(|value| value_preview(value).to_string())
+        .map(|value| value_preview(&value.literal()).to_string())
         .collect::<Vec<_>>()
         .join(", ");
     let action = if exclude { "Exclude" } else { "Include" };

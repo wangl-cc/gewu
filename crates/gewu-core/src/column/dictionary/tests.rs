@@ -65,21 +65,13 @@ fn predicates_match_null_and_values() {
     let dictionary = Arc::new(Dictionary::build(&a).unwrap().unwrap());
     let mut hits = [false; 3];
     dictionary
-        .matching_codes(
-            &BooleanBuffer::new_unset(dictionary.values().len()),
-            false,
-            true,
-        )
+        .matching_codes(&BooleanBuffer::new_unset(dictionary.values().len()), true)
         .evaluate(0..3, &mut hits);
     assert_eq!(hits, [false, true, false]);
 
     let mut hits = [false; 3];
     dictionary
-        .matching_codes(
-            &BooleanBuffer::new_unset(dictionary.values().len()),
-            true,
-            false,
-        )
+        .matching_codes(&BooleanBuffer::new_set(dictionary.values().len()), false)
         .evaluate(0..3, &mut hits);
     assert_eq!(hits, [true, false, true]);
 }
@@ -154,7 +146,7 @@ fn matching_codes_select_ranges_and_unaligned_sub_ranges() {
     let code_b = dictionary.code_at(0);
     let selected =
         BooleanBuffer::collect_bool(dictionary.values().len(), |code| code == code_b as usize);
-    let predicate = dictionary.matching_codes(&selected, false, false);
+    let predicate = dictionary.matching_codes(&selected, false);
 
     let mut range_hits = [false; 4];
     predicate.evaluate(0..4, &mut range_hits);
@@ -198,7 +190,7 @@ fn arrow_null_type_encodes_every_row_as_null() {
 }
 
 #[test]
-fn dictionary_labels_and_codes_are_natively_sorted() {
+fn dictionary_values_and_codes_are_natively_sorted() {
     let array: ArrayRef = Arc::new(Int32Array::from(vec![
         Some(100),
         Some(2),
@@ -206,7 +198,10 @@ fn dictionary_labels_and_codes_are_natively_sorted() {
         Some(2),
     ]));
     let dictionary = Dictionary::build(&array).unwrap().unwrap();
-    assert_eq!(dictionary.labels(), &["2", "10", "100"]);
+    assert_eq!(
+        dictionary.values().as_ref(),
+        &Int32Array::from(vec![2, 10, 100]) as &dyn Array
+    );
     // code 0 -> 2, code 1 -> 10, code 2 -> 100
     assert_eq!(dictionary.code_at(0), 2); // 100 is rank 2
     assert_eq!(dictionary.code_at(1), 0); // 2 is rank 0

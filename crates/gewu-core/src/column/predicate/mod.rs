@@ -19,7 +19,6 @@ use arrow::{
 use crate::{
     Filter,
     execution::predicate::{Selector, collect_bits, with_nulls},
-    scalar::Bound,
     types,
 };
 
@@ -62,26 +61,14 @@ pub(crate) fn compile_filter<'a>(
     // dictionary value, then rows are matched by code.
     let data_type = column.array.data_type();
     let per_value = match condition {
-        FilterCondition::Exact { values, exclude }
-            if !values.is_empty() && supports_equals(data_type) =>
-        {
-            let condition = FilterCondition::Exact {
-                values: values.clone(),
-                exclude: false,
-            };
-            Some((condition, *exclude))
-        }
-        FilterCondition::Text { .. } if supports_text_match(data_type) => {
-            Some((condition.clone(), false))
-        }
-        _ => None,
+        FilterCondition::Exact { values, .. } => !values.is_empty() && supports_equals(data_type),
+        FilterCondition::Text { .. } => supports_text_match(data_type),
+        FilterCondition::Range { .. } => false,
     };
-    if let Some((condition, exclude)) = per_value
-        && let Some(dictionary) = column.dictionary()?
-    {
+    if per_value && let Some(dictionary) = column.dictionary()? {
         let values = dictionary.values();
-        let matched = compile_condition(values, &condition)?.select(0..values.len());
-        return Ok(dictionary.matching_codes(&matched, exclude, include_nulls));
+        let matched = compile_condition(values, condition)?.select(0..values.len());
+        return Ok(dictionary.matching_codes(&matched, include_nulls));
     }
     let array = &column.array;
     let condition = compile_condition(array, condition)?;
@@ -109,7 +96,7 @@ fn null_selector(array: &ArrayRef, nulls: bool) -> Selector<'static> {
     }))
 }
 
-/// Raw value matches of `condition`; null rows are unselected.
+/// Evaluate a value condition, including exclusion. The caller applies the null policy.
 fn compile_condition<'a>(
     array: &'a ArrayRef,
     condition: &crate::FilterCondition,
@@ -133,16 +120,19 @@ fn compile_condition<'a>(
         }
         FilterCondition::Range { min, max } if range::supports(array.data_type()) => {
             let min = min
-                .as_deref()
-                .map(|text| Bound::parse(array.data_type(), text))
+                .as_ref()
+                .map(|input| input.bind(array.data_type()))
                 .transpose()?;
             let max = max
-                .as_deref()
-                .map(|text| Bound::parse(array.data_type(), text))
+                .as_ref()
+                .map(|input| input.bind(array.data_type()))
                 .transpose()?;
             range::compile_range(array, min.as_ref(), max.as_ref())?.into()
         }
         FilterCondition::Exact { values, exclude } if supports_equals(array.data_type()) => {
+            for value in values {
+                value.check_type(array.data_type())?;
+            }
             let selector: Selector<'a> = if matches!(
                 types::value_type(array.data_type()),
                 DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View
@@ -152,7 +142,7 @@ fn compile_condition<'a>(
                 Selector::any_of(
                     values
                         .iter()
-                        .map(|value| scalar::equals(array, value).map(Selector::from))
+                        .map(|value| scalar::exact(array, value).map(Selector::from))
                         .collect::<Result<Vec<_>>>()?,
                 )
             };

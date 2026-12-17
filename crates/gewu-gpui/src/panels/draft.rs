@@ -2,7 +2,9 @@
 //! Core filter. Pure state, tested without a window.
 use std::{collections::BTreeSet, sync::Arc};
 
-use gewu_core::{ColumnCapabilities, Filter, FilterChoices, FilterCondition, TextMatch};
+use gewu_core::{
+    ColumnCapabilities, ExactValue, Filter, FilterChoices, FilterCondition, RangeInput, TextMatch,
+};
 use gpui_kit::SharedString;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,27 +57,58 @@ pub(super) struct FilterFields<'a> {
     pub high: &'a str,
 }
 
-/// A brush can select the entire plot even when neither field has a bound.
-/// Keep that selection visible independently of whether it filters any values.
-#[derive(Clone, Copy, Default)]
-pub(super) enum RangeSource {
-    #[default]
-    Fields,
-    Selection,
+/// Edges retain their native inputs until the corresponding field changes. Selecting
+/// the full plot is also meaningful when neither side has a finite endpoint.
+#[derive(Default)]
+pub(super) struct RangeDraft {
+    selected: bool,
+    edges: [Option<RangeInput>; 2],
 }
 
-impl RangeSource {
-    pub fn visible(self, low: &str, high: &str) -> bool {
-        matches!(self, Self::Selection) || !low.trim().is_empty() || !high.trim().is_empty()
+impl RangeDraft {
+    pub fn visible(&self, low: &str, high: &str) -> bool {
+        self.selected || !low.trim().is_empty() || !high.trim().is_empty()
     }
 
-    fn condition(self, fields: FilterFields<'_>, floating_point: bool) -> Option<FilterCondition> {
-        let bound = |s: &str| (!s.trim().is_empty()).then(|| s.trim().to_owned());
-        let min = bound(fields.low);
-        let max = bound(fields.high);
+    pub fn edge(&self, index: usize) -> Option<&RangeInput> {
+        self.edges[index].as_ref()
+    }
+
+    pub fn matches(&self, index: usize, text: &str, bound: &gewu_core::RangeBound) -> bool {
+        if let Some(edge) = self.edge(index).filter(|edge| edge.text() == text)
+            && let Some(native) = edge.bound()
+        {
+            return native == bound;
+        }
+        bound.filter_text() == text
+    }
+
+    pub fn brush(&mut self, index: usize, edge: Option<RangeInput>) {
+        self.selected = true;
+        self.edges[index] = edge;
+    }
+
+    pub fn edit(&mut self, index: usize, text: &str) {
+        if self.edge(index).map_or("", RangeInput::text) != text {
+            self.selected = false;
+            self.edges[index] = None;
+        }
+    }
+
+    fn condition(&self, fields: FilterFields<'_>, floating_point: bool) -> Option<FilterCondition> {
+        let bound = |index, text: &str| {
+            if let Some(edge) = self.edge(index).filter(|e| e.text() == text) {
+                Some(edge.clone())
+            } else {
+                let text = text.trim();
+                (!text.is_empty()).then(|| text.into())
+            }
+        };
+        let min = bound(0, fields.low);
+        let max = bound(1, fields.high);
         // Only a floating-point range can reject a present value (NaN)
         // without either bound. Missing values are handled independently.
-        let excludes_nan = floating_point && matches!(self, Self::Selection);
+        let excludes_nan = floating_point && self.selected;
         (min.is_some() || max.is_some() || excludes_nan)
             .then_some(FilterCondition::Range { min, max })
     }
@@ -94,9 +127,9 @@ pub(super) struct ChoiceRow {
 pub(super) struct Draft {
     pub mode: Mode,
     pub missing: MissingPolicy,
-    pub range: RangeSource,
+    pub range: RangeDraft,
     excluded: bool,
-    values: BTreeSet<String>,
+    values: BTreeSet<ExactValue>,
     facet: Option<Arc<FilterChoices>>,
     rows: Vec<ChoiceRow>,
     pub comparison: TextMatch,
@@ -108,7 +141,7 @@ impl Default for Draft {
         Self {
             mode: Mode::Missing,
             missing: MissingPolicy::Include,
-            range: RangeSource::Fields,
+            range: RangeDraft::default(),
             excluded: true,
             facet: None,
             rows: Vec::new(),
@@ -147,9 +180,12 @@ impl Draft {
             }
             FilterCondition::Range { min, max } => {
                 draft.mode = Mode::Range;
-                draft.range = RangeSource::Selection;
-                fields.low = min.as_deref().unwrap_or_default();
-                fields.high = max.as_deref().unwrap_or_default();
+                draft.range = RangeDraft {
+                    selected: true,
+                    edges: [min.clone(), max.clone()],
+                };
+                fields.low = min.as_ref().map_or("", RangeInput::text);
+                fields.high = max.as_ref().map_or("", RangeInput::text);
             }
         }
         (draft, fields)

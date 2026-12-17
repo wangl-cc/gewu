@@ -252,7 +252,7 @@ fn filter_message(error: &FilterError) -> String {
         }
         FilterError::Bound(e) => bound_message(e),
         FilterError::Column(e) => column_message(e),
-        FilterError::RangeTypeMismatch { .. } => internal(error),
+        FilterError::ValueTypeMismatch { .. } => internal(error),
         FilterError::Internal(e) => internal(e),
     }
 }

@@ -35,7 +35,10 @@ fn deselect_all_includes_missing_and_retains_distinct_utf8_literals() {
     else {
         panic!("expected exact condition")
     };
-    assert_eq!(values, ["", "e\u{301}", "é"]);
+    assert_eq!(
+        values.iter().map(ExactValue::literal).collect::<Vec<_>>(),
+        ["", "e\u{301}", "é"]
+    );
     assert!(!exclude && !include_nulls);
     draft.select_all(true);
     assert_eq!(draft.filter(FilterFields::default(), false), None);

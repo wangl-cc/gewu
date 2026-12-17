@@ -9,6 +9,7 @@ use super::*;
 use crate::{
     TextMatch,
     execution::predicate::{CHUNK, Predicate},
+    scalar::Bound,
 };
 
 /// Every leaf predicate a filter or Find can compile for `array`.
@@ -43,7 +44,7 @@ fn leaves(array: &ArrayRef) -> Vec<(String, Predicate<'_>)> {
             let p = text::text_match(array, text, mode, case_sensitive).unwrap();
             leaves.push((format!("{mode:?} {text} {case_sensitive}"), p));
         }
-        let values = ["apple".to_owned(), "Item-00007".to_owned()];
+        let values = ["apple".into(), "Item-00007".into()];
         leaves.push(("in".into(), text::selected_values(array, &values).unwrap()));
     }
     for query in ["1", "pp", "2.5", "1970-02", "true", "item-0004"] {

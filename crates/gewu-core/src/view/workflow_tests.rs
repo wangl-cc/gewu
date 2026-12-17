@@ -65,7 +65,7 @@ fn checkbox_filter_and_choices() {
     let all_nulls = all.null_count;
     let values = all.values.unwrap();
     let all_labels = values.len();
-    let labels: Vec<_> = values.iter().map(|v| v.label.as_str()).collect();
+    let labels: Vec<_> = values.iter().map(|v| v.label.as_ref()).collect();
     assert_eq!(labels, ["bird", "cat", "dog"]);
     assert_eq!(values[1].count, 2);
 
@@ -165,8 +165,8 @@ fn range_filter_on_floats_skips_nulls() {
         (None, Some("1.0"), &["b"]),
         (None, None, &["a", "b", "c", "e", "f"]),
     ] {
-        let min = min.map(|text| (text).to_owned());
-        let max = max.map(|text| (text).to_owned());
+        let min = min.map(Into::into);
+        let max = max.map(Into::into);
         let view = doc
             .filter(&[ColumnFilter {
                 column: c2,
@@ -188,8 +188,8 @@ fn range_filter_on_integers() {
         (Some("18446744073709551615"), None, &[]),
         (Some("60"), Some("60"), &["f"]),
     ] {
-        let min = min.map(|text| (text).to_owned());
-        let max = max.map(|text| (text).to_owned());
+        let min = min.map(Into::into);
+        let max = max.map(Into::into);
         let view = doc
             .filter(&[ColumnFilter {
                 column: c3,
@@ -207,7 +207,7 @@ fn range_filter_rejects_text_columns() {
     assert!(matches!(
         doc.filter(&[ColumnFilter {
             column: ColumnId::from_raw(1),
-            filter: Filter::range(Some(("0").to_owned()), None, false),
+            filter: Filter::range(Some("0".into()), None, false),
         }]),
         Err(Error::Filter(_))
     ));
@@ -402,7 +402,7 @@ fn dates_format_parse_and_filter() {
         dataset
             .filter(&[ColumnFilter {
                 column: c1,
-                filter: Filter::range(Some(("not a date").to_owned()), None, false),
+                filter: Filter::range(Some("not a date".into()), None, false),
             }])
             .is_err()
     );
@@ -421,7 +421,7 @@ fn dates_format_parse_and_filter() {
     let doc = dataset
         .filter(&[ColumnFilter {
             column: c1,
-            filter: Filter::range(Some(min), None, false),
+            filter: Filter::range(Some(min.into()), None, false),
         }])
         .unwrap()
         .unsorted();
@@ -432,7 +432,7 @@ fn dates_format_parse_and_filter() {
     let filtered = dataset
         .filter(&[ColumnFilter {
             column: c2,
-            filter: Filter::range(None, Some(max), false),
+            filter: Filter::range(None, Some(max.into()), false),
         }])
         .unwrap();
     assert_eq!(names(&filtered.unsorted()), ["Alpha", "beta"]);

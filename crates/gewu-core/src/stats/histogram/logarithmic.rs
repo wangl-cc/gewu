@@ -381,22 +381,16 @@ fn finite_ranges<N: Copy>(
     (0..=cuts.len())
         .map(|index| {
             Ok(RangeBounds {
-                min: Some(
-                    if index == 0 {
-                        min.clone()
-                    } else {
-                        lower(cuts[index - 1])?
-                    }
-                    .into(),
-                ),
-                max: Some(
-                    if index == cuts.len() {
-                        max.clone()
-                    } else {
-                        upper(cuts[index])?
-                    }
-                    .into(),
-                ),
+                min: Some(if index == 0 {
+                    min.clone()
+                } else {
+                    lower(cuts[index - 1])?
+                }),
+                max: Some(if index == cuts.len() {
+                    max.clone()
+                } else {
+                    upper(cuts[index])?
+                }),
             })
         })
         .collect()

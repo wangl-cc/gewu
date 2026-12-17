@@ -60,26 +60,7 @@ pub struct RangeHistogram {
     pub ranges: Vec<RangeBounds>,
 }
 
-/// Display and filter input projections of an exact native endpoint.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RangeBound {
-    /// Lossless input to [`crate::Filter::range`].
-    pub value: String,
-    /// Human-readable endpoint, which may be rounded.
-    pub label: String,
-    /// Approximate position in the column's native units.
-    pub coordinate: f64,
-}
-
-impl From<Bound> for RangeBound {
-    fn from(bound: Bound) -> Self {
-        Self {
-            value: bound.filter_text(),
-            label: bound.display().to_owned(),
-            coordinate: bound.axis_value(),
-        }
-    }
-}
+pub use crate::scalar::bound::Bound as RangeBound;
 
 /// Inclusive bounds for one bin. A missing endpoint leaves that side unbounded.
 #[derive(Debug, Clone, PartialEq)]
@@ -549,14 +530,9 @@ fn bin_ranges<C: Copy>(
                 min: if i == 0 {
                     None
                 } else {
-                    Some(lower(cuts[i - 1])?.into())
+                    Some(lower(cuts[i - 1])?)
                 },
-                max: cuts
-                    .get(i)
-                    .copied()
-                    .map(&upper)
-                    .transpose()?
-                    .map(Into::into),
+                max: cuts.get(i).copied().map(&upper).transpose()?,
             })
         })
         .collect()

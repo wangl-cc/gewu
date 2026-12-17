@@ -24,7 +24,7 @@ fn dictionary_empty_text_and_logical_nulls_stay_distinct() {
     for (row, expected) in [Some("x"), None, Some(""), None].into_iter().enumerate() {
         assert_eq!(segment.cell(row as u32), expected);
         let expected_filter = expected.map_or(Filter::OnlyNulls, |value| {
-            Filter::exact(vec![value.to_owned()], false, false)
+            Filter::exact(vec![value.into()], false, false)
         });
         assert_eq!(
             view.exact_filter_for_cell(id, crate::ViewRow(row as u64))

@@ -17,8 +17,19 @@ use crate::{
 
 /// Non-null membership over plain strings. Dictionary columns are matched per
 /// distinct value by the column compiler, which also owns exclusion and null policy.
-pub(super) fn selected_values<'a>(array: &'a ArrayRef, values: &[String]) -> Result<Predicate<'a>> {
-    let selected: RapidHashSet<String> = values.iter().cloned().collect();
+pub(super) fn selected_values<'a>(
+    array: &'a ArrayRef,
+    values: &[crate::ExactValue],
+) -> Result<Predicate<'a>> {
+    let selected: RapidHashSet<Arc<str>> = values
+        .iter()
+        .map(|v| {
+            let crate::column::exact::Value::Text(text) = &v.0 else {
+                unreachable!("exact values are checked against the text column")
+            };
+            text.clone()
+        })
+        .collect();
     strings(array, FilterKind::Exact, move |value| {
         selected.contains(value)
     })

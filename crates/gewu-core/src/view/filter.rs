@@ -6,7 +6,7 @@ use super::{FilteredView, OrderedView};
 use crate::{
     ColumnFilter, ColumnId, Filter, FilterError, FilterKind, RangeHistogram, Result,
     col_view::ColView,
-    column::{Dictionary, FilterChoices, ValueChoice, predicate, value_text},
+    column::{Dictionary, ExactValue, FilterChoices, ValueChoice, exact::Value, predicate},
     stats,
 };
 
@@ -26,7 +26,7 @@ impl OrderedView {
         let filter = if crate::column::is_null_at(array.as_ref(), row) {
             Filter::OnlyNulls
         } else if predicate::supports_equals(array.data_type()) {
-            Filter::exact(vec![value_text::encode(array, row)?], false, false)
+            Filter::exact(vec![ExactValue::at(array, row)?], false, false)
         } else {
             return Err(FilterError::UnsupportedType {
                 condition: FilterKind::Exact,
@@ -100,16 +100,25 @@ fn dictionary_choices(
     mask: Option<&BooleanBuffer>,
 ) -> Result<FilterChoices> {
     let tally = tally_candidates(dictionary, mask);
-    let values = dictionary
-        .labels()
+    let array = dictionary.values();
+    let formatter =
+        crate::format::formatter(array.as_ref()).map_err(crate::InternalError::Arrow)?;
+    let values = tally
+        .counts
         .iter()
+        .copied()
         .enumerate()
-        .filter(|(code, _)| tally.counts[*code] > 0)
-        .map(|(code, label)| {
+        .filter(|(_, count)| *count > 0)
+        .map(|(code, count)| {
+            let value = ExactValue::at(array, code)?;
+            let label = match &value.0 {
+                Value::Text(text) => text.clone(),
+                _ => formatter.value(code).to_string().into(),
+            };
             Ok(ValueChoice {
-                label: label.clone(),
-                value: value_text::encode(dictionary.values(), code)?,
-                count: tally.counts[code],
+                label,
+                value,
+                count,
             })
         })
         .collect::<Result<Vec<_>>>()?;

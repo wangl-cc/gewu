@@ -20,7 +20,7 @@ pub use error::{AnalysisError, AnalysisOperation};
 /// bins than a display has pixel columns, and the cap bounds each request's count and
 /// label buffers.
 pub const MAX_HISTOGRAM_BINS: u32 = 4096;
-/// The most bins a range editor's histogram accepts. Each bin carries exact text bounds
+/// The most bins a range editor's histogram accepts. Each bin carries exact native bounds
 /// for filtering, and the editor shows the chart in a popover.
 pub const MAX_FILTER_HISTOGRAM_BINS: u32 = 60;
 pub use histogram::{Histogram, RangeBound, RangeBounds, RangeHistogram};

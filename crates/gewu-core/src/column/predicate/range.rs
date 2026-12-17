@@ -46,7 +46,7 @@ pub(crate) fn compile_range<'a>(
     let data_type = array.data_type();
     for bound in [min, max].into_iter().flatten() {
         if bound.data_type() != data_type {
-            return Err(crate::FilterError::RangeTypeMismatch {
+            return Err(crate::FilterError::ValueTypeMismatch {
                 expected: data_type.clone(),
                 actual: bound.data_type().clone(),
             });
@@ -65,7 +65,16 @@ pub(crate) fn compile_range<'a>(
     }
     let lower = min.map_or(Endpoint::Below, |bound| bound.exact_lower());
     let upper = max.map_or(Endpoint::Above, |bound| bound.exact_upper());
+    coefficient_range(array, lower, upper)
+}
+
+pub(super) fn coefficient_range(
+    array: &ArrayRef,
+    lower: Endpoint,
+    upper: Endpoint,
+) -> Result<Predicate<'_>> {
     use DataType::*;
+    let data_type = array.data_type();
     Ok(match data_type {
         Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64 => {
             integer::bind(array, lower, upper)

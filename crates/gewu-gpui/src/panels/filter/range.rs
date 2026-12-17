@@ -48,20 +48,23 @@ impl FilterEditor {
                         bin.max.as_ref()
                     }
                 })
-                .find(|bound| bound.value == exact.as_ref() && bound.label != bound.value)?;
-            let label: SharedString = bound.label.clone().into();
+                .find(|bound| {
+                    self.draft.range.matches(index, &exact, bound)
+                        && bound.display() != exact.as_ref()
+                })?;
+            let label: SharedString = SharedString::new(bound.display());
             return Some((label.clone(), label));
         }
-        let brushed = self.brushed_bounds[index].as_deref()?;
+        let brushed = self.draft.range.edge(index)?;
         if !self.column.floating_point {
             return None;
         }
         let exact = input.value();
-        if exact.as_ref() != brushed {
+        if exact.as_ref() != brushed.text() {
             return None;
         }
         let short = charts::significant_digits(
-            exact.parse().ok()?,
+            brushed.bound()?.axis_value(),
             crate::preferences::Preferences::get(cx).statistics_digits,
         );
         (short.len() + 2 < exact.len()).then(|| (format!("≈ {short}").into(), exact))

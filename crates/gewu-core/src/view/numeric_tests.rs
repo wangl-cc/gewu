@@ -29,7 +29,7 @@ fn check_range(
     let c0 = ColumnId::from_raw(0);
     let filters = [ColumnFilter {
         column: c0,
-        filter: Filter::range(min, max, false),
+        filter: Filter::range(min.map(Into::into), max.map(Into::into), false),
     }];
     let filtered = doc.filter(&filters).unwrap();
     assert_eq!(
@@ -81,7 +81,7 @@ fn signed_native_ranges_handle_fractional_and_out_of_domain_bounds() {
                 assert!(matches!(
                     doc.filter(&[ColumnFilter {
                         column: c0,
-                        filter: Filter::range(Some((input).to_owned()), None, false),
+                        filter: Filter::range(Some(input.into()), None, false),
                     }]),
                     Err(Error::Filter(_))
                 ));
@@ -124,7 +124,7 @@ fn unsigned_native_ranges_do_not_saturate_impossible_bounds() {
                 assert!(matches!(
                     doc.filter(&[ColumnFilter {
                         column: c0,
-                        filter: Filter::range(Some((input).to_owned()), None, false),
+                        filter: Filter::range(Some(input.into()), None, false),
                     }]),
                     Err(Error::Filter(_))
                 ));
@@ -216,7 +216,7 @@ fn float32_range_compares_without_rounding_the_query_to_float32() {
     assert!(matches!(
         doc.filter(&[ColumnFilter {
             column: c0,
-            filter: Filter::range(Some(("NaN").to_owned()), None, false),
+            filter: Filter::range(Some("NaN".into()), None, false),
         }]),
         Err(Error::Filter(_))
     ));
@@ -239,7 +239,7 @@ fn raw_numeric_filters_preserve_precision_independently_of_axis_projection() {
     assert!(matches!(
         integers.filter(&[ColumnFilter {
             column: c0,
-            filter: Filter::range(Some(("not a number").to_owned()), None, false),
+            filter: Filter::range(Some("not a number".into()), None, false),
         }]),
         Err(Error::Filter(_))
     ));
@@ -247,7 +247,7 @@ fn raw_numeric_filters_preserve_precision_independently_of_axis_projection() {
         integers
             .filter(&[ColumnFilter {
                 column: c0,
-                filter: Filter::range(Some(("not a number").to_owned()), None, false),
+                filter: Filter::range(Some("not a number".into()), None, false),
             }])
             .is_err()
     );
@@ -279,9 +279,7 @@ fn temporal_axis_projection_and_filters_use_the_columns_physical_units() {
     for (array, input) in cases {
         let doc = document(array);
 
-        check_range(&doc, Some((input).to_owned()), Some((input).to_owned()), &[
-            1,
-        ]);
+        check_range(&doc, Some(input.into()), Some(input.into()), &[1]);
     }
 }
 

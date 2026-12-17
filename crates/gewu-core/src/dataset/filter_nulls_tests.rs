@@ -162,7 +162,7 @@ fn choices_count_included_nulls_and_respect_the_other_filters() {
     assert_eq!(
         values
             .iter()
-            .map(|value| (value.value.as_str(), value.count))
+            .map(|value| (value.label.as_ref(), value.count))
             .collect::<Vec<_>>(),
         [("A", 2), ("B", 2)],
         "The edited column's own filter does not hide its alternatives"

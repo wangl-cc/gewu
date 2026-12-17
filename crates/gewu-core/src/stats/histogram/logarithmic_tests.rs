@@ -36,8 +36,8 @@ fn verify(fixture: Fixture, bins: u32) -> Histogram {
         let predicate = view
             .column()
             .compile_filter(&Filter::range(
-                (range.min.clone()).map(|b| b.value),
-                (range.max.clone()).map(|b| b.value),
+                range.min.clone().map(Into::into),
+                range.max.clone().map(Into::into),
                 false,
             ))
             .unwrap();

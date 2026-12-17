@@ -47,8 +47,8 @@ pub enum FilterError {
         condition: FilterKind,
         data_type: DataType,
     },
-    #[error("range endpoint of type {actual} cannot filter {expected}")]
-    RangeTypeMismatch {
+    #[error("filter value of type {actual} cannot filter {expected}")]
+    ValueTypeMismatch {
         expected: DataType,
         actual: DataType,
     },

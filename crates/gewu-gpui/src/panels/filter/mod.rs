@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use super::{
     charts,
-    draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode, RangeSource},
+    draft::{Draft, FilterFields, MissingControl, MissingPolicy, Mode},
     row,
 };
 
@@ -107,7 +107,6 @@ pub(crate) struct FilterEditor {
     text: Entity<InputState>,
     low: Entity<InputState>,
     high: Entity<InputState>,
-    brushed_bounds: [Option<String>; 2],
     _bound_changes: [Subscription; 2],
     _value_search_changes: Subscription,
 }
@@ -138,12 +137,8 @@ impl FilterEditor {
             cx.subscribe(
                 input,
                 move |editor: &mut Self, input, event: &InputEvent, cx| {
-                    if matches!(event, InputEvent::Change)
-                        && editor.brushed_bounds[index].as_deref()
-                            != Some(input.read(cx).value().as_ref())
-                    {
-                        editor.brushed_bounds[index] = None;
-                        editor.draft.range = RangeSource::Fields;
+                    if matches!(event, InputEvent::Change) {
+                        editor.draft.range.edit(index, &input.read(cx).value());
                     }
                     if matches!(
                         event,
@@ -178,7 +173,6 @@ impl FilterEditor {
             text,
             low,
             high,
-            brushed_bounds: [None, None],
             _bound_changes: bound_changes,
             _value_search_changes: value_search_changes,
         };
@@ -290,16 +284,20 @@ impl FilterEditor {
         let first = if low.is_empty() {
             Some(0)
         } else {
-            h.ranges
-                .iter()
-                .position(|b| b.min.as_ref().is_some_and(|v| v.value == low.as_ref()))
+            h.ranges.iter().position(|b| {
+                b.min
+                    .as_ref()
+                    .is_some_and(|v| self.draft.range.matches(0, &low, v))
+            })
         };
         let last = if high.is_empty() {
             h.ranges.len().checked_sub(1)
         } else {
-            h.ranges
-                .iter()
-                .rposition(|b| b.max.as_ref().is_some_and(|v| v.value == high.as_ref()))
+            h.ranges.iter().rposition(|b| {
+                b.max
+                    .as_ref()
+                    .is_some_and(|v| self.draft.range.matches(1, &high, v))
+            })
         };
         BinEdges { first, last }
     }
@@ -357,25 +355,25 @@ impl FilterEditor {
             return;
         };
         let (first, last) = drag.edits(index, histogram.ranges.len());
-        // Only the exact Core text goes back to the query, including Decimal256 and nanoseconds.
-        let bound = |edge: &Option<gewu_core::RangeBound>| {
-            edge.as_ref().map(|b| b.value.clone()).unwrap_or_default()
-        };
         let low = first
             .and_then(|i| histogram.ranges.get(i))
-            .map(|bin| bound(&bin.min));
+            .map(|bin| bin.min.clone());
         let high = last
             .and_then(|i| histogram.ranges.get(i))
-            .map(|bin| bound(&bin.max));
-        self.draft.range = RangeSource::Selection;
+            .map(|bin| bin.max.clone());
         for (index, (input, edit)) in [(&self.low, low), (&self.high, high)]
             .into_iter()
             .enumerate()
         {
-            if let Some(exact) = edit {
-                self.brushed_bounds[index] = Some(exact.clone());
-                if input.read(cx).value().as_ref() != exact {
-                    input.update(cx, |input, cx| input.set_value(exact, window, cx));
+            if let Some(edge) = edit {
+                self.draft.range.brush(index, edge.map(Into::into));
+                let text = self
+                    .draft
+                    .range
+                    .edge(index)
+                    .map_or("", gewu_core::RangeInput::text);
+                if input.read(cx).value().as_ref() != text {
+                    input.update(cx, |input, cx| input.set_value(text.to_owned(), window, cx));
                 }
             }
         }
@@ -393,7 +391,6 @@ impl FilterEditor {
 
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.draft.reset();
-        self.brushed_bounds = [None, None];
         let modes = Draft::modes(
             self.column.capabilities,
             self.draft.facet().is_some_and(|f| f.values.is_some()),

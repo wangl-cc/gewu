@@ -16,7 +16,7 @@ fn labels_of(doc: &Arc<FilteredView>, column: ColumnId) -> Vec<(String, u64)> {
             .unwrap()
             .into_iter()
             .filter(|v| v.count > 0)
-            .map(|v| (v.label, v.count)),
+            .map(|v| (v.label.to_string(), v.count)),
     );
     result
 }

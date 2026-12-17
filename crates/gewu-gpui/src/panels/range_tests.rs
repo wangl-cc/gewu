@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gewu_app::AppliedView;
-use gewu_core::{AxisScale, Dataset, Filter};
+use gewu_core::{AxisScale, Dataset, Filter, RangeInput};
 use gpui_kit::{VisualTestContext, px, test::TestWindowExt};
 
 use super::{filter_app, open_filter_editor, settle};
@@ -61,8 +61,8 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
         .filter_distribution(column.id, 40, AxisScale::Linear)
         .unwrap();
     let ranges = &distribution.as_ref().as_ref().unwrap().ranges;
-    let lower = ranges[1].min.as_ref().unwrap().value.clone();
-    let upper = ranges[3].max.as_ref().unwrap().value.clone();
+    let lower: RangeInput = ranges[1].min.clone().unwrap().into();
+    let upper: RangeInput = ranges[3].max.clone().unwrap().into();
     let app = filter_app();
     let (mut ui, submitted) = open_filter_editor(&app, snapshot, column, None);
     ui.update(|w, cx| w.click("Range", cx));
@@ -113,9 +113,9 @@ fn the_histogram_is_one_tab_stop_whose_bins_the_arrow_keys_choose() {
         .filter_distribution(column.id, 40, AxisScale::Linear)
         .unwrap();
     let ranges = &distribution.as_ref().as_ref().unwrap().ranges;
-    let (lower, upper) = (
-        ranges[2].min.as_ref().unwrap().value.clone(),
-        ranges[4].max.as_ref().unwrap().value.clone(),
+    let (lower, upper): (RangeInput, RangeInput) = (
+        ranges[2].min.clone().unwrap().into(),
+        ranges[4].max.clone().unwrap().into(),
     );
     let app = filter_app();
     let (mut ui, submitted) = open_filter_editor(&app, snapshot, column, None);
@@ -170,8 +170,8 @@ fn dragging_range_handles_adjusts_bounds_independently() {
         .unwrap();
     let ranges = &distribution.as_ref().as_ref().unwrap().ranges;
     let last = ranges.len() - 1;
-    let lower = ranges[2].min.as_ref().unwrap().value.clone();
-    let upper = ranges[4].max.as_ref().unwrap().value.clone();
+    let lower: RangeInput = ranges[2].min.clone().unwrap().into();
+    let upper: RangeInput = ranges[4].max.clone().unwrap().into();
     let app = filter_app();
     let (mut ui, submitted) = open_filter_editor(&app, snapshot, column, None);
     ui.update(|w, cx| w.click("Range", cx));
@@ -267,7 +267,15 @@ fn brushed_dates_show_calendar_labels_and_submit_exact_bounds_after_reopening() 
     .unwrap();
     let snapshot = AppliedView::new(Arc::new(Dataset::open(path).unwrap()));
     let column = snapshot.dataset().column_infos()[0].clone();
-    let expected = Filter::range(Some("@19798".into()), Some("@19799".into()), true);
+    let distribution = snapshot
+        .analyses()
+        .filter_distribution(column.id, 40, AxisScale::Linear)
+        .unwrap();
+    let ranges = &distribution.as_ref().as_ref().unwrap().ranges;
+    let low: RangeInput = ranges[1].min.clone().unwrap().into();
+    let high: RangeInput = ranges[2].max.clone().unwrap().into();
+    assert_eq!((low.text(), high.text()), ("@19798", "@19799"));
+    let expected = Filter::range(Some(low), Some(high), true);
     for requested in [None, Some(&expected)] {
         let app = filter_app();
         let brush = requested.is_none();
@@ -309,11 +317,15 @@ fn brushed_float_preview_preserves_exact_bounds_and_yields_to_manual_edits() {
     let index = ranges
         .iter()
         .position(|bin| {
-            bin.min.is_some() && bin.max.as_ref().is_some_and(|bound| bound.value.len() > 14)
+            bin.min.is_some()
+                && bin
+                    .max
+                    .as_ref()
+                    .is_some_and(|bound| bound.filter_text().len() > 14)
         })
         .expect("a bin with a long inclusive maximum");
-    let lower = ranges[index].min.as_ref().unwrap().value.clone();
-    let upper = ranges[index].max.as_ref().unwrap().value.clone();
+    let lower: RangeInput = ranges[index].min.clone().unwrap().into();
+    let upper: RangeInput = ranges[index].max.clone().unwrap().into();
 
     let app = filter_app();
     let (mut ui, submitted) = open_filter_editor(&app, snapshot, column, None);

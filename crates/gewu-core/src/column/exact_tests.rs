@@ -6,7 +6,7 @@ use super::*;
 use crate::{Filter, column::Column};
 
 #[test]
-fn physical_values_roundtrip_without_formatting_or_float_widening() {
+fn native_selection_distinguishes_adjacent_values_without_formatting() {
     let arrays: Vec<ArrayRef> = vec![
         Arc::new(Float32Array::from(vec![0.1_f32, 0.1_f32.next_up()])),
         Arc::new(Float64Array::from(vec![
@@ -33,8 +33,8 @@ fn physical_values_roundtrip_without_formatting_or_float_widening() {
     for array in arrays {
         let column = Column::new("value", array.clone()).unwrap();
         for row in 0..2 {
-            let text = encode(&array, row).unwrap();
-            let filter = Filter::exact(vec![text], false, false);
+            let selected = ExactValue::at(&array, row).unwrap();
+            let filter = Filter::exact(vec![selected], false, false);
             let mut matched = [false; 2];
             column
                 .compile_filter(&filter)

@@ -30,8 +30,8 @@ fn verify_bins(fixture: Fixture, bins: u32) -> RangeHistogram {
         let predicate = view
             .column()
             .compile_filter(&Filter::range(
-                (bounds.min.clone()).map(|b| b.value),
-                (bounds.max.clone()).map(|b| b.value),
+                bounds.min.clone().map(Into::into),
+                bounds.max.clone().map(Into::into),
                 false,
             ))
             .unwrap();
@@ -76,11 +76,11 @@ fn statistics_preserve_requested_bins_and_exact_decimal_membership() {
     assert_eq!(rich.histogram, histogram);
     assert_eq!(rich.ranges.len(), 100);
     assert_eq!(
-        rich.ranges[50].min.as_ref().unwrap().label,
+        rich.ranges[50].min.as_ref().unwrap().display(),
         "90071992547410.42"
     );
     assert_eq!(
-        rich.ranges[50].max.as_ref().unwrap().label,
+        rich.ranges[50].max.as_ref().unwrap().display(),
         "90071992547410.42"
     );
     let selected = Fixture::new(&array, vec![1, 99]);
@@ -353,9 +353,12 @@ fn linear_float_bins_use_the_decimal_grid_for_counts_and_filters() {
     assert!(edges.windows(2).all(|edges| edges[0] < edges[1]));
     let index = edges.iter().position(|&edge| edge == cut).unwrap();
     assert_eq!(result.histogram.counts[index - 1..=index], [1, 2]);
-    assert_eq!(result.ranges[index].min.as_ref().unwrap().value, "12.7");
     assert_eq!(
-        result.ranges[index - 1].max.as_ref().unwrap().coordinate,
+        result.ranges[index].min.as_ref().unwrap().filter_text(),
+        "12.7"
+    );
+    assert_eq!(
+        result.ranges[index - 1].max.as_ref().unwrap().axis_value(),
         cut.next_down()
     );
 }
