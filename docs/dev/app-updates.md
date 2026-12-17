@@ -53,4 +53,6 @@ The Updates menu stores `automatic_update_checks` and `automatic_update_install`
 
 Helper failures use process exit codes. Code 2 means the installation directory is busy, 3 indicates a transfer failure, 4 an invalid or changed offer, 5 a rejected candidate and 6 a local installation failure. Code 1, unknown codes and signals are unclassified. Standard error carries diagnostic text. The app ignores standard output on failure.
 
-Before shipping, exercise an update with the actual release identity and a clean installation.
+Stable releases run serially. The workflow selects the latest published stable release with update metadata, checks that the new version is higher and chooses the larger of the workflow run number and the previous build plus one. Each architecture rehearses an offline upgrade of a temporary installation from the previous signed ZIP using the current installer, including signature verification and atomic exchange. The first release uses a signed fixture with an older version. The rehearsal never launches the downloaded application.
+
+Before shipping, test the running app’s download, restart and update prompts on a clean installation.

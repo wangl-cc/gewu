@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'push' && github.ref || (github.event_name == 'schedule' || inputs.publish) && 'nightly' || github.run_id }}
+  group: release-${{ github.event_name == 'push' && 'stable' || (github.event_name == 'schedule' || inputs.publish) && 'nightly' || github.run_id }}
   cancel-in-progress: false
 
 defaults:
@@ -211,6 +211,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      build: ${{ steps.number.outputs.build }}
+      previous: ${{ steps.number.outputs.previous }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -247,6 +249,14 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+      - name: Select a build newer than the published update
+        id: number
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: scripts/release-build.sh "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
   checks:
     name: Check release commit
     needs: version
@@ -267,7 +277,7 @@ jobs:
       RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu }}
       MACOSX_DEPLOYMENT_TARGET: '15.0'
       RELEASE_TAG: ${{ needs.version.outputs.tag }}
-      BUILD_NUMBER: ${{ github.run_number }}
+      BUILD_NUMBER: ${{ needs.version.outputs.build }}
     strategy:
       fail-fast: false
       matrix:
@@ -320,6 +330,30 @@ jobs:
           mkdir -p build/updates
           scripts/archive-macos.sh build/native/Gewu.app "$ARCH" \
             "build/updates/Gewu-$RELEASE_TAG-macos-$ARCH.zip" "build/updates/update-$ARCH.json"
+      - name: Rehearse the signed upgrade in a temporary installation
+        env:
+          ARCH: ${{ matrix.arch }}
+          PREVIOUS: ${{ needs.version.outputs.previous }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
+        run: |
+          export GEWU_PREVIOUS_ARCHIVE="$PWD/build/previous.zip"
+          export GEWU_NEXT_ARCHIVE="$PWD/build/updates/Gewu-$RELEASE_TAG-macos-$ARCH.zip"
+          export GEWU_UPDATE_METADATA="$PWD/build/updates/update-$ARCH.json"
+          if [[ -n "$PREVIOUS" ]]; then
+            gh release download "$PREVIOUS" --pattern "Gewu-$PREVIOUS-macos-$ARCH.zip" --output "$GEWU_PREVIOUS_ARCHIVE"
+          else
+            # Bootstrap the first updater-enabled release with an older signed fixture.
+            mkdir -p build/previous
+            app=build/previous/Gewu.app
+            ditto build/native/Gewu.app "$app"
+            plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
+            plutil -replace CFBundleVersion -string 0 "$app/Contents/Info.plist"
+            codesign --force --options runtime --timestamp=none --sign "$SIGNING_IDENTITY" "$app"
+            ditto -c -k --sequesterRsrc --keepParent "$app" "$GEWU_PREVIOUS_ARCHIVE"
+          fi
+          cargo test --locked -p gewu-update -- --include-ignored
       - name: Upload release artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -346,12 +380,13 @@ jobs:
         working-directory: dist
         env:
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build }}
         run: |
           for arch in arm64 x86_64; do
             unzip -tq "Gewu-$RELEASE_TAG-macos-$arch.zip"
           done
           cmp update-arm64.json update-x86_64.json
-          jq -e --arg tag "$RELEASE_TAG" --argjson build "$GITHUB_RUN_NUMBER" \
+          jq -e --arg tag "$RELEASE_TAG" --argjson build "$BUILD_NUMBER" \
             '("v" + .version) == $tag and .build == $build' update-arm64.json
 
   publish:

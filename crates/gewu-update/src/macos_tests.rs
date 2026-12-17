@@ -129,3 +129,44 @@ fn exit_codes_match_the_documented_application_protocol() {
         assert!(!detail.is_empty());
     }
 }
+
+/// The release workflow supplies signed archives. Only the temporary installation is changed.
+#[test]
+#[ignore = "requires two signed macOS release archives and update metadata"]
+fn signed_archive_upgrade() {
+    let source = PathBuf::from(std::env::var_os("GEWU_PREVIOUS_ARCHIVE").unwrap());
+    let archive = PathBuf::from(std::env::var_os("GEWU_NEXT_ARCHIVE").unwrap());
+    let metadata = fs::read(std::env::var_os("GEWU_UPDATE_METADATA").unwrap()).unwrap();
+    let release = Release::parse(&metadata).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let app = expand(&source, dir.path()).unwrap();
+    assert!(
+        Command::new("/usr/bin/codesign")
+            .args(["--verify", "--deep", "--strict"])
+            .arg(&app)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let helper = app.join("Contents/Helpers/gewu-update");
+    let old = read_info_plist(&app).unwrap();
+    let os = os_version().unwrap();
+    assert!(release.version > old.version && release.build > old.build);
+    let replaced = Installation::begin(&app, &helper)
+        .unwrap()
+        .install(&release, &os, &release.version, |dest| {
+            fs::copy(&archive, dest)?;
+            Ok(())
+        })
+        .unwrap();
+    assert!(replaced);
+    let current = installed_info(&app, &helper).unwrap();
+    assert_eq!(current.version, release.version);
+    assert_eq!(current.build, release.build);
+    assert!(!fs::read_dir(dir.path()).unwrap().any(|item| {
+        item.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".gewu-update-")
+    }));
+}
