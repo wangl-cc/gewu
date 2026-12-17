@@ -56,13 +56,18 @@ pub struct ValueChoice {
     pub count: u64,
 }
 
-/// Test one source cell for a logical null without expanding the entire dictionary's keys.
-pub(crate) fn is_null_at(array: &dyn Array, row: usize) -> bool {
+/// Resolve a source cell to its underlying value and index, without expanding a dictionary.
+/// A missing key and a key pointing to a missing value are both logical nulls.
+pub(crate) fn logical_value_at(array: &dyn Array, row: usize) -> Option<(&dyn Array, usize)> {
     downcast_dictionary_array!(array =>
-        array.key(row).is_none_or(|key| is_null_at(array.values().as_ref(), key)),
-        DataType::Null => true,
-        _ => array.is_null(row)
+        logical_value_at(array.values().as_ref(), array.key(row)?),
+        DataType::Null => None,
+        _ => (!array.is_null(row)).then_some((array,row))
     )
+}
+
+pub(crate) fn is_null_at(array: &dyn Array, row: usize) -> bool {
+    logical_value_at(array, row).is_none()
 }
 
 /// An immutable, first-class column owned by a [`crate::Dataset`].

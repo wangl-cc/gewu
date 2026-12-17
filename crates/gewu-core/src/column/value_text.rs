@@ -1,9 +1,6 @@
 //! Lossless text values for filter inputs, never presentation labels.
 use arrow::{
-    array::{
-        Array, ArrayRef, AsArray, downcast_dictionary_array, downcast_integer_array,
-        downcast_temporal_array,
-    },
+    array::{ArrayRef, AsArray, downcast_integer_array, downcast_temporal_array},
     datatypes::*,
 };
 
@@ -20,16 +17,10 @@ fn float_text<T: ArrowNativeTypeOp + ToString>(value: T) -> String {
 
 pub(crate) fn encode(array: &ArrayRef, row: usize) -> Result<String> {
     use DataType::*;
-    if array.is_null(row) {
-        return Err(crate::InternalError::Invariant(
-            "null has no exact filter representation".into(),
-        ));
-    }
+    let (array, row) = super::logical_value_at(array.as_ref(), row).ok_or_else(|| {
+        crate::InternalError::Invariant("null has no exact filter representation".into())
+    })?;
     match array.data_type() {
-        Dictionary(..) => downcast_dictionary_array!(array => {
-            let key = array.key(row).ok_or_else(|| crate::InternalError::Invariant("null dictionary key has no exact filter representation".into()))?;
-            encode(array.values(), key)
-        }, _ => unreachable!()),
         Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64 => {
             downcast_integer_array!(array => Ok(array.value(row).to_string()), _ => unreachable!())
         }

@@ -582,3 +582,72 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
             .is_err()
     );
 }
+
+#[cfg(feature = "xlsx")]
+#[test]
+fn xlsx_cell_types_follow_logical_values_across_parquet_encodings() {
+    use arrow::{
+        array::{DictionaryArray, Int32Array},
+        datatypes::Int32Type,
+    };
+    use calamine::{Data, Reader, Xlsx};
+
+    let encoded = |values: ArrayRef| -> ArrayRef {
+        let keys = Int32Array::from(vec![Some(1), None, Some(0), Some(2)]);
+        Arc::new(DictionaryArray::<Int32Type>::try_new(keys, values).unwrap())
+    };
+    let batch = RecordBatch::try_from_iter(vec![
+        (
+            "integer",
+            Arc::new(Int64Array::from(vec![
+                Some(17),
+                None,
+                Some(32),
+                Some(i64::MAX),
+            ])) as ArrayRef,
+        ),
+        (
+            "dict_i",
+            encoded(Arc::new(Int64Array::from(vec![32, 17, i64::MAX]))),
+        ),
+        (
+            "float",
+            Arc::new(Float64Array::from(vec![
+                Some(1.25),
+                None,
+                Some(2.5),
+                Some(f64::INFINITY),
+            ])) as ArrayRef,
+        ),
+        (
+            "dict_f",
+            encoded(Arc::new(Float64Array::from(vec![2.5, 1.25, f64::INFINITY]))),
+        ),
+    ])
+    .unwrap();
+    let (dir, view) = document_from_batch(&batch);
+    let path = dir.path().join("values.xlsx");
+    view.export(&[0, 1, 2, 3].map(ColumnId::from_raw), FileType::Xlsx)
+        .unwrap()
+        .write(&path)
+        .unwrap();
+    let mut workbook = Xlsx::new(fs::File::open(path).unwrap()).unwrap();
+    let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
+    for (i, (integer, float)) in [
+        (Data::Float(17.), Data::Float(1.25)),
+        (Data::Empty, Data::Empty),
+        (Data::Float(32.), Data::Float(2.5)),
+        (
+            Data::String(i64::MAX.to_string()),
+            Data::String("inf".into()),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for column in [0, 1] {
+            assert_eq!(sheet.get((i + 1, column)), Some(&integer));
+            assert_eq!(sheet.get((i + 1, column + 2)), Some(&float));
+        }
+    }
+}

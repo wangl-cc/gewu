@@ -266,11 +266,6 @@ pub(super) fn write(
         .iter()
         .map(|column| ArrayFormatter::try_new(column.as_ref(), &options))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    let nulls = data
-        .columns
-        .iter()
-        .map(|column| column.logical_nulls())
-        .collect::<Vec<_>>();
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet_with_constant_memory()?;
     for (column, field) in data.schema.fields().iter().enumerate() {
@@ -284,18 +279,18 @@ pub(super) fn write(
         for row in chunk.iter() {
             for (column, array) in data.columns.iter().enumerate() {
                 let target_column = column as u16;
-                if nulls[column]
-                    .as_ref()
-                    .is_some_and(|nulls| nulls.is_null(row))
-                {
+                let Some((value, index)) = crate::column::logical_value_at(array.as_ref(), row)
+                else {
                     worksheet.write_blank(output_row, target_column, &blank)?;
-                } else if array.data_type() == &DataType::Boolean {
+                    continue;
+                };
+                if value.data_type() == &DataType::Boolean {
                     worksheet.write_boolean(
                         output_row,
                         target_column,
-                        array.as_boolean().value(row),
+                        value.as_boolean().value(index),
                     )?;
-                } else if let Some(number) = excel_number(array.as_ref(), row) {
+                } else if let Some(number) = excel_number(value, index) {
                     worksheet.write_number(output_row, target_column, number)?;
                 } else {
                     text.clear();
