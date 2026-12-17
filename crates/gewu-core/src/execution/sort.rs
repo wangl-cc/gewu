@@ -31,7 +31,7 @@ use arrow::{
     row::{RowConverter, SortField},
 };
 
-use crate::column::Dictionary;
+use crate::{column::Dictionary, row_ids::RowSlice};
 
 /// One sort key: a source column and its direction. Nulls always sort last.
 #[derive(Clone, Copy)]
@@ -65,15 +65,24 @@ pub(crate) fn codes_match_arrow_order(data_type: &DataType) -> bool {
     }
 }
 
-/// Sort a filtered view's ascending source IDs in place. Stable runs give tied
-/// values their original source order, including when refining later keys.
-pub(crate) fn sort_source_rows(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result<(), ArrowError> {
-    if rows.len() <= 1 || keys.is_empty() {
-        return Ok(());
+/// Build a display order from a borrowed selection. A leading counting sort
+/// writes directly into the result, even for an implicit range of source rows.
+pub(crate) fn sort_source_rows(
+    input: RowSlice<'_>,
+    keys: &[SortKey<'_>],
+) -> Result<Vec<u32>, ArrowError> {
+    if input.len() <= 1 || keys.is_empty() {
+        return Ok(input.iter_u32().collect());
     }
+    let (mut rows, mut ties) = if let Some(codes) = keys[0].codes {
+        sort_codes(input, codes, keys[0].descending)
+    } else {
+        let mut rows: Vec<_> = input.iter_u32().collect();
+        let ties = sort_values(&mut rows, keys)?;
+        (rows, ties)
+    };
     // Each pass touches only ties from the preceding keys. Keeping absolute ranges
     // bounds the stack even when thousands of columns compare equal.
-    let mut ties = sort_key(rows, keys)?;
     let mut next = Vec::new();
     for depth in 1..keys.len() {
         if ties.is_empty() {
@@ -81,22 +90,27 @@ pub(crate) fn sort_source_rows(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result
         }
         for run in ties.drain(..) {
             let start = run.start;
-            let runs = sort_key(&mut rows[run], &keys[depth..])?;
+            let target = &mut rows[run];
+            let runs = if let Some(codes) = keys[depth].codes {
+                let (sorted, ties) =
+                    sort_codes(RowSlice::Selected(target), codes, keys[depth].descending);
+                target.copy_from_slice(&sorted);
+                ties
+            } else {
+                sort_values(target, &keys[depth..])?
+            };
             if depth + 1 < keys.len() {
                 next.extend(runs.into_iter().map(|r| start + r.start..start + r.end));
             }
         }
         std::mem::swap(&mut ties, &mut next);
     }
-    Ok(())
+    Ok(rows)
 }
 
 /// Sort a single tied run. The row-format fallback resolves every remaining key.
-fn sort_key(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result<Vec<Range<usize>>, ArrowError> {
+fn sort_values(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result<Vec<Range<usize>>, ArrowError> {
     let key = &keys[0];
-    if let Some(codes) = key.codes {
-        return Ok(sort_codes(rows, codes, key.descending));
-    }
     let array = key.array.as_ref();
     let runs = downcast_primitive_array!(
         array => sort_primitive(rows, array, key.descending),
@@ -127,7 +141,11 @@ fn equal_runs<T>(items: &[T], equal: impl Fn(&T, &T) -> bool) -> Vec<Range<usize
 }
 
 /// Stable counting sort on dictionary rank codes, nulls last.
-fn sort_codes(rows: &mut [u32], codes: &Dictionary, descending: bool) -> Vec<Range<usize>> {
+fn sort_codes(
+    rows: RowSlice<'_>,
+    codes: &Dictionary,
+    descending: bool,
+) -> (Vec<u32>, Vec<Range<usize>>) {
     let n_values = codes.values().len();
     let null_bucket = n_values;
     let bucket = |row: u32| -> usize {
@@ -141,7 +159,7 @@ fn sort_codes(rows: &mut [u32], codes: &Dictionary, descending: bool) -> Vec<Ran
         }
     };
     let mut offsets = vec![0usize; n_values + 2];
-    for &row in rows.iter() {
+    for row in rows.iter_u32() {
         offsets[bucket(row) + 1] += 1;
     }
     for i in 1..offsets.len() {
@@ -154,13 +172,12 @@ fn sort_codes(rows: &mut [u32], codes: &Dictionary, descending: bool) -> Vec<Ran
         .collect();
     let mut out = vec![0u32; rows.len()];
     let mut next = offsets;
-    for &row in rows.iter() {
+    for row in rows.iter_u32() {
         let slot = &mut next[bucket(row)];
         out[*slot] = row;
         *slot += 1;
     }
-    rows.copy_from_slice(&out);
-    runs
+    (out, runs)
 }
 
 /// Move null rows to the end, keeping each part in input order. Returns the

@@ -138,8 +138,7 @@ impl FilteredView {
                 codes,
             });
         }
-        let mut sorted: Vec<_> = self.rows.as_slice().iter_u32().collect();
-        sort_source_rows(&mut sorted, &keys)?;
+        let sorted = sort_source_rows(self.rows.as_slice(), &keys)?;
         Ok(Arc::new(OrderedView {
             filtered: self.clone(),
             rows: RowIds::Selected(sorted.into()),

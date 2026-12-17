@@ -10,7 +10,6 @@ use arrow::{
 };
 
 use super::*;
-use crate::row_ids::RowSlice;
 
 /// Sort with every applicable kernel and compare against Arrow lexsort
 /// with the source row appended as the final key.
@@ -58,8 +57,7 @@ fn agrees_with_arrow(rows: RowSlice<'_>, columns: &[(&ArrayRef, bool)]) {
             .collect()
     };
     for use_codes in [true, false] {
-        let mut actual = row_vec.clone();
-        sort_source_rows(&mut actual, &keys(use_codes)).unwrap();
+        let actual = sort_source_rows(rows, &keys(use_codes)).unwrap();
         assert_eq!(actual, expected, "compact codes enabled: {use_codes}");
     }
     let mut fallback = row_vec.clone();
@@ -226,8 +224,7 @@ fn long_equal_key_chains_reach_the_deciding_key_without_recursion() {
         descending: false,
         codes: None,
     });
-    let mut rows = [0, 1, 2];
-    sort_source_rows(&mut rows, &keys).unwrap();
+    let rows = sort_source_rows(RowSlice::all(3), &keys).unwrap();
     assert_eq!(rows, [1, 2, 0]);
 }
 
