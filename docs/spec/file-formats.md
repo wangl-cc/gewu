@@ -8,7 +8,7 @@ The macOS Open panel offers **Use first row as column names** when its selection
 
 In an open CSV, TSV or XLSX document, **File → Import Options…** changes header interpretation, including when the initial open fails. Changing the option reloads the document and resets Find, filters and sorting. The dialog warns about this reset when filters or sorts are active. The XLSX header policy applies across worksheets.
 
-**File → Export…** remembers the last successful export format unless **Remember last export format** is disabled in Settings. The initial format is Parquet.
+**File → Export…** remembers the last successful export format unless **Remember last export format** is disabled in Settings. The initial format is Parquet. Export protects the original file even after a rename or when another path refers to the same file. The dataset and any outstanding exports keep one shared file handle open for this check.
 
 On macOS, the filename extension follows the format chosen in the save panel. On Linux and Windows, the filename extension selects the format. A missing or unsupported extension stops the export before writing and prompts you to use `.parquet`, `.csv`, `.tsv` or `.xlsx`.
 

@@ -2,7 +2,7 @@
 //! never changes its document and only replaces its destination after success.
 
 use std::{
-    path::{Path, PathBuf},
+    path::Path,
     sync::{
         Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -30,7 +30,7 @@ pub struct ExportProgress {
 /// A single-use export with its own cancellation and progress. The snapshot
 /// shares immutable Arrow buffers and row indices with its source document.
 pub struct Export {
-    source: PathBuf,
+    source: std::sync::Arc<super::Source>,
     schema: SchemaRef,
     columns: Vec<ArrayRef>,
     /// Source column identities, in export order.
@@ -47,7 +47,7 @@ pub struct Export {
 
 impl Export {
     pub(crate) fn new(
-        source: PathBuf,
+        source: std::sync::Arc<super::Source>,
         schema: SchemaRef,
         columns: Vec<ArrayRef>,
         column_ids: Vec<ColumnId>,
@@ -117,7 +117,7 @@ impl Export {
     ) -> Result<()> {
         self.start(options)?;
         let path = path.as_ref();
-        self.check_destination(path)?;
+        self.source.check_destination(path)?;
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -147,7 +147,7 @@ impl Export {
             .map_err(|error| ExportError::Io(IoError::new(IoOperation::Sync, path, error)))?;
         let mut committed = self.committed.lock().unwrap();
         self.check_cancelled()?;
-        self.check_destination(path)?;
+        self.source.check_destination(path)?;
         temporary.persist(path).map_err(|error| {
             ExportError::Io(IoError::new(IoOperation::Commit, path, error.error))
         })?;
@@ -244,55 +244,5 @@ impl Export {
             cancelled: &self.cancelled,
             rows_written: &self.rows_written,
         }
-    }
-
-    fn check_destination(&self, path: &Path) -> Result<(), crate::ExportError> {
-        let same_path = match (self.source.canonicalize(), path.canonicalize()) {
-            (Ok(source), Ok(destination)) => source == destination,
-            _ => false,
-        };
-        // Hard links have different canonical paths but share the same file.
-        #[cfg(unix)]
-        let same_file = {
-            use std::os::unix::fs::MetadataExt;
-            match (std::fs::metadata(&self.source), std::fs::metadata(path)) {
-                (Ok(source), Ok(destination)) => {
-                    source.dev() == destination.dev() && source.ino() == destination.ino()
-                }
-                _ => false,
-            }
-        };
-        #[cfg(windows)]
-        let same_file = !same_path
-            && match file_handle(path)? {
-                Some(destination) => {
-                    file_handle(&self.source)?.is_some_and(|src| src == destination)
-                }
-                None => false,
-            };
-        #[cfg(not(any(unix, windows)))]
-        let same_file = false;
-        if same_path || same_file {
-            return Err(crate::ExportError::SourceIsDestination {
-                source_path: self.source.clone(),
-                destination: path.to_owned(),
-            });
-        }
-        Ok(())
-    }
-}
-
-// Windows file IDs are reliable while both handles are open. A destination may
-// be new, and a snapshot can outlive its source. Other errors must stop a write.
-#[cfg(windows)]
-fn file_handle(path: &Path) -> Result<Option<same_file::Handle>, crate::IoError> {
-    match same_file::Handle::from_path(path) {
-        Ok(handle) => Ok(Some(handle)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(crate::IoError::new(
-            crate::IoOperation::ReadMetadata,
-            path,
-            error,
-        )),
     }
 }

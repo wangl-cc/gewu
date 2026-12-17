@@ -21,6 +21,8 @@ use crate::{Result, row_ids::RowSlice};
 pub(crate) mod delimited;
 mod error;
 pub mod export;
+mod source;
+pub(crate) use source::Source;
 #[cfg(feature = "parquet")]
 mod parquet;
 #[cfg(feature = "xlsx")]
@@ -224,10 +226,9 @@ pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
 
 pub(crate) fn read(
     path: &Path,
+    mut file: File,
     options: &OpenOptions,
 ) -> Result<(FileType, LoadedFile), FileError> {
-    let mut file = File::open(path)
-        .map_err(|error| crate::IoError::new(crate::IoOperation::Open, path, error))?;
     let format = match options.format {
         Some(format) => format,
         None => FileType::detect(path, &mut file)?,

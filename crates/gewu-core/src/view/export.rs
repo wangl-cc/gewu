@@ -62,7 +62,7 @@ impl OrderedView {
         let indices = columns.iter().map(|c| c.index()).collect::<Vec<_>>();
         let schema = Arc::new(self.dataset.schema().project(&indices)?);
         Ok(Export::new(
-            self.dataset.path().to_path_buf(),
+            self.dataset.source.clone(),
             schema,
             arrays,
             columns.to_vec(),

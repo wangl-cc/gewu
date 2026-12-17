@@ -464,6 +464,40 @@ fn formatting_failure_does_not_publish_a_partial_file() {
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn export_protects_the_opened_file_after_rename_and_path_reuse() {
+    let (directory, dataset) = sample();
+    let source = dataset.path().to_owned();
+    let original = fs::read(&source).unwrap();
+    let moved = directory.path().join("moved.parquet");
+    let view = dataset.unfiltered().unsorted();
+    let export = || {
+        view.export(&[ColumnId::from_raw(0)], FileType::Parquet)
+            .unwrap()
+    };
+    let before = export();
+    fs::rename(&source, &moved).unwrap();
+    assert!(matches!(
+        before.write(&moved),
+        Err(Error::Export(
+            gewu_core::ExportError::SourceIsDestination { .. }
+        ))
+    ));
+    fs::write(&source, b"replacement").unwrap();
+    let after = export();
+    drop(view);
+    drop(dataset);
+    assert!(matches!(
+        after.write(&moved),
+        Err(Error::Export(
+            gewu_core::ExportError::SourceIsDestination { .. }
+        ))
+    ));
+    assert_eq!(fs::read(moved).unwrap(), original);
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
+}
+
 #[test]
 fn source_file_and_aliases_cannot_be_overwritten() {
     let (directory, doc) = sample();

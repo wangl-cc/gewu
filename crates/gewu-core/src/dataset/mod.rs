@@ -1,9 +1,6 @@
 //! Immutable tabular data, column schema and dataset metadata.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 use arrow::datatypes::SchemaRef;
 
@@ -18,11 +15,10 @@ mod filter;
 /// Each open decodes a new table, or the selected worksheet for XLSX.
 /// Tables larger than [`u32::MAX`] rows fail with [`FileError::DatasetRows`].
 pub struct Dataset {
-    source_path: PathBuf,
+    pub(crate) source: Arc<file::Source>,
     schema: SchemaRef,
     columns: Vec<Column>,
     n_rows: usize,
-    file_size: u64,
     format: FileType,
     metadata: FileMetadata,
 }
@@ -52,16 +48,15 @@ impl Dataset {
         let source_path = path
             .canonicalize()
             .map_err(|error| FileError::Io(IoError::new(IoOperation::Canonicalize, path, error)))?;
-        let file_size = std::fs::metadata(path)
-            .map_err(|error| FileError::Io(IoError::new(IoOperation::ReadMetadata, path, error)))?
-            .len();
-        let (format, loaded) = file::read(path, options)?;
-        Self::from_loaded(source_path, file_size, format, loaded)
+        let file = std::fs::File::open(&source_path)
+            .map_err(|error| FileError::Io(IoError::new(IoOperation::Open, path, error)))?;
+        let source = file::Source::capture(source_path, &file).map_err(FileError::Io)?;
+        let (format, loaded) = file::read(path, file, options)?;
+        Self::from_loaded(source, format, loaded)
     }
 
     fn from_loaded(
-        source_path: PathBuf,
-        file_size: u64,
+        source: file::Source,
         format: FileType,
         loaded: file::LoadedFile,
     ) -> Result<Self> {
@@ -85,11 +80,10 @@ impl Dataset {
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(Self {
-            source_path,
+            source: Arc::new(source),
             schema,
             columns,
             n_rows,
-            file_size,
             format,
             metadata: loaded.metadata,
         })
@@ -105,7 +99,7 @@ impl Dataset {
 
     /// Canonical source path, preserving the platform's native path representation.
     pub fn path(&self) -> &Path {
-        &self.source_path
+        &self.source.path
     }
 
     pub fn format(&self) -> FileType {
@@ -118,7 +112,7 @@ impl Dataset {
 
     /// Size of the file in bytes when opened.
     pub fn file_size(&self) -> u64 {
-        self.file_size
+        self.source.size
     }
 
     /// Metadata and capabilities of every column in schema order, read without scanning rows.

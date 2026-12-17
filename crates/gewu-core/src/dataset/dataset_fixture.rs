@@ -2,17 +2,21 @@ use std::sync::Arc;
 
 use arrow::array::{ArrayRef, Float64Array, Int64Array, RecordBatch, StringArray};
 
-use super::{Dataset, FileMetadata, FileType, PathBuf, file};
+use super::{Dataset, FileMetadata, FileType, file};
 
 /// Exercise dataset validation and view semantics without invoking a file codec.
 /// Tests that depend on file identity or metadata must open a real file.
 pub(crate) fn from_columns(columns: Vec<(&str, ArrayRef)>) -> Arc<Dataset> {
     let batch = RecordBatch::try_from_iter(columns).unwrap();
     Arc::new(
-        Dataset::from_loaded(PathBuf::default(), 0, FileType::Csv, file::LoadedFile {
-            batch,
-            metadata: FileMetadata::Delimited,
-        })
+        Dataset::from_loaded(
+            file::Source::capture(Default::default(), &tempfile::tempfile().unwrap()).unwrap(),
+            FileType::Csv,
+            file::LoadedFile {
+                batch,
+                metadata: FileMetadata::Delimited,
+            },
+        )
         .unwrap(),
     )
 }
