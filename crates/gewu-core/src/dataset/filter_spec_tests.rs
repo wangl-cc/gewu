@@ -107,13 +107,14 @@ fn invalid_text_leaves_the_applied_view_intact() {
             crate::BoundError::InvalidValue { .. }
         )))
     ));
-    assert_eq!(
-        doc.unfiltered()
-            .unsorted()
-            .format_column(c0, crate::ViewRow(0), 10)
-            .unwrap(),
-        before.format_column(c0, crate::ViewRow(0), 10).unwrap()
-    );
+    let mut reader = before.reader(c0).unwrap();
+    assert_eq!(before.row_count(), 3);
+    for (row, expected) in ["1", "2", "3"].into_iter().enumerate() {
+        assert_eq!(
+            reader.text(crate::ViewRow(row as u64)).unwrap(),
+            Some(expected)
+        );
+    }
 }
 
 #[test]

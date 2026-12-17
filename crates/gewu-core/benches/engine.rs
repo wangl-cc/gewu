@@ -198,17 +198,17 @@ fn rows(c: &mut Criterion) {
     let mut g = c.benchmark_group("rows");
 
     let plain = doc.unfiltered().unsorted();
-    // Read four 64-row blocks, either as grid previews or complete text.
+    // Read 256 displayed rows, either as grid previews or complete text.
     for (name, limit) in [
         ("column_previews_256_all_columns", 1024),
-        ("column_segments_256_all_columns", usize::MAX),
+        ("column_text_256_all_columns", usize::MAX),
     ] {
         g.bench_function(name, |b| {
             b.iter(|| {
                 for &column in &columns {
-                    for block in 0..4 {
-                        let start = gewu_core::ViewRow(1_000_000 + block * 64);
-                        black_box(plain.preview_column(column, start, 64, limit).unwrap());
+                    let mut reader = plain.reader(column).unwrap();
+                    for row in 1_000_000..1_000_256 {
+                        black_box(reader.preview(gewu_core::ViewRow(row), limit).unwrap());
                     }
                 }
             })

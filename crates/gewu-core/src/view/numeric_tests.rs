@@ -386,19 +386,17 @@ fn temporal_range_summary_and_histogram_keep_physical_units() {
         assert!(histogram.integer);
         assert_eq!((histogram.lo, histogram.hi), (Some(0.0), Some(3.0)));
         assert_eq!(histogram.counts, [1, 1, 1]);
-        let segment = unfiltered
-            .unsorted()
-            .format_column(c0, crate::ViewRow(1), 2)
-            .unwrap();
-        let min = segment.cell(0).unwrap();
-        let max = segment.cell(1).unwrap();
+        let view = unfiltered.unsorted();
+        let mut reader = view.reader(c0).unwrap();
+        let min = reader.text(crate::ViewRow(1)).unwrap().unwrap().to_owned();
+        let max = reader.text(crate::ViewRow(2)).unwrap().unwrap().to_owned();
         assert_eq!(
             summary.mean_label.as_deref(),
-            Some(min),
+            Some(min.as_str()),
             "{:?}: {summary:?}",
             doc.schema().field(0).data_type()
         );
-        check_range(&doc, Some(min.to_owned()), Some(max.to_owned()), &[1, 2]);
+        check_range(&doc, Some(min), Some(max), &[1, 2]);
     }
 }
 

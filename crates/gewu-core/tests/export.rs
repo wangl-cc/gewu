@@ -1,5 +1,8 @@
 #![cfg(feature = "parquet")]
 
+#[path = "common/display.rs"]
+mod display;
+
 use std::{fs, sync::Arc};
 
 use arrow::{
@@ -317,12 +320,7 @@ fn parquet_export_honors_explicit_compression() {
     assert_eq!(compression, &["SNAPPY"]);
     let reopened = reopened.unfiltered().unsorted();
     for column in [c0, c1] {
-        assert_eq!(
-            reopened
-                .format_column(column, gewu_core::ViewRow(0), 5)
-                .unwrap(),
-            doc.format_column(column, gewu_core::ViewRow(0), 5).unwrap()
-        );
+        crate::display::assert_same_column(&reopened, column, &doc, column);
     }
 }
 
@@ -543,7 +541,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
         nested_as_text: true,
         ..ExportOptions::default()
     };
-    let display = doc.format_column(c1, gewu_core::ViewRow(0), 4).unwrap();
+    let mut display = doc.reader(c1).unwrap();
     let text = doc
         .export(&[c0, c1], FileType::Tsv)
         .unwrap()
@@ -551,7 +549,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
         .unwrap();
     let text = String::from_utf8(text).unwrap();
     // The nested column carries the same text the table shows.
-    let first = display.cell(0).unwrap();
+    let first = display.text(gewu_core::ViewRow(0)).unwrap().unwrap();
     assert!(text.contains(&first.replace('"', "\"\"")) || text.contains(first));
     let path = directory.path().join("nested.csv");
     doc.export(&[c0, c1], FileType::Csv)

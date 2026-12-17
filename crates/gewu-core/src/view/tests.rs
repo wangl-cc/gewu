@@ -47,16 +47,18 @@ fn unfiltered_and_unsorted_keep_zero_alloc_all_rows_across_operations() {
     );
     assert_eq!(
         unsorted
-            .format_column(c0, crate::ViewRow(0), 3)
+            .reader(c0)
             .unwrap()
-            .cell(0),
+            .text(crate::ViewRow(0))
+            .unwrap(),
         Some("0")
     );
     assert_eq!(
         unsorted
-            .format_column(c1, crate::ViewRow(0), 3)
+            .reader(c1)
             .unwrap()
-            .cell(1),
+            .text(crate::ViewRow(1))
+            .unwrap(),
         Some("odd")
     );
 

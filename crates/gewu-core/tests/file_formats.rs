@@ -1,3 +1,7 @@
+#[cfg(any(feature = "csv", feature = "xlsx"))]
+#[path = "common/display.rs"]
+mod display;
+
 use std::fs;
 
 use gewu_core::{Error, FileType, OpenOptions};
@@ -83,9 +87,9 @@ mod parquet {
         assert_eq!(dataset.n_rows(), 140_000);
         let id = dataset.column_id("id").unwrap();
         let view = dataset.unfiltered().unsorted();
-        let rows = view.format_column(id, ViewRow(139_998), 2).unwrap();
-        assert_eq!(rows.cell(0), Some("139998"));
-        assert_eq!(rows.cell(1), Some("139999"));
+        let mut rows = view.reader(id).unwrap();
+        assert_eq!(rows.text(ViewRow(139_998)).unwrap(), Some("139998"));
+        assert_eq!(rows.text(ViewRow(139_999)).unwrap(), Some("139999"));
     }
 
     #[test]
@@ -118,12 +122,10 @@ mod parquet {
         };
         assert_eq!(fields[0].data_type(), &DataType::Boolean);
         let view = dataset.unfiltered().unsorted();
-        let column = view
-            .format_column(dataset.column_id("flag").unwrap(), ViewRow(0), 3)
-            .unwrap();
-        assert_eq!(column.cell(0), Some("true"));
-        assert_eq!(column.cell(1), None);
-        assert_eq!(column.cell(2), Some("false"));
+        let mut column = view.reader(dataset.column_id("flag").unwrap()).unwrap();
+        assert_eq!(column.text(ViewRow(0)).unwrap(), Some("true"));
+        assert_eq!(column.text(ViewRow(1)).unwrap(), None);
+        assert_eq!(column.text(ViewRow(2)).unwrap(), Some("false"));
     }
 
     #[test]
@@ -156,7 +158,7 @@ mod parquet {
         assert_eq!(choices.null_count, 1);
         let view = rows.unsorted();
         assert_eq!(
-            view.format_column(missing, ViewRow(0), 1).unwrap().cell(0),
+            view.reader(missing).unwrap().text(ViewRow(0)).unwrap(),
             None
         );
         assert_eq!(
@@ -200,15 +202,13 @@ mod delimited {
             .unwrap();
         assert_eq!(doc.schema().field(0).data_type(), &DataType::Utf8);
         assert_eq!(doc.schema().field(1).data_type(), &DataType::Float64);
-        let segment = doc
-            .unfiltered()
-            .unsorted()
-            .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(0), 2)
-            .unwrap();
-        assert_eq!([segment.cell(0), segment.cell(1)], [
-            Some("9007199254740993"),
-            Some("1.5")
-        ]);
+        let view = doc.unfiltered().unsorted();
+        let mut reader = view.reader(ColumnId::from_raw(0)).unwrap();
+        assert_eq!(
+            reader.text(gewu_core::ViewRow(0)).unwrap(),
+            Some("9007199254740993")
+        );
+        assert_eq!(reader.text(gewu_core::ViewRow(1)).unwrap(), Some("1.5"));
     }
 
     #[test]
@@ -235,20 +235,21 @@ mod delimited {
             assert_eq!(doc.schema().field(1).data_type(), &DataType::Boolean);
             assert_eq!(doc.schema().field(2).data_type(), &DataType::Float64);
             let view = doc.unfiltered().unsorted();
-            let rows: Vec<_> = (0..4)
-                .map(|c| {
-                    view.format_column(ColumnId::from_raw(c), gewu_core::ViewRow(0), 2)
-                        .unwrap()
-                })
-                .collect();
-            assert_eq!(rows[0].cell(0), Some("7"));
-            assert_eq!(rows[1].cell(0), Some("true"));
-            assert_eq!(rows[2].cell(0), Some("1.25"));
+            let cell = |c, row| {
+                view.reader(ColumnId::from_raw(c))
+                    .unwrap()
+                    .text(gewu_core::ViewRow(row))
+                    .unwrap()
+                    .map(str::to_owned)
+            };
+            assert_eq!(cell(0, 0).as_deref(), Some("7"));
+            assert_eq!(cell(1, 0).as_deref(), Some("true"));
+            assert_eq!(cell(2, 0).as_deref(), Some("1.25"));
             assert_eq!(
-                rows[3].cell(0),
+                cell(3, 0).as_deref(),
                 Some(format!("雪{delimiter}\"quoted\"\nline").as_str())
             );
-            assert_eq!(rows[2].cell(1), None);
+            assert_eq!(cell(2, 1).as_deref(), None);
             assert_disabled_exports(&doc);
         }
     }
@@ -268,13 +269,13 @@ mod delimited {
             .unwrap();
         assert_eq!(doc.schema().field(0).data_type(), &DataType::Utf8);
         assert_eq!(doc.n_rows(), 70_001);
-        let rows = doc
-            .unfiltered()
-            .unsorted()
-            .format_column(ColumnId::from_raw(0), gewu_core::ViewRow(69_999), 2)
-            .unwrap();
-        assert_eq!(rows.cell(0), Some("1"));
-        assert_eq!(rows.cell(1), Some("late text"));
+        let view = doc.unfiltered().unsorted();
+        let mut reader = view.reader(ColumnId::from_raw(0)).unwrap();
+        assert_eq!(reader.text(gewu_core::ViewRow(69_999)).unwrap(), Some("1"));
+        assert_eq!(
+            reader.text(gewu_core::ViewRow(70_000)).unwrap(),
+            Some("late text")
+        );
     }
 
     #[test]
@@ -349,13 +350,7 @@ mod delimited {
             assert_eq!(reloaded.schema().field(1).name(), "id");
             let reloaded = reloaded.unfiltered().unsorted();
             for (exported, original) in [(c0, c1), (c1, c0)] {
-                assert_eq!(
-                    reloaded
-                        .format_column(exported, gewu_core::ViewRow(0), 2)
-                        .unwrap(),
-                    doc.format_column(original, gewu_core::ViewRow(0), 2)
-                        .unwrap()
-                );
+                crate::display::assert_same_column(&reloaded, exported, &doc, original);
             }
         }
         let empty = dataset
@@ -461,9 +456,10 @@ mod xlsx {
         assert_eq!(
             doc.unfiltered()
                 .unsorted()
-                .format_column(c1, gewu_core::ViewRow(0), 1)
+                .reader(c1)
                 .unwrap()
-                .cell(0),
+                .text(gewu_core::ViewRow(0))
+                .unwrap(),
             Some("雪\nline")
         );
         assert_disabled_exports(&doc);
@@ -478,14 +474,15 @@ mod xlsx {
         assert_eq!(raw.n_rows(), 2);
         assert_eq!(raw.schema().field(0).name(), "column_1");
         let view = raw.unfiltered().unsorted();
-        let (first, second) = (
-            view.format_column(c0, gewu_core::ViewRow(0), 2).unwrap(),
-            view.format_column(c1, gewu_core::ViewRow(0), 2).unwrap(),
-        );
-        assert_eq!(
-            [first.cell(0), second.cell(0), first.cell(1), second.cell(1)],
-            ["10.0", "20.0", "30.0", "40.0"].map(Some)
-        );
+        for (id, values) in [(c0, ["10.0", "30.0"]), (c1, ["20.0", "40.0"])] {
+            let mut reader = view.reader(id).unwrap();
+            for (row, value) in values.into_iter().enumerate() {
+                assert_eq!(
+                    reader.text(gewu_core::ViewRow(row as u64)).unwrap(),
+                    Some(value)
+                );
+            }
+        }
         assert_eq!(raw.metadata(), &FileMetadata::Xlsx {
             sheet: "Raw".into(),
             sheets: vec!["数据".into(), "Raw".into()]
@@ -538,13 +535,7 @@ mod xlsx {
             .unwrap();
         let reloaded = reloaded.unfiltered().unsorted();
         for (exported, original) in [(c0, c1), (c1, c2)] {
-            assert_eq!(
-                reloaded
-                    .format_column(exported, gewu_core::ViewRow(0), 2)
-                    .unwrap(),
-                doc.format_column(original, gewu_core::ViewRow(0), 2)
-                    .unwrap()
-            );
+            crate::display::assert_same_column(&reloaded, exported, &doc, original);
         }
         let empty = dataset
             .filter(&[ColumnFilter {

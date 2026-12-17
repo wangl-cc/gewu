@@ -13,14 +13,14 @@ use crate::{
 };
 
 mod analysis;
-mod column_segment;
 mod export;
 mod filter;
 mod find;
 mod reader;
+mod rows;
 mod selection;
-pub use column_segment::{FormattedColumnSegment, SourceRow, ViewRow};
 pub use reader::{ColumnReader, Preview};
+pub use rows::{SourceRow, ViewRow};
 pub(crate) use selection::FilterSelection;
 
 /// Immutable snapshot of filters applied to a [`Dataset`].

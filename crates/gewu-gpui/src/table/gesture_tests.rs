@@ -116,16 +116,12 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
                 }
                 for (laid, painted) in frame.layout.columns.iter().zip(frame.columns) {
                     let column = &laid.column;
-                    let values = view
-                        .format_column(
-                            t.data.columns[*column].id,
-                            gewu_core::ViewRow(rows.start),
-                            count,
-                        )
-                        .unwrap();
+                    let mut reader = view.reader(t.data.columns[*column].id).unwrap();
                     assert_eq!(painted.cells.len(), count as usize);
                     for (offset, cell) in painted.cells.iter().enumerate() {
-                        let value = values.cell(offset as u32);
+                        let value = reader
+                            .text(gewu_core::ViewRow(rows.start + offset as u64))
+                            .unwrap();
                         assert_eq!(cell.missing, value.is_none());
                         assert_eq!(cell.text.as_ref(), value.unwrap_or("null"));
                     }

@@ -8,11 +8,9 @@ use crate::{
 };
 
 fn names(doc: &Arc<OrderedView>) -> Vec<String> {
-    let segment = doc
-        .format_column(ColumnId::from_raw(0), crate::ViewRow(0), 100)
-        .unwrap();
-    (0..segment.row_count())
-        .map(|r| segment.cell(r).unwrap().to_string())
+    let mut reader = doc.reader(ColumnId::from_raw(0)).unwrap();
+    (0..doc.row_count())
+        .map(|r| reader.text(crate::ViewRow(r)).unwrap().unwrap().to_owned())
         .collect()
 }
 
@@ -391,9 +389,10 @@ fn dates_format_parse_and_filter() {
     let initial = dataset.unfiltered().unsorted();
     assert_eq!(
         initial
-            .format_column(c1, crate::ViewRow(1), 1)
+            .reader(c1)
             .unwrap()
-            .cell(0)
+            .text(crate::ViewRow(1))
+            .unwrap()
             .unwrap(),
         "2024-01-02"
     );
@@ -409,9 +408,10 @@ fn dates_format_parse_and_filter() {
 
     assert_eq!(
         initial
-            .format_column(c2, crate::ViewRow(0), 1)
+            .reader(c2)
             .unwrap()
-            .cell(0)
+            .text(crate::ViewRow(0))
+            .unwrap()
             .unwrap(),
         "2024-01-01T09:00:00Z"
     );

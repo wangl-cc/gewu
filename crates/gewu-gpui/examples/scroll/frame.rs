@@ -163,16 +163,11 @@ impl Grid {
         };
         let mut checked = 0;
         for (index, &(left, right)) in self.columns.iter().enumerate() {
-            let cells = source.format_column(
-                ColumnId::from_raw(index as u32),
-                gewu_core::ViewRow(first),
-                count,
-            )?;
-            if cells.row_count() != count {
-                return Err("requested row lies beyond source data".into());
-            }
+            let mut reader = source.reader(ColumnId::from_raw(index as u32))?;
             for offset in 0..count {
-                let expected = cells.cell(offset).unwrap_or("null");
+                let expected = reader
+                    .text(gewu_core::ViewRow(first + u64::from(offset)))?
+                    .unwrap_or("null");
                 if expected.trim().is_empty() {
                     continue;
                 }
