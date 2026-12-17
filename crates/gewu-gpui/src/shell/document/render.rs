@@ -61,12 +61,8 @@ impl Document {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let colors = crate::theme::GewuPalette::get(cx);
-        let (items, summaries) = table.update(cx, |table, cx| {
-            (
-                table.status_items(cx),
-                table.condition_summaries(window, cx),
-            )
-        });
+        let items = table.read(cx).status_items(cx);
+        let summaries = TableView::condition_summaries(table, window, cx);
         let tabs = self.worksheet_tabs.clone();
         let status = div()
             .min_w_0()

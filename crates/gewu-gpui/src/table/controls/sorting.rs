@@ -47,17 +47,17 @@ impl TableView {
     }
 
     fn sort_choice(
-        &self,
+        table: &Entity<Self>,
         priority: Option<usize>,
         options: Vec<Choice<ColumnId>>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
         let replacing = priority
-            .and_then(|i| self.data.requested_query().sorts.get(i))
+            .and_then(|i| table.read(cx).data.requested_query().sorts.get(i))
             .map(|rule| rule.column);
 
-        let pick = cx.listener(move |t, selected: &ColumnId, _, cx| {
+        let pick = window.listener_for(table, move |t, selected: &ColumnId, _, cx| {
             t.edit_sort(
                 SortEdit::Choose {
                     priority,
@@ -86,15 +86,16 @@ impl TableView {
 
     /// One rule's row: dragging, the context menu and the keyboard reorder it.
     fn sort_rule(
-        &self,
+        table: &Entity<Self>,
         index: usize,
         column: &gewu_core::ColumnInfo,
-        cx: &mut Context<Self>,
+        window: &Window,
+        cx: &App,
     ) -> base::ObservedElement<Stateful<Div>> {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
         let payload = ColumnDrag {
-            document: cx.entity_id(),
+            document: table.entity_id(),
             order: Order::Sorting,
             index,
             id,
@@ -109,7 +110,7 @@ impl TableView {
             .gap_1()
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(move |t, event: &MouseDownEvent, window, cx| {
+                window.listener_for(table, move |t, event: &MouseDownEvent, window, cx| {
                     let Some(at) = t
                         .data
                         .requested_query()
@@ -142,36 +143,47 @@ impl TableView {
             .drag_over::<ColumnDrag>(move |style, drag, _, _| {
                 payload.insertion_indicator(style, drag, colors.accent_ink)
             })
-            .on_drop(cx.listener(move |t, drag: &ColumnDrag, _, cx| {
-                if drag.document != cx.entity_id() || drag.order != Order::Sorting {
-                    return;
-                }
-                t.edit_sort(
-                    SortEdit::MoveTo {
-                        column: drag.id,
-                        target: id,
-                    },
-                    cx,
-                );
-            }))
+            .on_drop(
+                window.listener_for(table, move |t, drag: &ColumnDrag, _, cx| {
+                    if drag.document != cx.entity_id() || drag.order != Order::Sorting {
+                        return;
+                    }
+                    t.edit_sort(
+                        SortEdit::MoveTo {
+                            column: drag.id,
+                            target: id,
+                        },
+                        cx,
+                    );
+                }),
+            )
             .key_context(context::RULE)
-            .on_action(cx.listener(move |t, _: &MoveRuleEarlier, _, cx| t.move_sort(id, -1, cx)))
-            .on_action(cx.listener(move |t, _: &MoveRuleLater, _, cx| t.move_sort(id, 1, cx)))
+            .on_action(
+                window.listener_for(table, move |t, _: &MoveRuleEarlier, _, cx| {
+                    t.move_sort(id, -1, cx)
+                }),
+            )
+            .on_action(
+                window.listener_for(table, move |t, _: &MoveRuleLater, _, cx| {
+                    t.move_sort(id, 1, cx)
+                }),
+            )
     }
 
     /// The sort editor. It opens without any rules so the first can be added.
     pub(super) fn sort_summary(
-        &self,
+        table: &Entity<Self>,
         focus: &FocusHandle,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
-        let sorts = &self.data.requested_query().sorts;
-        let choices = self.sort_choices();
+        let state = table.read(cx);
+        let sorts = state.data.requested_query().sorts.clone();
+        let choices = state.sort_choices();
         let mut panel =
             container::list_popover("sort-summary", "Sort", focus, window, cx).w(SUMMARY_WIDTH);
         // Keep editing the latest request while the grid and counts show the applied view.
-        if *sorts != self.data.applied_query().sorts {
+        if sorts != state.data.applied_query().sorts {
             let label = "Sort changes pending";
             panel = panel.child(
                 div()
@@ -189,7 +201,14 @@ impl TableView {
         }
         for (index, sort) in sorts.iter().enumerate() {
             let id = sort.column;
-            let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
+            let Some(column) = table
+                .read(cx)
+                .data
+                .columns
+                .iter()
+                .find(|c| c.id == id)
+                .cloned()
+            else {
                 continue;
             };
             let raw = id.into_raw() as usize;
@@ -200,9 +219,17 @@ impl TableView {
                 (IconName::ArrowUp, "Ascending, sort descending")
             };
             panel = panel.child(
-                self.sort_rule(index, column, cx)
-                    .child(self.sort_handle(index, sorts.len(), column, window, cx))
-                    .child(div().flex_1().min_w_0().child(self.sort_choice(
+                Self::sort_rule(table, index, &column, window, cx)
+                    .child(Self::sort_handle(
+                        table,
+                        index,
+                        sorts.len(),
+                        &column,
+                        window,
+                        cx,
+                    ))
+                    .child(div().flex_1().min_w_0().child(Self::sort_choice(
+                        table,
                         Some(index),
                         choices.options(Some(id)),
                         window,
@@ -210,11 +237,9 @@ impl TableView {
                     )))
                     .child(
                         compact::icon_button(("sort-direction", raw), label, direction, cx)
-                            .on_click(
-                                cx.listener(move |t, _, _, cx| {
-                                    t.set_direction(id, !descending, cx)
-                                }),
-                            ),
+                            .on_click(window.listener_for(table, move |t, _, _, cx| {
+                                t.set_direction(id, !descending, cx)
+                            })),
                     )
                     .child(
                         compact::icon_button(
@@ -223,26 +248,41 @@ impl TableView {
                             IconName::X,
                             cx,
                         )
-                        .on_click(cx.listener(move |t, _, w, cx| {
-                            t.edit_sort(SortEdit::Remove(id), cx);
-                            let emptied = t.data.requested_query().sorts.is_empty();
-                            t.summary_edited(emptied, w, cx);
-                        })),
+                        .on_click(window.listener_for(
+                            table,
+                            move |t, _, w, cx| {
+                                t.edit_sort(SortEdit::Remove(id), cx);
+                                let emptied = t.data.requested_query().sorts.is_empty();
+                                t.summary_edited(emptied, w, cx);
+                            },
+                        )),
                     ),
             );
         }
         if sorts.is_empty() {
             return panel
-                .child(self.sort_choice(None, choices.options(None), window, cx))
+                .child(Self::sort_choice(
+                    table,
+                    None,
+                    choices.options(None),
+                    window,
+                    cx,
+                ))
                 .into_any_element();
         }
         panel
             .child(compact::separator(window, cx))
-            .child(self.sort_choice(None, choices.options(None), window, cx))
+            .child(Self::sort_choice(
+                table,
+                None,
+                choices.options(None),
+                window,
+                cx,
+            ))
             .child(
                 compact::row_button("clear-sorts", "Clear All Sorting", cx)
                     .child("Clear All Sorting")
-                    .on_click(cx.listener(|t, _, w, cx| {
+                    .on_click(window.listener_for(table, |t, _, w, cx| {
                         t.edit_sort(SortEdit::Clear, cx);
                         t.summary_edited(true, w, cx);
                     })),
@@ -252,12 +292,12 @@ impl TableView {
 
     /// A rule's priority, adjustable by dragging its row and by assistive technology.
     fn sort_handle(
-        &self,
+        table: &Entity<Self>,
         index: usize,
         rules: usize,
         column: &gewu_core::ColumnInfo,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
@@ -295,7 +335,7 @@ impl TableView {
             (AccessibleAction::Increment, -1),
             (AccessibleAction::Decrement, 1),
         ] {
-            let table = cx.weak_entity();
+            let table = table.downgrade();
             handle = handle.on_a11y_action(action, move |_, _, cx| {
                 _ = table.update(cx, |t, cx| t.move_sort(id, step, cx));
             });

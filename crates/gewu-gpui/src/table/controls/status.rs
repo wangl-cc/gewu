@@ -95,36 +95,36 @@ impl TableView {
     /// Status-bar triggers for the applied filter and sort summaries. The sort summary also
     /// opens from the menu before any rule exists, with a trigger for as long as it stays open.
     pub(crate) fn condition_summaries(
-        &self,
+        table: &Entity<Self>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> Vec<AnyElement> {
-        let applied = self.data.applied_query();
+        let state = table.read(cx);
+        let applied = state.data.applied_query();
+        let sorting = state.summary_focus(Summary::Sorts).is_some();
         [
             (Summary::Filters, applied.filters.len()),
             (Summary::Sorts, applied.sorts.len()),
         ]
         .into_iter()
-        .filter(|(summary, count)| {
-            *count > 0 || (*summary == Summary::Sorts && self.summary_focus(*summary).is_some())
-        })
-        .map(|(summary, count)| self.condition_summary(summary, count, window, cx))
+        .filter(|(summary, count)| *count > 0 || (*summary == Summary::Sorts && sorting))
+        .map(|(summary, count)| Self::condition_summary(table, summary, count, window, cx))
         .collect()
     }
 
     fn condition_summary(
-        &self,
+        table: &Entity<Self>,
         summary: Summary,
         count: usize,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
-        let focus = self.summary_focus(summary);
+        let focus = table.read(cx).summary_focus(summary).cloned();
         let open = focus.is_some();
-        let content = focus.map(|focus| match summary {
-            Summary::Filters => self.filter_summary(focus, window, cx),
-            Summary::Sorts => self.sort_summary(focus, window, cx),
+        let content = focus.as_ref().map(|focus| match summary {
+            Summary::Filters => table.read(cx).filter_summary(table, focus, window, cx),
+            Summary::Sorts => Self::sort_summary(table, focus, window, cx),
         });
         let (id, noun, mark) = match summary {
             Summary::Filters => (
@@ -149,10 +149,10 @@ impl TableView {
             .anchor(Anchor::BottomRight)
             .offset(px(4.))
             .open(open)
-            .overlay_closable(self.controls.menu().is_none())
-            .when_some(focus, |popup, focus| popup.track_focus(focus))
+            .overlay_closable(table.read(cx).controls.menu().is_none())
+            .when_some(focus.as_ref(), |popup, focus| popup.track_focus(focus))
             .trigger(crate::ui::status_trigger(id, mark, label, open, cx))
-            .on_open_change(cx.listener(move |t, open: &bool, w, cx| {
+            .on_open_change(window.listener_for(table, move |t, open: &bool, w, cx| {
                 if *open {
                     let panel = match summary {
                         Summary::Filters => Panel::Filters,
@@ -180,9 +180,10 @@ impl TableView {
 
     fn filter_summary(
         &self,
+        table: &Entity<Self>,
         focus: &FocusHandle,
         window: &Window,
-        cx: &mut Context<Self>,
+        cx: &App,
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut panel =
@@ -219,14 +220,16 @@ impl TableView {
                     .text_color(colors.muted_foreground)
                     .child(description),
             )
-            .on_click(cx.listener(move |t, _, w, cx| t.edit_summarized_filter(id, w, cx)));
+            .on_click(window.listener_for(table, move |t, _, w, cx| {
+                t.edit_summarized_filter(id, w, cx)
+            }));
             let clear = compact::icon_button(
                 ("clear-filter", raw),
                 format!("Clear filter on {}", column.name),
                 IconName::X,
                 cx,
             )
-            .on_click(cx.listener(move |t, _, w, cx| {
+            .on_click(window.listener_for(table, move |t, _, w, cx| {
                 t.set_filter(id, None, cx);
                 let emptied = t.data.requested_query().filters.is_empty();
                 t.summary_edited(emptied, w, cx);
@@ -245,7 +248,7 @@ impl TableView {
             panel = panel.child(compact::separator(window, cx)).child(
                 compact::row_button("clear-all-filters", "Clear All Filters", cx)
                     .child("Clear All Filters")
-                    .on_click(cx.listener(|t, _, w, cx| {
+                    .on_click(window.listener_for(table, |t, _, w, cx| {
                         t.clear_filters(cx);
                         t.summary_edited(true, w, cx);
                     })),
