@@ -9,7 +9,7 @@ use crate::{actions::EditSort, platform::RecentDocuments, preferences::Preferenc
 
 fn with_document(json: &str, run: impl FnOnce(&mut VisualTestContext, &TestAppContext)) {
     let app = TestAppContext::single();
-    let handle = app.update(|cx| {
+    let (handle, _) = crate::ui_fixture::open_window(&app, |cx| {
         gpui_kit::init(cx);
         let problems = super::install(&serde_json::from_str(json).unwrap(), cx);
         assert!(problems.is_empty(), "{problems:?}");
@@ -20,7 +20,7 @@ fn with_document(json: &str, run: impl FnOnce(&mut VisualTestContext, &TestAppCo
         let (_, events) = async_channel::unbounded();
         shell::install_file_actions(RecentDocuments::session(), events, cx);
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/workflow.csv");
-        shell::open_document_with_size(path, None, cx).unwrap().0
+        shell::open_document_with_size(path, None, cx)
     });
     let mut ui = VisualTestContext::from_window(handle, &app);
     ui.run_until_parked();

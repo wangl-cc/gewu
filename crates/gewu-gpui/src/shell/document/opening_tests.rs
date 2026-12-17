@@ -1,4 +1,4 @@
-use std::fs;
+use std::{cell::Cell, fs, rc::Rc};
 
 use gpui_kit::{
     Entity, ExternalPaths, FileDropEvent, InputEvent, VisualTestContext, point, px,
@@ -11,11 +11,14 @@ use crate::shell::{Documents, ImportOptions, OpenFiles, import::Load};
 #[test]
 fn linux_startup_error_stays_visible_until_dismissed() {
     let session = Session::on(gpui_kit::OperatingSystem::Linux);
+    let quit = Rc::new(Cell::new(false));
     session.app.update(|cx| {
+        let quit = quit.clone();
+        cx.on_action(move |_: &crate::shell::Quit, _| quit.set(true));
         crate::shell::report_window_error("File chooser portal unavailable", cx);
-        crate::shell::quit_if_windowless(cx);
     });
     session.app.run_until_parked();
+    assert!(!quit.get());
     let handle = session.app.read(|cx| {
         assert_eq!(cx.windows().len(), 1);
         cx.windows()[0]
@@ -35,8 +38,6 @@ fn linux_startup_error_stays_visible_until_dismissed() {
 
 #[test]
 fn cancelling_open_quits_only_when_there_is_no_desktop_window_or_menu_bar() {
-    use std::{cell::Cell, rc::Rc};
-
     use gpui_kit::OperatingSystem::{Linux, Mac, Windows};
 
     for (os, has_document, quits) in [
@@ -60,6 +61,30 @@ fn cancelling_open_quits_only_when_there_is_no_desktop_window_or_menu_bar() {
         session.app.run_until_parked();
         assert_eq!(quit.get(), quits, "{os:?}, has_document={has_document}");
     }
+}
+
+#[test]
+fn repeated_open_requests_share_the_pending_window_and_allow_reopening_after_close() {
+    let session = Session::on(gpui_kit::OperatingSystem::Windows);
+    let path = fixture("multi-sheet.xlsx");
+    let quit = Rc::new(Cell::new(false));
+    session.app.update(|cx| {
+        let quit = quit.clone();
+        cx.on_action(move |_: &crate::shell::Quit, _| quit.set(true));
+        crate::shell::open_paths(vec![path.clone(), path.clone()], cx);
+        crate::shell::open_paths(vec![path.clone()], cx);
+        assert!(cx.global::<Documents>().has_open_window(cx));
+        crate::shell::quit_if_windowless(cx);
+    });
+    session.app.run_until_parked();
+    assert!(!quit.get());
+    assert_eq!(session.app.windows().len(), 1);
+    let (_, mut first) = session.viewer(0);
+    first.update(|window, _| window.remove_window());
+    session.app.run_until_parked();
+    assert!(session.app.windows().is_empty());
+    session.open(vec![path]);
+    assert_eq!(session.app.windows().len(), 1);
 }
 
 #[test]

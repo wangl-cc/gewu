@@ -11,12 +11,13 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     let cx = TestAppContext::single();
     let snapshot = dataset();
     let columns = snapshot.dataset().column_infos();
-    let (handle, inspector) = cx.update(|cx| {
+    let (handle, inspector) = crate::ui_fixture::open_window(&cx, |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(options(), cx, |_, cx| {
-            cx.new(|cx| Inspector::new(snapshot.clone(), columns.clone(), cx))
+        let snapshot = snapshot.clone();
+        let columns = columns.clone();
+        gpui_kit::open_window(options(), cx, move |_, cx| {
+            cx.new(|cx| Inspector::new(snapshot, columns, cx))
         })
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, &cx);
     settle(&mut ui);
@@ -55,16 +56,15 @@ fn inspector_bins_expose_the_same_interval_and_count_as_their_hover_labels() {
     let cx = TestAppContext::single();
     let snapshot = dataset();
     let columns = snapshot.dataset().column_infos();
-    let (handle, _) = cx.update(|cx| {
+    let (handle, _) = crate::ui_fixture::open_window(&cx, |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(options(), cx, |_, cx| {
+        gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
                 let mut panel = Inspector::new(snapshot, columns.clone(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })
         })
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, &cx);
     settle(&mut ui);
@@ -83,12 +83,11 @@ fn chart_with_duplicate_columns(app: &TestAppContext) -> VisualTestContext {
     write!(file, "Source row,Source row\n11,22\n33,44\n").unwrap();
     let snapshot = AppliedView::new(Arc::new(gewu_core::Dataset::open(file.path()).unwrap()));
     let columns = snapshot.dataset().column_infos();
-    let (handle, _inspector) = app.update(|cx| {
+    let (handle, _inspector) = crate::ui_fixture::open_window(app, |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(options(), cx, |_, cx| {
+        gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| Inspector::new(snapshot, columns, cx))
         })
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, app);
     settle(&mut ui);
@@ -178,16 +177,15 @@ fn column_inspector_aligns_picker_full_width_and_omits_redundant_storage() {
     let cx = TestAppContext::single();
     let snapshot = dataset();
     let columns = snapshot.dataset().column_infos();
-    let (handle, _) = cx.update(|cx| {
+    let (handle, _) = crate::ui_fixture::open_window(&cx, |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(options(), cx, |_, cx| {
+        gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
                 let mut panel = Inspector::new(snapshot, columns.clone(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })
         })
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, &cx);
     settle(&mut ui);

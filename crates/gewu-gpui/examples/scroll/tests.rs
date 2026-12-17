@@ -22,14 +22,14 @@ fn retina_grid_fits_inside_a_whole_point_window() {
         os: OperatingSystem::Mac,
         target: PlatformTarget::Native,
     });
-    let (handle, driver) = app.update(|cx| {
+    let opening = app.update(|cx| {
         gewu_gpui::examples::init(cx);
         let bounds = Bounds::new(Point::default(), size(px(1280.), px(866.)));
         Document::open_window(path, Some(bounds), cx, |document, _, cx| {
             cx.new(|_| Driver::new(document, 150, Duration::from_secs(1)))
         })
-        .unwrap()
     });
+    let (handle, driver) = app.foreground_executor.block_test(opening).unwrap();
     let mut ui = VisualTestContext::from_window(handle, &app);
     ui.simulate_scale_factor_change(2.);
     ui.run_until_parked();

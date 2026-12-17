@@ -16,6 +16,7 @@ parquet = { version = "60.2", default-features = false, features = ["arrow", "sn
 thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 gewu-core = { path = "crates/gewu-core" }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["component", "assets", "x11"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

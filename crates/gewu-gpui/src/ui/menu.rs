@@ -69,15 +69,6 @@ pub(crate) fn sized(menu: impl IntoElement) -> impl IntoElement {
 
 struct MenuRows(AnyElement);
 
-#[cfg(not(feature = "gpui-fast"))]
-impl IntoElement for MenuRows {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for MenuRows {
     type PrepaintState = ();
     type RequestLayoutState = ();

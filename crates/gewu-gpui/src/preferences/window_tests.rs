@@ -12,6 +12,30 @@ fn open_settings(app: &TestAppContext) -> VisualTestContext {
 }
 
 #[test]
+fn settings_reuses_a_pending_window_and_reopens_after_close() {
+    let app = TestAppContext::single();
+    app.update(|cx| {
+        gpui_kit::init(cx);
+        super::open(cx);
+        super::open(cx);
+    });
+    app.run_until_parked();
+    let [handle] = app.windows()[..] else {
+        panic!("expected a single settings window")
+    };
+    let mut settings = VisualTestContext::from_window(handle, &app);
+    settings.update(|_, cx| super::open(cx));
+    app.run_until_parked();
+    assert_eq!(app.windows(), [handle]);
+    settings.update(|window, _| window.remove_window());
+    app.run_until_parked();
+    assert!(app.windows().is_empty());
+    app.update(super::open);
+    app.run_until_parked();
+    assert_eq!(app.windows().len(), 1);
+}
+
+#[test]
 fn tab_reaches_the_first_control_as_soon_as_settings_opens() {
     let app = TestAppContext::single();
     let mut settings = open_settings(&app);

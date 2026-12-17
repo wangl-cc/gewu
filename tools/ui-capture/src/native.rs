@@ -55,6 +55,7 @@ async fn capture_window(
 ) -> Result<Report> {
     let doc = cx
         .update(|cx| capture::open_document(dataset, Some(size(px(1050.), px(660.))), cx))
+        .await
         .context("open the native sample window")?;
     cx.update(|cx| cx.activate(false));
     let deadline = Instant::now() + Duration::from_secs(20);

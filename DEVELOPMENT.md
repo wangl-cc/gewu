@@ -9,7 +9,7 @@ cargo run --locked -p gewu-gpui -- path/to/data.parquet
 cargo build --locked --release -p gewu-gpui
 ```
 
-The default app uses gpui-fast. To build the gpui-pre backend, pass `--no-default-features` to the app's command. Run without a file argument to use the file picker.
+The default app uses gpui-fast. To build with upstream GPUI instead, pass `--no-default-features --features gpui-pre` to the app's command. Run without a file argument to use the file picker.
 
 ## Test and lint
 
@@ -17,8 +17,8 @@ The default app uses gpui-fast. To build the gpui-pre backend, pass `--no-defaul
 cargo test --locked --workspace
 cargo test --locked -p gewu-gpui --example scroll
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
-cargo build --locked -p gewu-gpui --no-default-features --bin gewu-gpui
+cargo clippy --locked -p gewu-gpui --no-default-features --features gpui-pre --all-targets -- -D warnings
+cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre --bin gewu-gpui
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check

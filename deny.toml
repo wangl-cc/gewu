@@ -28,6 +28,10 @@ allow = [
   "Unicode-3.0",
   "Zlib",
 ]
+exceptions = [
+  # gpui-component uses notify, which hashes file contents with xxhash-rust.
+  { crate = "xxhash-rust", allow = ["BSL-1.0"] },
+]
 
 [sources]
 unknown-registry = "deny"

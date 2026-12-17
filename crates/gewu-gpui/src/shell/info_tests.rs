@@ -26,11 +26,12 @@ fn copy_path_uses_the_complete_location_in_a_compact_info_window() {
     std::fs::write(&path, "value\n1\n").unwrap();
     let data = Dataset::open(&path).unwrap();
     let path = dunce::canonicalize(path).unwrap().display().to_string();
-    let window = app.update(|cx| {
+    app.update(|cx| {
         gpui_kit::init(cx);
         open(&data, cx);
-        cx.windows()[0]
     });
+    app.run_until_parked();
+    let window = app.windows()[0];
     let mut ui = VisualTestContext::from_window(window, &app);
     ui.run_until_parked();
     ui.update(|w, cx| {

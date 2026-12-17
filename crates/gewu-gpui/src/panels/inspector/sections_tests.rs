@@ -18,9 +18,9 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
         let snapshot = AppliedView::new(Arc::new(gewu_core::Dataset::open(&path).unwrap()));
         let columns = snapshot.dataset().column_infos();
         let app = TestAppContext::single();
-        let (window, _) = app.update(|cx| {
+        let (window, _) = crate::ui_fixture::open_window(&app, |cx| {
             gpui_kit::init(cx);
-            gpui_kit::open_window(Default::default(), cx, |_, cx| {
+            gpui_kit::open_window(Default::default(), cx, move |_, cx| {
                 cx.new(|cx| {
                     let mut panel = Inspector::new(snapshot, columns.clone(), cx);
                     panel.y = Some(columns[1].id);
@@ -29,7 +29,6 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
                     panel
                 })
             })
-            .unwrap()
         });
         let mut ui = VisualTestContext::from_window(window, &app);
         ui.run_until_parked();

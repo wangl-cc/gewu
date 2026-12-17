@@ -36,10 +36,15 @@ pub fn run<V: Render>(
         cx.set_activation_policy(ActivationPolicy::Regular);
         cx.activate(true);
         let bounds = size.map(|size| Bounds::centered(None, size, cx));
-        match Document::open_window(path, bounds, cx, host) {
-            Ok(_) => cx.activate(true),
-            Err(error) => fail(error, cx),
-        }
+        let opening = Document::open_window(path, bounds, cx, host);
+        cx.spawn(async move |cx| {
+            let result = opening.await;
+            cx.update(|cx| match result {
+                Ok(_) => cx.activate(true),
+                Err(error) => fail(error, cx),
+            });
+        })
+        .detach();
     });
     FAILURE
         .get()

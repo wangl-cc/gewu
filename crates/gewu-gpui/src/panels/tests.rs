@@ -91,17 +91,18 @@ fn open_filter_editor(
 ) -> (VisualTestContext, Submissions) {
     let submitted = Rc::new(RefCell::new(None));
     let events = submitted.clone();
-    let (handle, subscription) = app.update(|cx| {
-        let (handle, editor) = gpui_kit::open_window(options(), cx, |w, cx| {
-            cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter, w, cx))
+    let (handle, editor) = crate::ui_fixture::open_window(app, |cx| {
+        let requested_filter = requested_filter.cloned();
+        gpui_kit::open_window(options(), cx, move |w, cx| {
+            cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter.as_ref(), w, cx))
         })
-        .unwrap();
-        let subscription = cx.subscribe(&editor, move |_, ev, _| {
+    });
+    let subscription = app.update(|cx| {
+        cx.subscribe(&editor, move |_, ev, _| {
             if let FilterEvent::Apply(id, filter) = ev {
                 *events.borrow_mut() = Some((*id, filter.clone()));
             }
-        });
-        (handle, subscription)
+        })
     });
     let mut ui = VisualTestContext::from_window(handle, app);
     settle(&mut ui);

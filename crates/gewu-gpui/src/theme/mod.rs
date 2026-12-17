@@ -11,6 +11,11 @@ pub(crate) mod palettes;
 pub(crate) const DISABLED_OPACITY: f32 = 0.45;
 
 pub(crate) fn tabular_digits() -> FontFeatures {
+    #[cfg(feature = "gpui-fast")]
+    static DIGITS: std::sync::LazyLock<FontFeatures> = std::sync::LazyLock::new(|| {
+        FontFeatures::new([(FontFeatureTag::expect_valid(*b"tnum"), 1)])
+    });
+    #[cfg(not(feature = "gpui-fast"))]
     static DIGITS: std::sync::LazyLock<FontFeatures> =
         std::sync::LazyLock::new(|| FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])));
     DIGITS.clone()

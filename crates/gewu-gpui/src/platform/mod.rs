@@ -57,10 +57,7 @@ pub(crate) fn window_options(cx: &mut App) -> WindowOptions {
 
 fn sized_window(width: f32, height: f32, cx: &mut App) -> WindowOptions {
     let size = size(px(width), px(height));
-    #[cfg(feature = "gpui-fast")]
     let bounds = WindowBounds::centered(None, size, cx);
-    #[cfg(not(feature = "gpui-fast"))]
-    let bounds = WindowBounds::centered(size, cx);
     WindowOptions {
         window_bounds: Some(bounds),
         app_id: (cx.platform_info().os == OperatingSystem::Linux).then(|| "cc.loongw.Gewu".into()),
@@ -77,13 +74,13 @@ pub(crate) fn open_utility_window(
     title: &str,
     width: f32,
     height: f32,
-    content: impl Into<AnyView>,
+    content: AnyView,
     cx: &mut App,
-) -> Result<AnyWindowHandle> {
-    let content = content.into();
+) -> impl Future<Output = Result<AnyWindowHandle>> + use<> {
+    let title = title.to_owned();
     let options = sized_window(width, height, cx);
-    let (window, _) = gpui_kit::open_window(options, cx, |window, cx| {
-        window.set_window_title(title);
+    let opening = gpui_kit::open_window(options, cx, move |window, cx| {
+        window.set_window_title(&title);
         cx.new(|cx| {
             follow_appearance(window, cx);
             let focus = cx.focus_handle();
@@ -96,8 +93,48 @@ pub(crate) fn open_utility_window(
                 }),
             }
         })
-    })?;
-    Ok(window)
+    });
+    async move { opening.await.map(|(handle, _)| handle) }
+}
+
+// Key the window by the content type. GPUI Kit wraps every view in the same Root.
+enum Singleton<V> {
+    Opening(std::marker::PhantomData<V>),
+    Open(AnyWindowHandle),
+}
+impl<V: 'static> Global for Singleton<V> {}
+
+pub(crate) fn show_singleton_window<V: Render>(
+    title: &'static str,
+    width: f32,
+    height: f32,
+    content: impl FnOnce(&mut App) -> Entity<V>,
+    cx: &mut App,
+    on_error: impl FnOnce(String, &mut App) + 'static,
+) {
+    match cx.try_global::<Singleton<V>>() {
+        Some(Singleton::Opening(_)) => return,
+        Some(Singleton::Open(handle)) if cx.windows().contains(handle) => {
+            // A command sent by this very window cannot borrow it again.
+            // Its presence in the window list is enough to establish identity.
+            let _ = (*handle).update(cx, |_, window, _| window.activate_window());
+            return;
+        }
+        _ => {}
+    }
+    cx.set_global(Singleton::<V>::Opening(std::marker::PhantomData));
+    let opening = open_utility_window(title, width, height, content(cx).into(), cx);
+    cx.spawn(async move |cx| {
+        let result = opening.await;
+        cx.update(|cx| match result {
+            Ok(handle) => cx.set_global(Singleton::<V>::Open(handle)),
+            Err(error) => {
+                cx.remove_global::<Singleton<V>>();
+                on_error(error.to_string(), cx);
+            }
+        });
+    })
+    .detach();
 }
 
 struct UtilityWindow {

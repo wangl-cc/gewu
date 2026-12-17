@@ -67,8 +67,11 @@ impl CaptureSession {
         let idle: AnyWindowHandle = app
             .open_window(size(px(1.), px(1.)), |_, cx| cx.new(|_| IdleWindow))?
             .into();
+        let opening =
+            app.update(|cx| capture::open_document(dataset.to_path_buf(), window_size, cx));
         let doc = app
-            .update(|cx| capture::open_document(dataset.to_path_buf(), window_size, cx))
+            .foreground_executor()
+            .block_test(opening)
             .context("open document window")?;
         let active_handle = doc.window;
 
@@ -234,6 +237,7 @@ impl CaptureSession {
     pub fn open_settings(&mut self) -> Result<()> {
         let before = self.app.update(|cx| cx.windows());
         self.app.update(capture::open_settings);
+        self.app.run_until_parked();
         let handle = match self.settings {
             Some(handle) => handle,
             None => {

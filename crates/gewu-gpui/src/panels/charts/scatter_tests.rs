@@ -57,9 +57,10 @@ fn hovering_the_plotted_position_reads_the_original_row_and_exact_text() {
         ],
     });
     let app = TestAppContext::single();
-    let (handle, chart) = app.update(|cx| {
+    let (handle, chart) = crate::ui_fixture::open_window(&app, |cx| {
         gpui_kit::init(cx);
         crate::keymap::init(cx);
+        let sample = sample.clone();
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -69,19 +70,12 @@ fn hovering_the_plotted_position_reads_the_original_row_and_exact_text() {
                 ..Default::default()
             },
             cx,
-            |_, cx| {
+            move |_, cx| {
                 cx.new(|cx| {
-                    ScatterChart::new(
-                        sample.clone(),
-                        AxisScale::Linear,
-                        AxisScale::Linear,
-                        true,
-                        cx,
-                    )
+                    ScatterChart::new(sample, AxisScale::Linear, AxisScale::Linear, true, cx)
                 })
             },
         )
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, &app);
     ui.update(|w, cx| w.render_frame(cx));

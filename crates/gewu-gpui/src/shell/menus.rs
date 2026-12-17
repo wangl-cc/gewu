@@ -218,7 +218,7 @@ fn populate(
                 ..
             } => {
                 let enabled = !disabled
-                    && (window.is_action_available_in(&**action, focus)
+                    && (window.is_action_available_in(&**action, focus, cx)
                         || cx.is_action_available(&**action));
                 let shortcut = ui::menu::shortcut(action.as_ref(), focus, window);
                 popup.item(

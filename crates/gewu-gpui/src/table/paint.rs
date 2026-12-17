@@ -341,12 +341,13 @@ fn fit_line(
     if line.width <= width {
         return (line, text.len());
     }
-    let Some(end) = system
+    let Some(removed) = system
         .line_wrapper(run.font.clone(), font_size)
-        .should_truncate_line(text, width.max(px(0.)), "…", TruncateFrom::End)
+        .truncation_range(text, width.max(px(0.)), "…", TruncateFrom::End)
     else {
         return (line, text.len());
     };
+    let end = removed.start;
     let label: SharedString = format!("{}…", &text[..end]).into();
     let run = TextRun {
         len: label.len(),

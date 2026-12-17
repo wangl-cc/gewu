@@ -81,10 +81,13 @@ pub fn open_document(
     path: PathBuf,
     window_size: Option<Size<Pixels>>,
     cx: &mut App,
-) -> Option<DocumentSession> {
+) -> impl Future<Output = gpui_kit::Result<DocumentSession>> + use<> {
     shell::init_session(preferences::Preferences::default(), cx);
-    let (window, document) = shell::open_document_with_size(path, window_size, cx)?;
-    Some(DocumentSession { window, document })
+    let opening = shell::open_document_with_size(path, window_size, cx);
+    async move {
+        let (window, document) = opening.await?;
+        Ok(DocumentSession { window, document })
+    }
 }
 
 /// Opens (or focuses) the Settings window.

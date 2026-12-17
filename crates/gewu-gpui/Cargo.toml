@@ -22,15 +22,16 @@ url = "2"
 async-channel = "2"
 gewu-app = { path = "../gewu-app" }
 gewu-core = { path = "../gewu-core" }
-gpui-kit = { version = "=0.10.0", default-features = false, features = ["component", "assets"] }
+gpui-kit.workspace = true
 
 [features]
 default = ["gpui-fast"]
 gpui-fast = ["gpui-kit/gpui-fast"]
+gpui-pre = ["gpui-kit/gpui-pre"]
 ui-capture = []
 
 [dev-dependencies]
-gpui-kit = { version = "=0.10.0", default-features = false, features = ["test-support"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 
 [target.'cfg(windows)'.build-dependencies]

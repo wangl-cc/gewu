@@ -14,27 +14,23 @@ const CHOICE_WIDTH: Pixels = px(196.);
 const CHECKBOX_INDENT: Pixels = px(22.);
 
 struct Settings;
-struct SettingsWindow(AnyWindowHandle);
-impl Global for SettingsWindow {}
 
 pub(crate) fn open(cx: &mut App) {
-    if let Some(existing) = cx.try_global::<SettingsWindow>().map(|w| w.0)
-        && existing
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    {
-        return;
-    }
-    let settings = cx.new(|_| Settings);
-    match crate::platform::open_utility_window("Gewu Settings", 430., 496., settings, cx) {
-        Ok(w) => cx.set_global(SettingsWindow(w)),
-        Err(error) => cx.show_system_notification(SystemNotification {
-            tag: "settings".into(),
-            title: "Could not open settings".into(),
-            body: error.to_string().into(),
-            actions: Vec::new(),
-        }),
-    }
+    crate::platform::show_singleton_window(
+        "Gewu Settings",
+        430.,
+        496.,
+        |cx| cx.new(|_| Settings),
+        cx,
+        |error, cx| {
+            cx.show_system_notification(SystemNotification {
+                tag: "settings".into(),
+                title: "Could not open settings".into(),
+                body: error.into(),
+                actions: Vec::new(),
+            })
+        },
+    );
 }
 
 impl Render for Settings {

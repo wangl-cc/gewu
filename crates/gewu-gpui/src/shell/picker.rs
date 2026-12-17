@@ -21,9 +21,8 @@ impl FilePicker {
                     Err(error) => {
                         report_window_error(&crate::ui::errors::picker_message(&error), cx)
                     }
-                    Ok(None) => {}
+                    Ok(None) => super::quit_if_windowless(cx),
                 }
-                super::quit_if_windowless(cx);
             });
         });
         Ok(Self {

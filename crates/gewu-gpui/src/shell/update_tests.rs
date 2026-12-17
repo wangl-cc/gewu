@@ -27,15 +27,18 @@ fn the_update_window_installs_an_offered_release_from_the_keyboard() {
             history: CheckHistory::new(None),
             status: Status::Available(version),
             interactive: true,
-            window: None,
             task: None,
             timer: None,
         });
         cx.set_global(UpdateService(updater.clone()));
         Updater::show_window(cx);
+        Updater::show_window(cx);
         updater
     });
-    let window = app.read(|cx| updater.read(cx).window.unwrap());
+    app.run_until_parked();
+    let [window] = app.windows()[..] else {
+        panic!("expected a single update window")
+    };
     let mut ui = VisualTestContext::from_window(window, &app);
     ui.update(|w, cx| {
         w.press("tab", cx);

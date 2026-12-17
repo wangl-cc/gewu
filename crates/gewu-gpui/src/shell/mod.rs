@@ -1,5 +1,8 @@
 //! Files are opened in separate document windows. Each window owns one replaceable load.
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use document::Document;
 use gpui_kit::*;
@@ -45,6 +48,7 @@ struct OpenRecent(PathBuf);
 
 struct Documents {
     windows: Vec<(PathBuf, AnyWindowHandle)>,
+    opening: HashSet<PathBuf>,
     recent: platform::RecentDocuments,
     picker: Option<picker::FilePicker>,
     _events: Task<()>,
@@ -104,7 +108,6 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             });
         } else {
             open_paths(initial, cx);
-            quit_if_windowless(cx);
         }
     });
 }
@@ -112,7 +115,12 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
 // Cancelling the initial picker or failing to create the first window doesn't
 // trigger LastWindowClosed. Only macOS still has a menu bar in that state.
 fn quit_if_windowless(cx: &mut App) {
-    if cx.platform_info().os != OperatingSystem::Mac && cx.windows().is_empty() {
+    let docs = cx.global::<Documents>();
+    if cx.platform_info().os != OperatingSystem::Mac
+        && cx.windows().is_empty()
+        && docs.opening.is_empty()
+        && docs.picker.is_none()
+    {
         cx.dispatch_action(&Quit);
     }
 }
@@ -120,9 +128,11 @@ fn quit_if_windowless(cx: &mut App) {
 impl Documents {
     fn has_open_window(&self, cx: &App) -> bool {
         let windows = cx.windows();
-        self.windows
-            .iter()
-            .any(|(_, handle)| windows.contains(handle))
+        !self.opening.is_empty()
+            || self
+                .windows
+                .iter()
+                .any(|(_, handle)| windows.contains(handle))
     }
 }
 
@@ -138,6 +148,7 @@ pub(crate) fn install_file_actions(
     });
     cx.set_global(Documents {
         windows: Vec::new(),
+        opening: HashSet::new(),
         recent,
         picker: None,
         _events: events,
@@ -188,17 +199,28 @@ fn report_window_error(message: &str, cx: &mut App) {
     // the event loop can exit before the notification reaches the desktop.
     if cx.platform_info().os == OperatingSystem::Linux && cx.windows().is_empty() {
         let error = cx.new(|_| StartupError(message.to_owned().into()));
-        match platform::open_utility_window(TITLE, 460., 180., error, cx) {
-            Ok(_) => return,
-            Err(error) => eprintln!("{TITLE}: {message} (could not open error window: {error})"),
-        }
+        let opening = platform::open_utility_window(TITLE, 460., 180., error.into(), cx);
+        let message = message.to_owned();
+        cx.spawn(async move |cx| {
+            if let Err(error) = opening.await {
+                eprintln!("{TITLE}: {message} (could not open error window: {error})");
+                cx.update(|cx| notify_window_error(TITLE, &message, cx));
+            }
+        })
+        .detach();
+        return;
     }
+    notify_window_error(TITLE, message, cx);
+}
+
+fn notify_window_error(title: &'static str, message: &str, cx: &mut App) {
     cx.show_system_notification(SystemNotification {
         tag: "gewu-open-error".into(),
-        title: TITLE.into(),
+        title: title.into(),
         body: message.to_owned().into(),
         actions: Vec::new(),
     });
+    quit_if_windowless(cx);
 }
 
 struct StartupError(SharedString);
@@ -271,9 +293,9 @@ pub(crate) fn open_document_with_size(
     path: PathBuf,
     window_size: Option<Size<Pixels>>,
     cx: &mut App,
-) -> Option<(AnyWindowHandle, Entity<Document>)> {
+) -> Task<Result<(AnyWindowHandle, Entity<Document>)>> {
     let bounds = window_size.map(|size| Bounds::new(Point::default(), size));
-    open_document(canonical(path), true, bounds, cx, |document, _, _| document).ok()
+    open_document(canonical(path), true, bounds, cx, |document, _, _| document)
 }
 
 pub(crate) fn canonical(path: PathBuf) -> PathBuf {
@@ -289,18 +311,19 @@ pub(crate) fn open_document<V: Render>(
     has_header: bool,
     bounds: Option<Bounds<Pixels>>,
     cx: &mut App,
-    host: impl FnOnce(Entity<Document>, &mut Window, &mut App) -> Entity<V>,
-) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+    host: impl FnOnce(Entity<Document>, &mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
     let mut options = platform::window_options(cx);
     if let Some(bounds) = bounds {
         options.window_bounds = Some(WindowBounds::Windowed(bounds));
     }
-    let opened = gpui_kit::open_window(options, cx, |window, cx| {
+    gpui_kit::open_window(options, cx, move |window, cx| {
         let document = cx.new(|cx| Document::new(path.clone(), has_header, window, cx));
+        cx.global_mut::<Documents>()
+            .windows
+            .push((path, window.window_handle()));
         host(document, window, cx)
-    })?;
-    cx.global_mut::<Documents>().windows.push((path, opened.0));
-    Ok(opened)
+    })
 }
 
 /// Whether the file at `path` offers reading its first row as column names, judged by name
@@ -330,11 +353,26 @@ fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
             let _ = (*handle).update(cx, |_, w, _| w.activate_window());
             continue;
         }
+        // Finder, the picker and drops can request the same file before GPUI
+        // has built the first window. Reserve its canonical path until completion.
+        if !cx.global_mut::<Documents>().opening.insert(path.clone()) {
+            continue;
+        }
         // A mixed selection applies the header policy only to eligible files.
         let has_header = has_header || !supports_header(&path);
-        if let Err(err) = open_document(path, has_header, None, cx, |document, _, _| document) {
-            report_window_error(&err.to_string(), cx);
-        }
+        let opening = open_document(path.clone(), has_header, None, cx, |document, _, _| {
+            document
+        });
+        cx.spawn(async move |cx| {
+            let result = opening.await;
+            cx.update(|cx| {
+                cx.global_mut::<Documents>().opening.remove(&path);
+                if let Err(error) = result {
+                    report_window_error(&error.to_string(), cx);
+                }
+            });
+        })
+        .detach();
     }
 }
 

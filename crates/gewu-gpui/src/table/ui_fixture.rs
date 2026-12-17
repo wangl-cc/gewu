@@ -55,7 +55,7 @@ impl TableWindow {
     }
 
     fn open_in(path: &Path, app: TestAppContext) -> Self {
-        let (window, document) = app.update(|cx| {
+        let (window, document) = crate::ui_fixture::open_window(&app, |cx| {
             crate::shell::init_session(
                 crate::preferences::Preferences {
                     row_height: ROW_HEIGHT,
@@ -70,7 +70,6 @@ impl TableWindow {
                 Some(size(px(680.), px(420.))),
                 cx,
             )
-            .unwrap()
         });
         app.run_until_parked();
         let table = app.read(|cx| document.read(cx).table().unwrap());

@@ -31,14 +31,14 @@ impl Document {
         path: PathBuf,
         bounds: Option<Bounds<Pixels>>,
         cx: &mut App,
-        host: impl FnOnce(Self, &mut Window, &mut App) -> Entity<V>,
-    ) -> gpui_kit::Result<(AnyWindowHandle, Entity<V>)> {
+        host: impl FnOnce(Self, &mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> gpui_kit::Task<gpui_kit::Result<(AnyWindowHandle, Entity<V>)>> {
         shell::open_document(
             shell::canonical(path),
             true,
             bounds,
             cx,
-            |document, window, cx| host(Self(document), window, cx),
+            move |document, window, cx| host(Self(document), window, cx),
         )
     }
 

@@ -13,10 +13,10 @@ fn pressing_anywhere_in_a_menu_row_paints_the_full_row() {
     // Fast's painted_quads() exposes the top-level scene only.
     let app = TestAppContext::single();
     let activations = Rc::new(Cell::new(0));
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = crate::ui_fixture::open_window(&app, |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let activations = activations.clone();
+        let activations = activations.clone();
+        gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
             let popup = PopupMenu::build(window, cx, |menu, _, _| {
                 menu.max_w(px(194.)).item(
                     super::item("Sort Ascending", true, None)
@@ -25,7 +25,6 @@ fn pressing_anywhere_in_a_menu_row_paints_the_full_row() {
             });
             cx.new(|_| TestMenu(popup))
         })
-        .unwrap()
     });
     let mut ui = VisualTestContext::from_window(handle, &app);
     for (i, inset) in [2., 18.].into_iter().enumerate() {

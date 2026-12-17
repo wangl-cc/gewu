@@ -118,12 +118,11 @@ fn the_newest_copy_wins_across_document_windows() {
 
     let mut w = workflow();
     w.click(w.cell(1, 2), Modifiers::default());
-    let (_, other) = w.app.update(|cx| {
+    let (_, other) = crate::ui_fixture::open_window(&w.app, |cx| {
         let data = workflow_dataset();
-        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, |window, cx| {
+        gpui_kit::open_window(gpui_kit::WindowOptions::default(), cx, move |window, cx| {
             cx.new(|cx| TableView::new(data, window, cx))
         })
-        .unwrap()
     });
     w.ui.update(|window, cx| {
         window.press("secondary-c", cx);

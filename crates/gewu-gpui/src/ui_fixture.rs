@@ -1,8 +1,18 @@
 //! Interaction helpers shared by document and table tests.
 use gpui_kit::{
-    ElementId, MouseButton, VisualTestContext,
+    AnyWindowHandle, App, ElementId, Entity, MouseButton, Render, Task, TestAppContext,
+    VisualTestContext,
     test::{TestEventExt, TestWindowExt},
 };
+
+/// Drive the foreground queue only after releasing the test app's mutable borrow.
+pub(crate) fn open_window<V: Render>(
+    app: &TestAppContext,
+    open: impl FnOnce(&mut App) -> Task<gpui_kit::Result<(AnyWindowHandle, Entity<V>)>>,
+) -> (AnyWindowHandle, Entity<V>) {
+    let opening = app.update(open);
+    app.foreground_executor.block_test(opening).unwrap()
+}
 
 pub(crate) fn click_open_item(ui: &mut VisualTestContext, item: &str) {
     ui.update(|w, cx| {

@@ -44,7 +44,6 @@ struct Updater {
     history: CheckHistory,
     status: Status,
     interactive: bool,
-    window: Option<AnyWindowHandle>,
     task: Option<Task<()>>,
     timer: Option<Task<()>>,
 }
@@ -58,7 +57,6 @@ pub(super) fn init(cx: &mut App) {
         history: CheckHistory::new(storage::state_path()),
         status: Status::Idle,
         interactive: false,
-        window: None,
         task: None,
         timer: None,
     });
@@ -129,22 +127,21 @@ impl Updater {
     }
 
     fn show_window(cx: &mut App) {
-        let viewer = cx.global::<UpdateService>().0.clone();
-        if let Some(handle) = viewer.read(cx).window
-            && cx.windows().contains(&handle)
-        {
-            let _ = handle.update(cx, |_, w, _| w.activate_window());
-            return;
-        }
-        match platform::open_utility_window("Gewu Updates", 460., 200., viewer.clone(), cx) {
-            Ok(handle) => viewer.update(cx, |this, _| this.window = Some(handle)),
-            Err(err) => cx.show_system_notification(SystemNotification {
-                tag: "gewu-update".into(),
-                title: "Gewu Updates".into(),
-                body: err.to_string().into(),
-                actions: Vec::new(),
-            }),
-        }
+        platform::show_singleton_window(
+            "Gewu Updates",
+            460.,
+            200.,
+            |cx| cx.global::<UpdateService>().0.clone(),
+            cx,
+            |error, cx| {
+                cx.show_system_notification(SystemNotification {
+                    tag: "gewu-update".into(),
+                    title: "Gewu Updates".into(),
+                    body: error.into(),
+                    actions: Vec::new(),
+                })
+            },
+        );
     }
 
     fn check(&mut self, manual: bool, cx: &mut Context<Self>) {
