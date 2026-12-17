@@ -43,6 +43,8 @@ impl StorageError {
 pub(crate) struct AppState {
     pub recent_files: Vec<PathBuf>,
     pub last_update_check: f64,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 impl AppState {

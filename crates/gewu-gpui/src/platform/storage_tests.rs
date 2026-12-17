@@ -78,3 +78,26 @@ fn atomic_json_writes_cleanly_and_state_updates_preserve_sibling_fields() {
     assert_eq!(sanitized.recent_files, vec![PathBuf::from("/tmp/b.csv")]);
     assert_eq!(sanitized.last_update_check, 0.);
 }
+
+#[test]
+fn state_edits_preserve_fields_written_by_newer_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let future = serde_json::json!({"workspaces":[{"tabs":[42,null],"active":true}]});
+    let initial = serde_json::json!({
+        "recent_files":["/tmp/a.csv"],
+        "last_update_check": 10.0,
+        "future":future
+    });
+    fs::write(&path, serde_json::to_vec(&initial).unwrap()).unwrap();
+    update_state_at(&path, |state| state.recent_files.clear()).unwrap();
+    let read = || serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(read()["future"], future);
+    update_state_at(&path, |state| state.last_update_check = 11.0).unwrap();
+    assert_eq!(
+        read(),
+        serde_json::json!({
+            "recent_files":[], "last_update_check":11.0,"future":future
+        })
+    );
+}
