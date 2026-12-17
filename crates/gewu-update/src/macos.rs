@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
-    fs::{self, File},
-    path::Path,
+    fs::{self, File, TryLockError},
+    path::{Path, PathBuf},
     process::Command,
     ptr,
 };
@@ -107,54 +107,102 @@ pub(super) fn run(mut args: impl Iterator<Item = OsString>) -> Result<()> {
         return Err("Unexpected update arguments.".into());
     }
     let app = fs::canonicalize(path)?;
-    let info = read_info_plist(&app)?;
-    let helper = app.join("Contents/Helpers/gewu-update");
-    if fs::canonicalize(helper)? != fs::canonicalize(std::env::current_exe()?)?
-        || info.identifier != IDENTIFIER
-    {
-        return Err("Run the update helper from the Gewu bundle being updated.".into());
-    }
-
-    // Concurrent installers for this bundle cannot both compare against the same old build.
-    let parent = app
-        .parent()
-        .ok_or("The application has no enclosing directory.")?;
-    let directory = File::open(parent)?;
-    if expected.is_some() {
-        directory.try_lock().map_err(
-            |_| "Another application update holds this directory. Try again after it completes.",
-        )?;
-    }
-
-    let endpoint = format!("{REPOSITORY}/latest/download/update.json");
-    let release = Release::parse(&http::get_bytes(&endpoint, 16 * 1024)?)?;
+    let executable = std::env::current_exe()?;
     let os = os_version()?;
-    if release.available_for(&info.version, info.build, &os, expected.as_ref())? {
-        if expected.is_some() {
-            replace(&app, &release, &os)?;
-        }
+    let (release, available) = if let Some(expected) = expected {
+        let installation = Installation::begin(&app, &executable)?;
+        let release = latest()?;
+        let available = installation.install(&release, &os, &expected, |archive| {
+            let url = format!(
+                "{REPOSITORY}/download/v{0}/Gewu-v{0}-macos-{ARCH}.zip",
+                release.version
+            );
+            http::download_to_file(&url, archive, ARCHIVE_LIMIT)
+        })?;
+        (release, available)
+    } else {
+        let info = installed_info(&app, &executable)?;
+        let release = latest()?;
+        let available = release.available_for(&info.version, info.build, &os, None)?;
+        (release, available)
+    };
+    if available {
         println!("{}", release.version);
     }
     Ok(())
 }
 
-fn replace(app: &Path, release: &Release, os: &Version) -> Result<()> {
-    let parent = app
-        .parent()
-        .ok_or("The application has no enclosing directory.")?;
-    let staging = tempfile::Builder::new().prefix(".gewu-update-").tempdir_in(parent)
-        .map_err(|error| format!("Cannot stage an update beside {}. Move Gewu to a writable Applications folder and retry. {error}", app.display()))?;
-    let archive = staging.path().join("update.zip");
-    let url = format!(
-        "{REPOSITORY}/download/v{0}/Gewu-v{0}-macos-{ARCH}.zip",
-        release.version
-    );
-    http::download_to_file(&url, &archive, ARCHIVE_LIMIT)?;
-    let expanded = staging.path().join("expanded");
+fn latest() -> Result<Release> {
+    let endpoint = format!("{REPOSITORY}/latest/download/update.json");
+    Release::parse(&http::get_bytes(&endpoint, 16 * 1024)?)
+}
+
+fn installed_info(app: &Path, executable: &Path) -> Result<BundleInfo> {
+    let info = read_info_plist(app)?;
+    let helper = app.join("Contents/Helpers/gewu-update");
+    if fs::canonicalize(helper)? != fs::canonicalize(executable)? || info.identifier != IDENTIFIER {
+        return Err("Run the update helper from the Gewu bundle being updated.".into());
+    }
+    Ok(info)
+}
+
+/// The installed version and its identity are valid only for the duration of this lock.
+struct Installation<'a> {
+    app: &'a Path,
+    parent: &'a Path,
+    info: BundleInfo,
+    _lock: File,
+}
+
+impl<'a> Installation<'a> {
+    fn begin(app: &'a Path, executable: &Path) -> Result<Self> {
+        let parent = app
+            .parent()
+            .ok_or("The application has no enclosing directory.")?;
+        let directory = File::open(parent)?;
+        match directory.try_lock() {
+            Ok(()) => (),
+            Err(TryLockError::WouldBlock) => return Err(
+                "Another application update holds this directory. Try again after it completes."
+                    .into(),
+            ),
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
+        let info = installed_info(app, executable)?;
+        Ok(Self {
+            app,
+            parent,
+            info,
+            _lock: directory,
+        })
+    }
+
+    fn install(
+        self,
+        release: &Release,
+        os: &Version,
+        expected: &Version,
+        fetch: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<bool> {
+        if !release.available_for(&self.info.version, self.info.build, os, Some(expected))? {
+            return Ok(false);
+        }
+        let staging = tempfile::Builder::new().prefix(".gewu-update-").tempdir_in(self.parent)
+            .map_err(|error| format!("Cannot stage an update beside {}. Move Gewu to a writable Applications folder and retry. {error}", self.app.display()))?;
+        let archive = staging.path().join("update.zip");
+        fetch(&archive)?;
+        let candidate = expand(&archive, &staging.path().join("expanded"))?;
+        check_candidate(self.app, &candidate, release, os)?;
+        exchange(self.app, &candidate)?;
+        Ok(true)
+    }
+}
+
+fn expand(archive: &Path, expanded: &Path) -> Result<PathBuf> {
     let ditto = Command::new("/usr/bin/ditto")
         .args(["-x", "-k"])
-        .arg(&archive)
-        .arg(&expanded)
+        .arg(archive)
+        .arg(expanded)
         .output()?;
     if !ditto.status.success() {
         let details = String::from_utf8_lossy(&ditto.stderr);
@@ -165,9 +213,11 @@ fn replace(app: &Path, release: &Release, os: &Version) -> Result<()> {
         )
         .into());
     }
-    let candidate = expanded.join("Gewu.app");
-    check_candidate(app, &candidate, release, os)?;
-    // Atomic exchange preserves a complete installed bundle even if the helper is interrupted.
+    Ok(expanded.join("Gewu.app"))
+}
+
+fn exchange(app: &Path, candidate: &Path) -> Result<()> {
+    // One atomic exchange leaves a complete installed bundle even after interruption.
     renameat_with(CWD, candidate, CWD, app, RenameFlags::EXCHANGE)?;
     Ok(())
 }
@@ -182,6 +232,7 @@ fn check_candidate(
     if info.identifier != IDENTIFIER
         || info.version != release.version
         || info.build != release.build
+        || info.minimum_macos != release.minimum_macos
         || &info.minimum_macos > os
         || !candidate.join("Contents/Helpers/gewu-update").is_file()
     {

@@ -45,3 +45,14 @@ fn parses_valid_requirement_and_rejects_unsigned_and_adhoc_bundles() {
     let err = verify_candidate(&app, &app).unwrap_err().to_string();
     assert!(err.contains("ad-hoc"), "unexpected error: {err}");
 }
+
+#[test]
+fn a_persistent_signature_accepts_matching_code_and_rejects_a_different_requirement() {
+    // Both system tools have valid Apple signatures and distinct signing identifiers.
+    // This exercises the Security.framework checks without changing a user's keychain.
+    let dir = tempfile::tempdir().unwrap();
+    let candidate = dir.path().join("next");
+    fs::copy("/bin/echo", &candidate).unwrap();
+    verify_candidate(Path::new("/bin/echo"), &candidate).unwrap();
+    assert!(verify_candidate(Path::new("/bin/cat"), &candidate).is_err());
+}
