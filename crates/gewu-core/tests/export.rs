@@ -586,6 +586,15 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
         String::from_utf8(text).unwrap(),
         "id\r\n1\r\n2\r\n9007199254740993\r\n"
     );
+    let repeated = ordered
+        .export_rows(&[3..5, 0..2, 1..2, 0..0, 6..u64::MAX], &[id], FileType::Tsv)
+        .unwrap();
+    assert_eq!(repeated.progress().total_rows, 5);
+    let text = repeated
+        .write_to_memory(&ExportOptions::default(), 1024)
+        .unwrap();
+    assert_eq!(text, b"id\r\n4\r\n9007199254740993\r\n1\r\n2\r\n2\r\n");
+    assert_eq!(repeated.progress().rows_written, 5);
     let headless = ordered
         .export_rows(&[1..2], &[id], FileType::Tsv)
         .unwrap()

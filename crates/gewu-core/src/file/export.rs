@@ -2,6 +2,7 @@
 //! never changes its document and only replaces its destination after success.
 
 use std::{
+    ops::Range,
     path::Path,
     sync::{
         Mutex,
@@ -27,6 +28,51 @@ pub struct ExportProgress {
     pub total_rows: u64,
 }
 
+/// A frozen display order and clipped spans into it. A range can occur more
+/// than once. Only the current encoder batch needs source row addresses.
+#[cfg_attr(
+    not(any(feature = "parquet", feature = "csv", feature = "xlsx")),
+    expect(dead_code, reason = "Only enabled codecs iterate the captured ranges")
+)]
+pub(crate) struct ExportRows {
+    order: RowIds,
+    ranges: Vec<Range<usize>>,
+    len: usize,
+}
+
+impl ExportRows {
+    pub(crate) fn new(order: RowIds, ranges: impl IntoIterator<Item = Range<u64>>) -> Self {
+        let limit = order.len() as u64;
+        let ranges: Vec<_> = ranges
+            .into_iter()
+            .map(|r| r.start.min(limit) as usize..r.end.min(limit) as usize)
+            .filter(|r| !r.is_empty())
+            .collect();
+        let len = ranges.iter().map(|r| r.len()).sum();
+        Self { order, ranges, len }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.len
+    }
+
+    #[cfg(any(feature = "csv", feature = "parquet", feature = "xlsx"))]
+    pub(super) fn chunks(&self, size: usize) -> impl Iterator<Item = crate::row_ids::RowSlice<'_>> {
+        let rows = self.order.as_slice();
+        self.ranges
+            .iter()
+            .flat_map(move |range| rows.window(range.start, range.end).chunks(size))
+    }
+
+    #[cfg(all(test, any(feature = "csv", feature = "xlsx")))]
+    pub(super) fn selected(rows: &[u32]) -> Self {
+        Self::new(
+            RowIds::Selected(rows.into()),
+            std::iter::once(0..rows.len() as u64),
+        )
+    }
+}
+
 /// A single-use export with its own cancellation and progress. The snapshot
 /// shares immutable Arrow buffers and row indices with its source document.
 pub struct Export {
@@ -35,7 +81,7 @@ pub struct Export {
     columns: Vec<ArrayRef>,
     /// Source column identities, in export order.
     column_ids: Vec<ColumnId>,
-    rows: RowIds,
+    rows: ExportRows,
     format: FileType,
     started: AtomicBool,
     cancelled: AtomicBool,
@@ -51,7 +97,7 @@ impl Export {
         schema: SchemaRef,
         columns: Vec<ArrayRef>,
         column_ids: Vec<ColumnId>,
-        rows: RowIds,
+        rows: ExportRows,
         format: FileType,
     ) -> Self {
         Self {
@@ -234,7 +280,7 @@ impl Export {
         ExportData {
             schema,
             columns: &self.columns,
-            rows: self.rows.as_slice(),
+            rows: &self.rows,
             as_text,
         }
     }

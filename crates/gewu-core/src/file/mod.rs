@@ -13,7 +13,9 @@ use arrow::{
     datatypes::SchemaRef,
 };
 
-use crate::{Result, row_ids::RowSlice};
+use crate::Result;
+#[cfg(any(feature = "parquet", feature = "csv"))]
+use crate::row_ids::RowSlice;
 
 #[cfg(feature = "csv")]
 pub(crate) mod delimited;
@@ -297,7 +299,7 @@ pub(crate) struct ExportData<'a> {
     /// The written schema: nested columns written as text appear as `Utf8`.
     pub schema: SchemaRef,
     pub columns: &'a [ArrayRef],
-    pub rows: RowSlice<'a>,
+    pub rows: &'a export::ExportRows,
     /// One flag per column: write its display text instead of its values.
     pub as_text: &'a [bool],
 }

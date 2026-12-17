@@ -169,7 +169,7 @@ fn export_preserves_selected_values_and_literal_strings() {
         ExportData {
             schema: batch.schema(),
             columns: batch.columns(),
-            rows: crate::row_ids::RowSlice::Selected(&[1, 0]),
+            rows: &crate::file::export::ExportRows::selected(&[1, 0]),
             as_text: &[false; 8][..batch.num_columns()],
         },
         WriteProgress {
@@ -262,7 +262,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     let data = ExportData {
         schema: schema.clone(),
         columns: batch.columns(),
-        rows: crate::row_ids::RowSlice::Selected(&[]),
+        rows: &crate::file::export::ExportRows::selected(&[]),
         as_text: &[false; 8][..batch.num_columns()],
     };
     let progress = WriteProgress {
@@ -279,7 +279,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
         write(
             file.as_file_mut(),
             ExportData {
-                rows: crate::row_ids::RowSlice::Selected(&excessive_rows),
+                rows: &crate::file::export::ExportRows::selected(&excessive_rows),
                 ..data.clone()
             },
             progress

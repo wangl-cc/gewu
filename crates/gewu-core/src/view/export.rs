@@ -3,7 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use super::OrderedView;
-use crate::{ColumnId, Export, FileType, Result, row_ids::RowIds};
+use crate::{ColumnId, Export, FileType, Result, file::export::ExportRows};
 
 impl OrderedView {
     /// Capture every row of this view and a column order for export without
@@ -13,29 +13,20 @@ impl OrderedView {
     ///
     /// Rejects a disabled format, an empty projection, and unknown or repeated columns.
     pub fn export(&self, columns: &[ColumnId], format: FileType) -> Result<Export> {
-        self.export_with_rows(self.rows.clone(), columns, format)
+        self.export_rows(
+            std::slice::from_ref(&(0..self.row_count())),
+            columns,
+            format,
+        )
     }
 
     /// Capture the display rows in `ranges`, in order, for export. Ranges are
     /// clipped to the available rows. Overlapping ranges repeat their rows.
-    /// Stores one index per exported row. The same column and format
+    /// Shares the row order and stores only the clipped ranges. The same column and format
     /// requirements as [`Self::export`] apply.
     pub fn export_rows(
         &self,
         ranges: &[std::ops::Range<u64>],
-        columns: &[ColumnId],
-        format: FileType,
-    ) -> Result<Export> {
-        let mut rows = Vec::new();
-        for range in ranges {
-            rows.extend(self.row_window(range.clone()).iter_u32());
-        }
-        self.export_with_rows(RowIds::Selected(rows.into()), columns, format)
-    }
-
-    fn export_with_rows(
-        &self,
-        rows: RowIds,
         columns: &[ColumnId],
         format: FileType,
     ) -> Result<Export> {
@@ -66,7 +57,7 @@ impl OrderedView {
             schema,
             arrays,
             columns.to_vec(),
-            rows,
+            ExportRows::new(self.rows.clone(), ranges.iter().cloned()),
             format,
         ))
     }
