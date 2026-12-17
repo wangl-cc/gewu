@@ -47,8 +47,8 @@ impl TableView {
                     column,
                 };
                 let (text, null) = match self.data.cell_preview(cell) {
-                    Some(data::CellValue::Text(text)) => (text, false),
-                    Some(data::CellValue::Null) => (SharedString::new_static("null"), true),
+                    Some(cache::CellValue::Text(text)) => (text, false),
+                    Some(cache::CellValue::Null) => (SharedString::new_static("null"), true),
                     None => {
                         continue;
                     }
@@ -70,7 +70,7 @@ impl TableView {
                     info.capabilities.text_match,
                     || {
                         let source = data.cached_cell_text(cell)?;
-                        let preview = super::data::grid_prefix(source);
+                        let preview = super::cache::grid_prefix(source);
                         Some((source, preview))
                     },
                     text.len(),
@@ -97,10 +97,10 @@ impl TableView {
             .map(|&LaidColumn { column, .. }| {
                 let id = self.data.columns[column].id;
                 let name = &self.data.columns.entry(column).label;
-                let name = if super::data::grid_prefix(name).len() == name.len() {
+                let name = if super::cache::grid_prefix(name).len() == name.len() {
                     name.clone()
                 } else {
-                    crate::table::data::preview(name)
+                    crate::table::cache::preview(name)
                 };
                 let sorts = &self.data.applied_query().sorts;
                 let sort = sorts

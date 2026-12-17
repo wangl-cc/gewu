@@ -1,145 +1,16 @@
-//! The table's data: the query session over the displayed view, the visible columns and the
-//! cache of display text.
-//!
-//! Display text is formatted by Core per (column, 64-row block) and cached as
-//! a native column segment. Only visible cells acquire owned GPUI text; it is reused
-//! on subsequent frames. Installing a new displayed view invalidates the blocks.
+//! Translate query changes into grid coordinates and bind the display cache to its row order.
+use std::{ops::Range, sync::Arc};
 
-use std::{cell::OnceCell, collections::HashMap, ops::Range, sync::Arc};
-
-pub use gewu_app::{AppliedView, TableQuery};
-use gewu_app::{Hide, QueryCompletion, QueryJob, QueryResult, QuerySession};
-use gewu_core::{ColumnId, Dataset, FormattedColumnSegment, OrderedView, ValueCategory};
-use gpui_kit::SharedString;
+use gewu_app::{
+    AppliedView, Hide, QueryCompletion, QueryJob, QueryResult, QuerySession, TableQuery,
+};
+use gewu_core::{ColumnId, Dataset, OrderedView, ValueCategory};
 
 use super::{
+    cache::{CellValue, DisplayCache},
     columns::{ColumnEdit, ColumnUpdate, VisibleCol},
     selection::{Cell, Selection},
 };
-
-pub(super) const BLOCK_ROWS: u64 = 64;
-pub(super) const GRID_PREVIEW_BYTES: usize = 1024;
-
-/// The grid shapes a single line. Keep the complete engine text available for details and copy.
-pub(super) fn preview(text: &str) -> SharedString {
-    crate::ui::preview::preview_with_limit(text, GRID_PREVIEW_BYTES)
-}
-
-pub(super) fn grid_prefix(text: &str) -> &str {
-    crate::ui::preview::single_line_prefix(text, GRID_PREVIEW_BYTES)
-}
-
-const CACHE_BYTES: usize = 64 * 1024 * 1024;
-
-/// A cached cell can contain null or text (including an empty string).
-/// The outer Option on cache lookups signals an unavailable block or position.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum CellValue {
-    Null,
-    Text(SharedString),
-}
-
-impl CellValue {
-    pub(super) fn into_text(self) -> Option<SharedString> {
-        match self {
-            Self::Null => None,
-            Self::Text(text) => Some(text),
-        }
-    }
-}
-
-enum BlockText {
-    Ready {
-        segment: FormattedColumnSegment,
-        visible: Vec<OnceCell<SharedString>>,
-        originals: Vec<Option<SharedString>>,
-    },
-    Failed(gewu_core::Error),
-}
-
-struct Block {
-    text: BlockText,
-    tick: u64,
-    budget: usize,
-}
-
-impl Block {
-    fn new(text: gewu_core::Result<FormattedColumnSegment>, tick: u64) -> Self {
-        match text {
-            Ok(segment) => {
-                let len = segment.row_count();
-                let visible = (0..len).map(|_| OnceCell::new()).collect();
-                // Reserve the native text and one owned copy, including a possible preview
-                // ellipsis.
-                let budget = 2 * segment.text_bytes()
-                    + len as usize
-                        * (size_of::<OnceCell<SharedString>>() + size_of::<u32>() + 1 + "…".len());
-                Self {
-                    text: BlockText::Ready {
-                        segment,
-                        visible,
-                        originals: Vec::new(),
-                    },
-                    tick,
-                    budget,
-                }
-            }
-            Err(error) => Self {
-                budget: size_of::<gewu_core::Error>(),
-                text: BlockText::Failed(error),
-                tick,
-            },
-        }
-    }
-
-    fn preview(&self, row: u32) -> Option<CellValue> {
-        match &self.text {
-            BlockText::Ready {
-                segment, visible, ..
-            } => {
-                let rendered = visible.get(row as usize)?;
-                Some(match segment.cell(row) {
-                    None => CellValue::Null,
-                    Some(text) => CellValue::Text(rendered.get_or_init(|| preview(text)).clone()),
-                })
-            }
-            BlockText::Failed(_) => None,
-        }
-    }
-
-    fn full_text(&mut self, row: u32) -> Option<CellValue> {
-        let BlockText::Ready {
-            segment,
-            visible,
-            originals,
-        } = &mut self.text
-        else {
-            return None;
-        };
-        let index = row as usize;
-        let rendered = visible.get(index)?;
-        let Some(text) = segment.cell(row) else {
-            return Some(CellValue::Null);
-        };
-        let shown = rendered.get_or_init(|| preview(text));
-        if shown.as_ref() == text {
-            return Some(CellValue::Text(shown.clone()));
-        }
-        if originals.is_empty() {
-            originals.resize(visible.len(), None);
-            self.budget += originals.capacity() * size_of::<Option<SharedString>>();
-        }
-        let original = originals[index]
-            .get_or_insert_with(|| {
-                // The full copy was reserved at block creation. Also retain the truncated
-                // preview.
-                self.budget += shown.len();
-                SharedString::new(text)
-            })
-            .clone();
-        Some(CellValue::Text(original))
-    }
-}
 
 /// A hide can require a query before the visible order may change.
 pub(super) enum ColumnOutcome {
@@ -160,20 +31,17 @@ pub(super) enum TableUpdate {
 pub(super) struct TableData {
     queries: QuerySession,
     pub(super) columns: crate::table::columns::TableColumns,
-    cache: HashMap<(ColumnId, u64), Block>,
-    cache_bytes: usize,
-    tick: u64,
+    cache: DisplayCache,
 }
 
 impl TableData {
     pub(super) fn from_dataset(dataset: Arc<Dataset>) -> Self {
         let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
+        let displayed = AppliedView::new(dataset);
         Self {
-            queries: QuerySession::new(AppliedView::new(dataset)),
+            cache: DisplayCache::new(displayed.view().clone()),
+            queries: QuerySession::new(displayed),
             columns,
-            cache: HashMap::new(),
-            cache_bytes: 0,
-            tick: 0,
         }
     }
 
@@ -192,11 +60,6 @@ impl TableData {
 
     pub(super) fn is_number(&self, column: VisibleCol) -> bool {
         self.columns[column].value_category == ValueCategory::Number
-    }
-
-    fn clear_cache(&mut self) {
-        self.cache.clear();
-        self.cache_bytes = 0;
     }
 
     pub(super) fn snapshot(&self) -> AppliedView {
@@ -254,7 +117,7 @@ impl TableData {
             QueryCompletion::Ignored => TableUpdate::Ignored,
             QueryCompletion::Failed => TableUpdate::Unchanged,
             QueryCompletion::Installed(hide) => {
-                self.clear_cache();
+                self.cache = DisplayCache::new(self.view().clone());
                 // Selection coordinates belong to the old row order.
                 TableUpdate::Rows(self.apply_hides(hide, None))
             }
@@ -275,94 +138,27 @@ impl TableData {
         self.columns.edit(ColumnEdit::Hide(hide), selection)
     }
 
-    /// Format missing blocks and keep the visible working set resident. Returns the error of
-    /// a visible block that could not be formatted.
     pub(super) fn prefetch(
         &mut self,
         columns: impl IntoIterator<Item = VisibleCol>,
         rows: Range<u64>,
     ) -> Option<&gewu_core::Error> {
-        self.tick += 1;
-        if rows.is_empty() {
-            return None;
-        }
-        let mut failed = None;
-        let blocks = rows.start / BLOCK_ROWS..=(rows.end - 1) / BLOCK_ROWS;
-        for column in columns {
-            for block in blocks.clone() {
-                let key = (self.columns[column].id, block);
-                let entry = self.cache.entry(key).or_insert_with(|| {
-                    let cells = Block::new(
-                        self.queries.displayed().view().format_column(
-                            key.0,
-                            gewu_core::ViewRow(block * BLOCK_ROWS),
-                            BLOCK_ROWS as u32,
-                        ),
-                        self.tick,
-                    );
-                    self.cache_bytes = self.cache_bytes.saturating_add(cells.budget);
-                    cells
-                });
-                entry.tick = self.tick;
-                if failed.is_none() && matches!(entry.text, BlockText::Failed(_)) {
-                    failed = Some(key);
-                }
-            }
-        }
-        if self.cache_bytes > CACHE_BYTES {
-            let mut old: Vec<_> = self
-                .cache
-                .iter()
-                .filter(|(_, v)| v.tick != self.tick)
-                .map(|(&key, v)| (v.tick, key))
-                .collect();
-            old.sort_unstable();
-            for (_, key) in old {
-                if self.cache_bytes <= CACHE_BYTES / 2 {
-                    break;
-                }
-                if let Some(block) = self.cache.remove(&key) {
-                    self.cache_bytes -= block.budget;
-                }
-            }
-        }
-        // Eviction only removes blocks outside this working set.
-        match &self.cache.get(&failed?)?.text {
-            BlockText::Failed(error) => Some(error),
-            BlockText::Ready { .. } => None,
-        }
+        self.cache
+            .prefetch(columns.into_iter().map(|c| self.columns[c].id), rows)
     }
 
-    /// Full cached value for details, copy and accessibility.
     pub(super) fn cell(&mut self, cell: Cell) -> Option<CellValue> {
-        let (key, offset) = self.block_of(cell)?;
-        let block = self.cache.get_mut(&key)?;
-        let before = block.budget;
-        let text = block.full_text(offset);
-        self.cache_bytes += block.budget - before;
-        text
+        self.cache.cell(self.columns.get(cell.column)?.id, cell.row)
     }
 
-    /// Borrow the original for Find. Null and unavailable cells have no text to highlight.
     pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<&str> {
-        let (key, relative) = self.block_of(cell)?;
-        let block = self.cache.get(&key)?;
-        match &block.text {
-            BlockText::Ready { segment, .. } => segment.cell(relative),
-            BlockText::Failed(_) => None,
-        }
+        self.cache
+            .cached_cell_text(self.columns.get(cell.column)?.id, cell.row)
     }
 
     pub(super) fn cell_preview(&self, cell: Cell) -> Option<CellValue> {
-        let (key, offset) = self.block_of(cell)?;
-        self.cache.get(&key)?.preview(offset)
-    }
-
-    /// The cache key of the block holding `cell`, and the cell's offset in it.
-    fn block_of(&self, cell: Cell) -> Option<((ColumnId, u64), u32)> {
-        let id = self.columns.get(cell.column)?.id;
-        let row = cell.row.0;
-        Some(((id, row / BLOCK_ROWS), (row % BLOCK_ROWS) as u32))
+        self.cache
+            .cell_preview(self.columns.get(cell.column)?.id, cell.row)
     }
 }
 

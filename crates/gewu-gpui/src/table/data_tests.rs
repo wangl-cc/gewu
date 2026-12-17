@@ -15,9 +15,6 @@ fn cached_blocks_are_replaced_with_the_sorted_view() {
         Some(CellValue::Text("drop".into()))
     );
     data.prefetch([col(0)], 1..2);
-    let block = &data.cache[&(data.columns[col(0)].id, 0)];
-    assert!(matches!(&block.text, BlockText::Ready { visible, .. }
-        if visible[1].get().is_some()));
     let sort = gewu_core::ColumnSort {
         column: data.columns[col(1)].id,
         descending: true,
@@ -32,29 +29,6 @@ fn cached_blocks_are_replaced_with_the_sorted_view() {
     assert!(data.cell(cell(1, 0)).is_none());
     data.prefetch([col(0)], 1..2);
     assert_eq!(data.cell(cell(0, 0)), Some(CellValue::Text("drop".into())));
-}
-
-#[test]
-fn a_failed_visible_block_reports_the_error_without_yielding_cell_text() {
-    let mut data = sample();
-    let id = data.columns[col(0)].id;
-    data.cache.insert(
-        (id, 0),
-        Block::new(
-            Err(gewu_core::Error::from(gewu_core::InternalError::Invariant(
-                "fixture".into(),
-            ))),
-            0,
-        ),
-    );
-    let error = data.prefetch([col(0)], 0..1).unwrap();
-    assert!(matches!(
-        error,
-        gewu_core::Error::Internal(gewu_core::InternalError::Invariant(text)) if text == "fixture"
-    ));
-    assert!(data.cell_preview(cell(0, 0)).is_none());
-    assert!(data.cell(cell(0, 0)).is_none());
-    assert!(data.prefetch([col(1)], 0..1).is_none());
 }
 
 #[test]
@@ -106,37 +80,6 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
         table.columns.entry(automatic).width,
         ColumnWidth::Unmeasured
     ));
-}
-
-#[test]
-fn grid_preview_preserves_utf8_boundaries_and_single_line_while_details_keep_the_original() {
-    let long = "猫".repeat(500);
-    let short = "short enough for the grid and long enough to own its bytes";
-    let input = format!("label\n\"{long}\nsecond line\"\n{short}\n");
-    let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("long.csv");
-    std::fs::write(&file, input).unwrap();
-    let mut data = TableData::from_dataset(Arc::new(Dataset::open(file).unwrap()));
-    data.prefetch([col(0)], 0..2);
-    let initial_budget = data.cache_bytes;
-    let clipped = data.cell_preview(cell(0, 0)).unwrap().into_text().unwrap();
-    assert!(clipped.ends_with('…') && clipped.len() <= 1027);
-    let single_line = data.cell_preview(cell(1, 0)).unwrap().into_text().unwrap();
-    assert_eq!(
-        data.cell(cell(1, 0)).unwrap().into_text().unwrap().as_ptr(),
-        single_line.as_ptr()
-    );
-    assert_eq!(data.cache_bytes, initial_budget);
-    let original = data.cell(cell(0, 0)).unwrap().into_text().unwrap();
-    assert_eq!(original.as_ref(), format!("{long}\nsecond line"));
-    let full_budget = data.cache_bytes;
-    assert!(full_budget >= initial_budget + clipped.len());
-    assert_eq!(
-        data.cell(cell(0, 0)).unwrap().into_text().unwrap().as_ptr(),
-        original.as_ptr()
-    );
-    assert_eq!(data.cache_bytes, full_budget);
-    assert_eq!(preview("first\r\nsecond").as_ref(), "first…");
 }
 
 #[test]

@@ -4,7 +4,7 @@
 use gpui_kit::*;
 
 use super::{
-    Cell, Frame, HEADER_HEIGHT, Selection, TableView, data::CellValue, layout::LaidColumn,
+    Cell, Frame, HEADER_HEIGHT, Selection, TableView, cache::CellValue, layout::LaidColumn,
 };
 
 pub(super) fn grid(table: &TableView, window: &Window) -> Stateful<Div> {

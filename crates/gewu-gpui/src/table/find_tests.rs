@@ -106,7 +106,7 @@ fn reversing_a_pending_sort_restores_find_on_the_original_view() {
 fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("hidden.csv");
-    let long = "α".repeat(crate::table::data::GRID_PREVIEW_BYTES);
+    let long = "α".repeat(crate::table::cache::GRID_PREVIEW_BYTES);
     std::fs::write(
         &path,
         format!("note\n{long}needle\n\"prefix\nneedle\"\nplain\n"),

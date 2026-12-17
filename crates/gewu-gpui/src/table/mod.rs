@@ -5,6 +5,7 @@
 //! the pure [`GridModel`] that owns selection, scrolling, drags and hover.
 
 mod accessibility;
+mod cache;
 mod columns;
 mod controls;
 mod copy;
@@ -27,8 +28,9 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
 use copy::CopyFailure;
-use data::{TableData, TableQuery};
+use data::TableData;
 use find::FindEvent;
+use gewu_app::TableQuery;
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
 use layout::Layout;

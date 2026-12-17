@@ -95,7 +95,7 @@ impl TableView {
                 )
             })
             .unwrap_or_else(|| column.technical_type.clone());
-        let mut tip = format!("{} · {details}", crate::table::data::preview(&column.name));
+        let mut tip = format!("{} · {details}", crate::table::cache::preview(&column.name));
         let sorts = &self.data.applied_query().sorts;
         if let Some((i, sort)) = sorts
             .iter()
@@ -140,7 +140,7 @@ impl TableView {
         font.features = crate::theme::tabular_digits();
         let measure = |text: &str, font_size: f32, weight| {
             // A very long first value can determine the cap without shaping the entire cell.
-            let preview = super::data::grid_prefix(text);
+            let preview = super::cache::grid_prefix(text);
             let run = TextRun {
                 len: preview.len(),
                 font: Font {
@@ -185,7 +185,7 @@ impl TableView {
                 row: gewu_core::ViewRow(row),
                 column,
             };
-            if let Some(data::CellValue::Text(text)) = self.data.cell_preview(cell) {
+            if let Some(cache::CellValue::Text(text)) = self.data.cell_preview(cell) {
                 width =
                     width.max(measure(&text, self.prefs.font_size, FontWeight::NORMAL) + 2. * PAD);
             }
