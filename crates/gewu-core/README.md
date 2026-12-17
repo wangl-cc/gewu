@@ -36,11 +36,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     assert_eq!(ranked.row_count(), 2);
     assert_eq!(ranked.source_row_at(ViewRow(0)), Some(SourceRow(2)));
+    let name = data.column_id("name").ok_or("missing name column")?;
+    let mut names = ranked.reader(name)?;
+    assert_eq!(names.text(ViewRow(0))?, Some("Lee"));
+    let preview = names.preview(ViewRow(1), 2)?;
+    assert_eq!(preview.text, Some("Sa"));
+    assert!(preview.truncated);
     Ok(())
 }
 ```
 
 Use `unfiltered()` or `unsorted()` to skip a step. Both share the existing data without allocating row indices. File reads and scans are synchronous. In a desktop application, run them off the UI thread and publish results only if the request is still current.
+
+Reuse a reader for a column. Text borrows the source string or the reader’s formatting buffer until the next read. A null returns `None`, an empty string returns `Some("")` and an invalid row returns an error. Previews stop at a UTF-8 boundary and report truncation separately. Use `exact_filter_for_cell`, `ValueChoice::value` or the histogram’s native endpoints to filter by a selection. A rendered label can lose precision.
 
 ## Formats and reference
 
