@@ -44,10 +44,13 @@ fn filter_order_does_not_schedule_work_or_replace_the_displayed_view() {
 fn obsolete_failure_runs_only_the_latest_edit() {
     let (mut session, score) = setup();
     let original = session.displayed().view().clone();
-    let invalid = session.edit(sort(ColumnId::from_raw(99), false)).unwrap();
+    let invalid = session
+        .edit(sort(ColumnId::from_raw(99), false))
+        .unwrap()
+        .run();
     assert!(session.edit(sort(score, false)).is_none());
     assert!(session.edit(sort(score, true)).is_none());
-    let QueryCompletion::Run(latest) = session.finish(invalid.run()) else {
+    let QueryCompletion::Run(latest) = session.finish(invalid) else {
         panic!("the latest sort must run after the obsolete failure");
     };
     assert!(Arc::ptr_eq(session.displayed().view(), &original));
@@ -73,12 +76,9 @@ fn obsolete_failure_runs_only_the_latest_edit() {
 fn reverting_an_active_sort_discards_its_result_without_another_job() {
     let (mut session, score) = setup();
     let original = session.displayed().view().clone();
-    let first = session.edit(sort(score, false)).unwrap();
+    let first = session.edit(sort(score, false)).unwrap().run();
     assert!(session.edit(|q| q.sorts.clear()).is_none());
-    assert!(matches!(
-        session.finish(first.run()),
-        QueryCompletion::Reverted
-    ));
+    assert!(matches!(session.finish(first), QueryCompletion::Reverted));
     assert!(Arc::ptr_eq(session.displayed().view(), &original));
     assert!(session.requested().sorts.is_empty());
     assert!(!session.is_running());
@@ -133,4 +133,73 @@ fn another_sessions_result_leaves_the_active_job_running() {
         session.finish(job.run()),
         QueryCompletion::Installed
     ));
+}
+
+#[test]
+fn queued_work_reads_the_latest_request_when_the_worker_starts() {
+    let (mut session, score) = setup();
+    let queued = session.edit(sort(ColumnId::from_raw(99), false)).unwrap();
+    assert!(session.edit(sort(score, true)).is_none());
+    assert!(matches!(
+        session.finish(queued.run()),
+        QueryCompletion::Installed
+    ));
+    assert!(session.displayed().query().sorts[0].descending);
+}
+
+#[test]
+fn a_sort_during_filtering_keeps_the_finished_filter_without_publishing_it() {
+    let (mut session, score) = setup();
+    let original = session.displayed().view().clone();
+    let filtered = session
+        .edit(|q| {
+            q.filters.push(ColumnFilter {
+                column: score,
+                filter: Filter::NotNull,
+            })
+        })
+        .unwrap()
+        .run();
+    let rows = filtered.result.as_ref().unwrap().filtered().clone();
+    assert!(session.edit(sort(score, true)).is_none());
+    let QueryCompletion::Run(next) = session.finish(filtered) else {
+        panic!()
+    };
+    assert!(Arc::ptr_eq(&original, session.displayed().view()));
+    assert!(matches!(
+        session.finish(next.run()),
+        QueryCompletion::Installed
+    ));
+    assert!(Arc::ptr_eq(&rows, session.displayed().filtered()));
+}
+
+#[test]
+fn returning_to_displayed_filters_keeps_their_analyses() {
+    let (mut session, score) = setup();
+    let rows = session.displayed().filtered().clone();
+    let filtered = session
+        .edit(|q| {
+            q.filters.push(ColumnFilter {
+                column: score,
+                filter: Filter::NotNull,
+            })
+        })
+        .unwrap()
+        .run();
+    assert!(
+        session
+            .edit(|q| {
+                q.filters.clear();
+                sort(score, true)(q);
+            })
+            .is_none()
+    );
+    let QueryCompletion::Run(next) = session.finish(filtered) else {
+        panic!()
+    };
+    assert!(matches!(
+        session.finish(next.run()),
+        QueryCompletion::Installed
+    ));
+    assert!(Arc::ptr_eq(&rows, session.displayed().filtered()));
 }

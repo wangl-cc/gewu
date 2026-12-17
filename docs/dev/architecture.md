@@ -22,7 +22,7 @@ A document can have three versions of a condition at once.
 | Requested | The latest submitted query, including edits made while a job runs. | The sort editor, a newly opened filter editor and the next edit. |
 | Applied | The last successful query together with its filtered and ordered views. | The grid, counts, filter summary and Inspector. |
 
-The window runs one query job at a time. Further edits update the request. When the job finishes, the model discards superseded results, including errors, and starts work only if the latest request still differs from the displayed query. A current failure leaves the table intact and restores the applied query as the starting point for edits.
+The window runs one query job at a time. The worker takes the latest request when it starts and runs it to completion. Superseded results and errors never reach the grid. If the latest request still differs from the displayed query, the next sort can reuse matching filtered rows from either the completed job or the displayed view. A current failure leaves the table intact and restores the applied query as the starting point for edits.
 
 Filter order has no significance, while sort order determines key priority. A sort-only change reuses the filtered rows and their analyses. Only the latest parameters for each analysis and column keep a cached result. Callers can still join any running scan with matching parameters, even after requesting different ones. Failed scans remain retryable. Find depends on display order, so the window suspends it during a query and resumes it against the settled result.
 

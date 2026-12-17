@@ -171,15 +171,16 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
         column,
         descending: false,
     };
-    let job = data
+    let completed = data
         .edit_query(|q| q.sorts = vec![sort(ids[0]), sort(ids[1])])
-        .unwrap();
+        .unwrap()
+        .run();
     assert!(matches!(
         data.edit_columns(ColumnEdit::Hide([ids[0]].into()), None),
         ColumnOutcome::Waiting(None)
     ));
 
-    let (QueryCompletion::Run(next), None) = data.finish_query(job.run(), None) else {
+    let (QueryCompletion::Run(next), None) = data.finish_query(completed, None) else {
         panic!("the remaining sort should run before any column disappears");
     };
     assert_eq!(data.columns.ids(), ids);
