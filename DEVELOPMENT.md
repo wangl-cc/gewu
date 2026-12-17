@@ -78,6 +78,8 @@ The `linux-flatpak` target in Release checks an installed x86-64 build under Xvf
 
 ## Package and verify
 
+CI checks manifests, desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pyyaml --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
+
 The [Release workflow](.github/workflows/release.yml) owns LTO builds and packaging. At 02:17 UTC it checks the default branch against the published `nightly` tag. A complete prerelease for the same commit skips all three builds. A draft or missing package allows a retry.
 
 Run Release manually with `nightly` to build all packages or choose `macos-arm64`, `windows-x64` or `linux-flatpak` for one platform. Manual builds upload Actions artifacts. Select `publish` with `nightly` on the default branch to update the public prerelease. Only a stable version tag publishes a release for automatic updates.

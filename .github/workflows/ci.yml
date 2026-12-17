@@ -40,6 +40,7 @@ jobs:
       code: ${{ steps.scope.outputs.code }}
       docs: ${{ steps.scope.outputs.docs }}
       workflows: ${{ steps.scope.outputs.workflows }}
+      packaging: ${{ steps.scope.outputs.packaging }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,6 +64,30 @@ jobs:
             ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
           changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
           changed workflows .github/workflows .github/actionlint.yaml scripts
+          changed packaging assets flatpak scripts .github/workflows Cargo.toml Cargo.lock
+
+  packaging:
+    name: Check release inputs
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate desktop metadata, manifests and icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils appstream python3-yaml python3-pil
+          desktop-file-validate flatpak/cc.loongw.Gewu.desktop
+          appstreamcli validate --no-net flatpak/cc.loongw.Gewu.metainfo.xml
+          /usr/bin/python3 scripts/check-release-inputs.py
+      - name: Parse Windows packaging scripts
+        shell: pwsh
+        run: |
+          $script = Get-Item scripts/package-windows.ps1 -ErrorAction Stop
+          $tokens = $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            $script.FullName, [ref]$tokens, [ref]$errors)
+          if ($errors) { throw ($errors -join [Environment]::NewLine) }
 
   workflows:
     name: Check workflows and shell scripts
