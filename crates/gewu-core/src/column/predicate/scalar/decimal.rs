@@ -72,8 +72,8 @@ where
                 }
             }
         }
-        RowSelection::Indices(indices) => {
-            for (i, &row) in indices.iter().enumerate() {
+        indices => {
+            for (i, row) in indices.iter().enumerate() {
                 output[i] =
                     (!has_nulls || array.is_valid(row)) && values[row] >= lo && values[row] <= hi;
             }

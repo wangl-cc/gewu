@@ -88,7 +88,6 @@ pub struct Find {
 
 #[derive(Default)]
 struct FindScratch {
-    source_rows: Vec<usize>,
     matched: Vec<bool>,
     column_hits: Vec<bool>,
 }
@@ -259,20 +258,13 @@ impl Find {
         let end = start.saturating_add(count as u64).min(len);
         let window = self.rows.as_slice().window(start as usize, end as usize);
         let n_rows = window.len();
-        let contiguous = window.contiguous_range();
-        let source_rows: Vec<usize> = if contiguous.is_none() {
-            window.iter().collect()
-        } else {
-            Vec::new()
-        };
         let mut hits = vec![false; n_rows];
         let mut result = Vec::with_capacity(columns.len());
         for (&column, array) in columns.iter().zip(arrays) {
             let predicate = compile_find(array, &self.query, Some(&self.matcher))?;
-            match (&predicate, contiguous.clone()) {
-                (Some(predicate), Some(range)) => predicate.evaluate(range, &mut hits),
-                (Some(predicate), None) => predicate.evaluate(&source_rows, &mut hits),
-                (None, _) => hits.fill(false),
+            match predicate {
+                Some(predicate) => predicate.evaluate(window, &mut hits),
+                None => hits.fill(false),
             }
             let mut matched = vec![0u8; n_rows.div_ceil(8)];
             for (row, _) in hits.iter().enumerate().filter(|(_, hit)| **hit) {
@@ -340,8 +332,7 @@ impl Find {
             .collect()
     }
 
-    /// Convert only this bounded batch of row IDs. Predicates borrow the original
-    /// arrays and reuse their own bounded masks/formatters for selected cells.
+    /// Every predicate borrows the same window of source IDs in display order.
     fn evaluate_batch(
         &self,
         predicates: &[Option<Predicate<'_>>],
@@ -358,18 +349,9 @@ impl Find {
         scratch.matched.resize(n_rows * n_columns, false);
         scratch.column_hits.clear();
         scratch.column_hits.resize(n_rows, false);
-        let contiguous = window.contiguous_range();
-        if contiguous.is_none() {
-            scratch.source_rows.clear();
-            scratch.source_rows.extend(window.iter());
-        }
         for (column, predicate) in predicates.iter().enumerate() {
             if let Some(predicate) = predicate {
-                if let Some(range) = contiguous.clone() {
-                    predicate.evaluate(range, &mut scratch.column_hits);
-                } else {
-                    predicate.evaluate(&scratch.source_rows, &mut scratch.column_hits);
-                }
+                predicate.evaluate(window, &mut scratch.column_hits);
             } else {
                 scratch.column_hits.fill(false);
             }

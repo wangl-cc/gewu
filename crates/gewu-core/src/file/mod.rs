@@ -13,8 +13,6 @@ use arrow::{
     datatypes::SchemaRef,
 };
 
-#[cfg(any(feature = "parquet", feature = "csv"))]
-use crate::row_ids::RowWindow;
 use crate::{Result, row_ids::RowSlice};
 
 #[cfg(feature = "csv")]
@@ -309,7 +307,7 @@ impl ExportData<'_> {
     /// Borrow contiguous source rows; gather sorted/filtered rows only for the
     /// current bounded chunk. Neither codec needs a whole-column copy. Columns
     /// written as text are formatted for this chunk only.
-    fn batch(&self, rows: RowWindow<'_>) -> Result<RecordBatch, crate::InternalError> {
+    fn batch(&self, rows: RowSlice<'_>) -> Result<RecordBatch, crate::InternalError> {
         let columns: Vec<ArrayRef> = if let Some(range) = rows.contiguous_range() {
             self.columns
                 .iter()

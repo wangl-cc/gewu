@@ -47,7 +47,7 @@ impl Fixture {
         }
     }
 
-    pub(crate) fn rows(&self) -> RowWindow<'_> {
+    pub(crate) fn rows(&self) -> RowSlice<'_> {
         self.rows.as_slice().window(0, self.rows.len())
     }
 }

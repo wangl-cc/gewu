@@ -53,7 +53,7 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
     let result = analyze(
         None,
         &dates,
-        RowSlice::All(1),
+        RowSlice::all(1),
         8,
         AxisScale::Linear,
         AxisScale::Linear,
@@ -66,7 +66,7 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
         (AxisScale::Linear, AxisScale::Log10),
     ] {
         assert!(matches!(
-            analyze(None, &dates, RowSlice::All(1), 8, x, y),
+            analyze(None, &dates, RowSlice::all(1), 8, x, y),
             Err(crate::AnalysisError::UnsupportedType { .. }
                 | crate::AnalysisError::UnsupportedAxisScale { .. })
         ));
@@ -101,7 +101,7 @@ fn log_axes_classify_pairs_independently_and_keep_original_values() {
         (AxisScale::Linear, AxisScale::Log10, 1, 3),
         (AxisScale::Log10, AxisScale::Log10, 1, 3),
     ] {
-        let result = analyze(Some(&x), &y, RowSlice::All(8), 8, xs, ys).unwrap();
+        let result = analyze(Some(&x), &y, RowSlice::all(8), 8, xs, ys).unwrap();
         assert_eq!(
             (result.eligible_rows, result.non_positive_rows),
             (eligible, excluded)
@@ -131,7 +131,7 @@ fn log_domain_is_applied_before_bounded_sampling() {
     let make = |rows: RowSlice<'_>| {
         analyze(None, &array, rows, 5, AxisScale::Linear, AxisScale::Log10).unwrap()
     };
-    let result = make(RowSlice::All(1000));
+    let result = make(RowSlice::all(1000));
     assert_eq!((result.eligible_rows, result.non_positive_rows), (10, 990));
     assert!(result.eligible_rows > result.points().len() as u64);
     assert_eq!(result.points().len(), 5);
@@ -149,7 +149,7 @@ fn log_domain_is_applied_before_bounded_sampling() {
     };
     let rev: Vec<u32> = (0..1000).rev().collect();
     assert_eq!(ids(result), ids(make(RowSlice::Selected(&rev))));
-    let empty = make(RowSlice::All(990));
+    let empty = make(RowSlice::all(990));
     assert_eq!((empty.eligible_rows, empty.non_positive_rows), (0, 990));
     assert!(empty.points().is_empty() && empty.eligible_rows == 0);
 }
@@ -221,7 +221,7 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
         analyze(
             None,
             &text,
-            RowSlice::All(1),
+            RowSlice::all(1),
             1,
             AxisScale::Linear,
             AxisScale::Linear,
@@ -231,7 +231,7 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
     let many: ArrayRef = Arc::new(Int64Array::from_iter_values(0..20000));
     let sample =
         |rows: RowSlice<'_>| analyze(None, &many, rows, 64, AxisScale::Linear, AxisScale::Linear);
-    let first = sample(RowSlice::All(20000)).unwrap();
+    let first = sample(RowSlice::all(20000)).unwrap();
     let rev: Vec<u32> = (0..20000).rev().collect();
     let reversed = sample(RowSlice::Selected(&rev)).unwrap();
     assert!(first.eligible_rows > first.points().len() as u64);

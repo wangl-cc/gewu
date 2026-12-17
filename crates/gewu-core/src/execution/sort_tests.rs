@@ -149,10 +149,10 @@ fn kernels_preserve_arrow_native_and_multikey_order() {
     ] {
         for descending in [false, true] {
             agrees_with_arrow(RowSlice::Selected(&rows), &[(array, descending)]);
-            agrees_with_arrow(RowSlice::All(len), &[(array, descending)]);
+            agrees_with_arrow(RowSlice::all(len), &[(array, descending)]);
         }
     }
-    for rows in [RowSlice::Selected(&rows), RowSlice::All(len)] {
+    for rows in [RowSlice::Selected(&rows), RowSlice::all(len)] {
         agrees_with_arrow(rows, &[
             (&dictionary, true),
             (&floats, false),
@@ -192,7 +192,7 @@ fn primitive_sort_keeps_random_repeated_sorted_and_sparse_selections_exact() {
             let rows: Vec<u32> = (0..len as u32).filter(|row| row % 3 != 0).collect();
             agrees_with_arrow(RowSlice::Selected(&rows), &[(&array, false)]);
         } else {
-            agrees_with_arrow(RowSlice::All(len), &[(&array, false)]);
+            agrees_with_arrow(RowSlice::all(len), &[(&array, false)]);
         }
     }
 }
@@ -205,7 +205,7 @@ fn empty_single_and_repeated_selections_preserve_every_row_once() {
     for len in [0, 1, 2, 17, 5_000] {
         let rows: Vec<u32> = (0..len as u32).collect();
         agrees_with_arrow(RowSlice::Selected(&rows), &[(&array, false)]);
-        agrees_with_arrow(RowSlice::All(len), &[(&array, false)]);
+        agrees_with_arrow(RowSlice::all(len), &[(&array, false)]);
     }
 }
 
@@ -236,5 +236,5 @@ fn ties_in_separate_runs_use_absolute_offsets_on_later_passes() {
     let a: ArrayRef = Arc::new(Int64Array::from(vec![0, 1, 1, 0, 1, 0, 1, 0]));
     let b: ArrayRef = Arc::new(Int64Array::from(vec![1, 2, 1, 2, 2, 1, 1, 2]));
     let c: ArrayRef = Arc::new(Int64Array::from(vec![1, 1, 1, 1, 0, 0, 0, 0]));
-    agrees_with_arrow(RowSlice::All(8), &[(&a, false), (&b, true), (&c, false)]);
+    agrees_with_arrow(RowSlice::all(8), &[(&a, false), (&b, true), (&c, false)]);
 }

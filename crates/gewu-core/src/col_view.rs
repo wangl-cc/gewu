@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use arrow::{array::ArrayRef, buffer::BooleanBuffer, datatypes::DataType};
 
-use crate::{column::Column, row_ids::RowWindow};
+use crate::{column::Column, row_ids::RowSlice};
 
 pub(crate) struct ColView<'a> {
     column: &'a Column,
@@ -64,11 +64,11 @@ impl Selection<'_> {
     }
 }
 
-impl<'a> From<RowWindow<'a>> for Selection<'a> {
-    fn from(rows: RowWindow<'a>) -> Self {
+impl<'a> From<RowSlice<'a>> for Selection<'a> {
+    fn from(rows: RowSlice<'a>) -> Self {
         match rows {
-            RowWindow::Range { start, end } => Self::Range(start..end),
-            RowWindow::Slice(rows) => Self::Rows(rows),
+            RowSlice::Range { start, end } => Self::Range(start..end),
+            RowSlice::Selected(rows) => Self::Rows(rows),
         }
     }
 }

@@ -168,7 +168,7 @@ impl OrderedView {
     }
 
     /// The rows at display positions `displayed`, clipped to the available rows.
-    pub(super) fn row_window(&self, displayed: Range<u64>) -> crate::row_ids::RowWindow<'_> {
+    pub(super) fn row_window(&self, displayed: Range<u64>) -> crate::row_ids::RowSlice<'_> {
         self.rows.as_slice().window(
             usize::try_from(displayed.start).unwrap_or(usize::MAX),
             usize::try_from(displayed.end).unwrap_or(usize::MAX),

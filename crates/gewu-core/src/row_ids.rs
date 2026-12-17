@@ -28,7 +28,7 @@ impl RowIds {
 
     pub(crate) fn as_slice(&self) -> RowSlice<'_> {
         match self {
-            Self::All(n) => RowSlice::All(*n),
+            Self::All(n) => RowSlice::all(*n),
             Self::Selected(rows) => RowSlice::Selected(rows),
         }
     }
@@ -43,87 +43,62 @@ impl RowIds {
     }
 }
 
-/// Borrowed view over [`RowIds`].
+/// A borrowed window in source or display order. Slicing does not copy IDs.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum RowSlice<'a> {
-    All(usize),
+    Range { start: usize, end: usize },
     Selected(&'a [u32]),
 }
 
 impl<'a> RowSlice<'a> {
-    pub(crate) fn len(self) -> usize {
-        match self {
-            Self::All(n) => n,
-            Self::Selected(rows) => rows.len(),
-        }
+    pub(crate) fn all(end: usize) -> Self {
+        Self::Range { start: 0, end }
     }
 
-    pub(crate) fn iter_u32(self) -> RowU32Iter<'a> {
-        match self {
-            Self::All(n) => RowU32Iter::Range(0..n as u32),
-            Self::Selected(rows) => RowU32Iter::Slice(rows.iter()),
-        }
-    }
-
-    pub(crate) fn window(self, start: usize, end: usize) -> RowWindow<'a> {
+    pub(crate) fn window(self, start: usize, end: usize) -> Self {
         let end = end.min(self.len());
         let start = start.min(end);
         match self {
-            Self::All(_) => RowWindow::Range { start, end },
-            Self::Selected(rows) => RowWindow::Slice(&rows[start..end]),
+            Self::Range { start: base, .. } => Self::Range {
+                start: base + start,
+                end: base + end,
+            },
+            Self::Selected(rows) => Self::Selected(&rows[start..end]),
         }
     }
 
     #[cfg(any(feature = "parquet", feature = "csv", feature = "xlsx"))]
-    pub(crate) fn chunks(self, chunk_size: usize) -> impl Iterator<Item = RowWindow<'a>> {
+    pub(crate) fn chunks(self, chunk_size: usize) -> impl Iterator<Item = Self> {
         let len = self.len();
         (0..len)
             .step_by(chunk_size)
             .map(move |start| self.window(start, (start + chunk_size).min(len)))
     }
-}
 
-/// Bounded sub-window of a [`RowSlice`].
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum RowWindow<'a> {
-    Range { start: usize, end: usize },
-    Slice(&'a [u32]),
-}
-
-impl<'a> RowWindow<'a> {
     pub(crate) fn len(self) -> usize {
         match self {
             Self::Range { start, end } => end - start,
-            Self::Slice(rows) => rows.len(),
+            Self::Selected(rows) => rows.len(),
         }
     }
 
-    pub(crate) fn iter(self) -> RowIter<'a> {
-        match self {
-            Self::Range { start, end } => RowIter::Range(start..end),
-            Self::Slice(rows) => RowIter::Slice(rows.iter()),
-        }
+    pub(crate) fn iter(self) -> impl ExactSizeIterator<Item = usize> + 'a {
+        self.iter_u32().map(|row| row as usize)
     }
 
-    #[cfg_attr(
-        not(any(feature = "parquet", feature = "csv")),
-        allow(
-            dead_code,
-            reason = "Only batch writers use iter_u32 when codecs are enabled"
-        )
-    )]
     pub(crate) fn iter_u32(self) -> RowU32Iter<'a> {
         match self {
             Self::Range { start, end } => RowU32Iter::Range(start as u32..end as u32),
-            Self::Slice(rows) => RowU32Iter::Slice(rows.iter()),
+            Self::Selected(rows) => RowU32Iter::Slice(rows.iter()),
         }
     }
 
+    #[cfg(any(test, feature = "parquet", feature = "csv"))]
     pub(crate) fn contiguous_range(self) -> Option<Range<usize>> {
         match self {
             Self::Range { start, end } => Some(start..end),
-            Self::Slice([]) => Some(0..0),
-            Self::Slice(rows) => {
+            Self::Selected([]) => Some(0..0),
+            Self::Selected(rows) => {
                 if rows
                     .windows(2)
                     .all(|pair| pair[0].checked_add(1) == Some(pair[1]))
@@ -137,31 +112,6 @@ impl<'a> RowWindow<'a> {
         }
     }
 }
-
-pub(crate) enum RowIter<'a> {
-    Range(Range<usize>),
-    Slice(std::slice::Iter<'a, u32>),
-}
-
-impl Iterator for RowIter<'_> {
-    type Item = usize;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Self::Range(range) => range.next(),
-            Self::Slice(iter) => iter.next().map(|&r| r as usize),
-        }
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        match self {
-            Self::Range(range) => range.size_hint(),
-            Self::Slice(iter) => iter.size_hint(),
-        }
-    }
-}
-
-impl ExactSizeIterator for RowIter<'_> {}
 
 pub(crate) enum RowU32Iter<'a> {
     Range(Range<u32>),

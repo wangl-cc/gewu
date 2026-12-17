@@ -10,11 +10,12 @@ fn row_ids_and_windows_behave_consistently() {
 
     let slice = all.as_slice();
     assert_eq!(slice.len(), 5);
-    assert_eq!(RowSlice::All(0).len(), 0);
+    assert_eq!(RowSlice::all(0).len(), 0);
     assert_eq!(slice.iter_u32().collect::<Vec<_>>(), [0, 1, 2, 3, 4]);
 
     let win = slice.window(1, 4);
     assert_eq!(win.len(), 3);
+    assert_eq!(win.window(1, 9).contiguous_range(), Some(2..4));
     assert_eq!(win.contiguous_range(), Some(1..4));
     assert_eq!(win.iter().collect::<Vec<_>>(), [1, 2, 3]);
     assert_eq!(win.iter_u32().collect::<Vec<_>>(), [1, 2, 3]);

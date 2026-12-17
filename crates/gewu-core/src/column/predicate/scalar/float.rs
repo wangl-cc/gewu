@@ -82,8 +82,8 @@ pub(in crate::column) fn bound_range(array: &ArrayRef, lo: f64, hi: f64) -> Pred
                         }
                     }
                 }
-                RowSelection::Indices(indices) => {
-                    for (i, &row) in indices.iter().enumerate() {
+                indices => {
+                    for (i, row) in indices.iter().enumerate() {
                         output[i] = (!has_nulls || array.is_valid(row)) && {
                             let v = f64::from(values[row]);
                             v >= lo && v <= hi
