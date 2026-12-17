@@ -133,4 +133,42 @@ fn nested_values_format_as_their_display_text() {
         .map(|row| segment.cell(row))
         .collect();
     assert_eq!(actual, [Some("[雪, ]"), None, Some("[]")]);
+    let preview = dataset
+        .unfiltered()
+        .unsorted()
+        .preview_column(ColumnId::from_raw(0), ViewRow(0), 3, 2)
+        .unwrap();
+    assert_eq!(preview.cell(0), Some("["));
+    assert!(preview.is_truncated(0));
+    assert_eq!(preview.cell(1), None);
+    assert!(!preview.is_truncated(1));
+    assert_eq!(preview.cell(2), Some("[]"));
+    assert!(!preview.is_truncated(2));
+}
+
+#[test]
+fn dictionary_previews_bound_each_value_without_losing_the_complete_source() {
+    use arrow::{
+        array::{DictionaryArray, Int8Array},
+        datatypes::Int8Type,
+    };
+    let value = "🦀".repeat(256 * 1024);
+    let values = Arc::new(StringArray::from(vec![value.as_str()]));
+    let dictionary =
+        DictionaryArray::<Int8Type>::try_new(Int8Array::from(vec![0; 64]), values).unwrap();
+    let dataset = crate::dataset::fixture::from_columns(vec![("large", Arc::new(dictionary))]);
+    let view = dataset.unfiltered().unsorted();
+    let id = ColumnId::from_raw(0);
+    for limit in [0, 3, 1024, 1025] {
+        let segment = view.preview_column(id, ViewRow(0), 64, limit).unwrap();
+        let prefix = &value[..value.floor_char_boundary(limit)];
+        assert_eq!(segment.text_bytes(), prefix.len() * 64);
+        for row in 0..64 {
+            assert_eq!(segment.cell(row), Some(prefix));
+            assert!(segment.is_truncated(row));
+        }
+    }
+    let complete = view.format_column(id, ViewRow(63), 1).unwrap();
+    assert!(!complete.is_truncated(0));
+    assert_eq!(complete.cell(0), Some(value.as_str()));
 }

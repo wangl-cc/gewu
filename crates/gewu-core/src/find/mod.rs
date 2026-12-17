@@ -111,6 +111,14 @@ impl Find {
         })
     }
 
+    /// Bytes of source text sufficient to find every hit touching a visible UTF-8 prefix,
+    /// including hits that span its last character.
+    pub fn text_scan_bytes(&self, prefix_bytes: usize) -> usize {
+        // Simple case folding preserves scalar count. Each matching scalar takes at most four
+        // bytes.
+        prefix_bytes.saturating_add(self.query.len().saturating_mul(4))
+    }
+
     /// Return the portions of non-overlapping literal matches inside a UTF-8 prefix.
     /// A byte limit inside a character rounds down. A match that extends beyond
     /// the prefix still marks its visible part. Non-text cells use typed predicates.
@@ -120,9 +128,7 @@ impl Find {
         prefix_bytes: usize,
     ) -> impl Iterator<Item = Range<usize>> + 'a {
         let visible = text.floor_char_boundary(prefix_bytes.min(text.len()));
-        // Simple case folding preserves the number of Unicode scalars. Looking
-        // ahead by four bytes per query byte covers any matching spelling.
-        let end = visible.saturating_add(self.query.len().saturating_mul(4));
+        let end = self.text_scan_bytes(visible);
         let scan = &text[..text.floor_char_boundary(end.min(text.len()))];
         self.matcher
             .find_iter(scan)
