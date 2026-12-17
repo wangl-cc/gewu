@@ -198,6 +198,24 @@ fn rows(c: &mut Criterion) {
     let mut g = c.benchmark_group("rows");
 
     let plain = doc.unfiltered().unsorted();
+    #[cfg(feature = "csv")]
+    {
+        // Separate synchronous selection capture from background serialization.
+        let label = [col(&doc, "label")];
+        let all = 0..plain.row_count();
+        let capture = || {
+            plain
+                .export_rows(std::slice::from_ref(&all), &label, gewu_core::FileType::Tsv)
+                .unwrap()
+        };
+        assert_eq!(capture().progress().total_rows, plain.row_count());
+        g.bench_function("capture_all_labels", |b| b.iter(capture));
+        let options = gewu_core::ExportOptions::default();
+        g.bench_function("copy_all_labels_tsv", |b| {
+            b.iter(|| capture().write_to_memory(&options, 64 << 20).unwrap())
+        });
+    }
+
     // Read 256 displayed rows, either as grid previews or complete text.
     for (name, limit) in [
         ("column_previews_256_all_columns", 1024),
