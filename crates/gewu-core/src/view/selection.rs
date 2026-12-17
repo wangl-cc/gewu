@@ -63,16 +63,31 @@ impl FilterSelection {
             self.mask.clone()
         }
     }
-
-    /// Source row IDs of the selected rows, in source order.
-    pub(crate) fn row_ids(mask: &BooleanBuffer) -> Vec<u32> {
-        let mut rows = Vec::with_capacity(mask.count_set_bits());
-        rows.extend(mask.set_indices_u32());
-        rows
-    }
 }
 
 fn intersect<'a>(mut bitmaps: impl Iterator<Item = &'a BooleanBuffer>) -> Option<BooleanBuffer> {
     let first = bitmaps.next()?.clone();
     Some(bitmaps.fold(first, |acc, bits| &acc & bits))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{ColumnFilter, Filter, row_ids::RowIds};
+
+    #[test]
+    fn all_passing_conditions_preserve_facets_without_materializing_row_ids() {
+        let data = crate::dataset::fixture::sample();
+        let id = data.column_id("id").unwrap();
+        let selected = data
+            .filter(&[ColumnFilter {
+                column: id,
+                filter: Filter::NotNull,
+            }])
+            .unwrap();
+        assert!(matches!(selected.rows, RowIds::All(6)));
+        assert!(selected.selection.constrains(id));
+        let ordered = selected.unsorted();
+        assert!(std::sync::Arc::ptr_eq(ordered.filtered(), &selected));
+        assert!(std::sync::Arc::ptr_eq(ordered.filtered().dataset(), &data));
+    }
 }

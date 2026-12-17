@@ -35,7 +35,6 @@ impl TableQuery {
 /// One displayed result. Cloning preserves the identity of its dataset, rows and analyses.
 #[derive(Clone)]
 pub struct AppliedView {
-    dataset: Arc<Dataset>,
     query: Arc<TableQuery>,
     analyses: Arc<Analyses>,
     view: Arc<OrderedView>,
@@ -46,7 +45,6 @@ impl AppliedView {
         let filtered = dataset.unfiltered();
         let view = filtered.unsorted();
         Self {
-            dataset,
             query: Arc::default(),
             analyses: Arc::new(Analyses::new(filtered)),
             view,
@@ -67,11 +65,10 @@ impl AppliedView {
         let analyses = if query.filters == self.query.filters {
             self.analyses.clone()
         } else {
-            Arc::new(Analyses::new(self.dataset.filter(&query.filters)?))
+            Arc::new(Analyses::new(self.dataset().filter(&query.filters)?))
         };
         let view = analyses.rows.sort(&query.sorts)?;
         Ok(Self {
-            dataset: self.dataset.clone(),
             query,
             analyses,
             view,
@@ -79,7 +76,7 @@ impl AppliedView {
     }
 
     pub fn dataset(&self) -> &Arc<Dataset> {
-        &self.dataset
+        self.filtered().dataset()
     }
 
     pub fn query(&self) -> &Arc<TableQuery> {
@@ -87,7 +84,7 @@ impl AppliedView {
     }
 
     pub fn filtered(&self) -> &Arc<FilteredView> {
-        &self.analyses.rows
+        self.view.filtered()
     }
 
     pub fn view(&self) -> &Arc<OrderedView> {

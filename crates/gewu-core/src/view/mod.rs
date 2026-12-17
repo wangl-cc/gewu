@@ -33,11 +33,10 @@ pub struct FilteredView {
     selection: FilterSelection,
 }
 
-/// Ordered row projection over an immutable [`Dataset`].
-/// Owns display row order independently of [`FilteredView`] and provides row
-/// formatting, cell Find, and export.
+/// One display order of a fixed selection. Reordering preserves the selection
+/// and its dataset. Find and export capture just the rows and columns they need.
 pub struct OrderedView {
-    dataset: Arc<Dataset>,
+    filtered: Arc<FilteredView>,
     rows: RowIds,
 }
 
@@ -56,7 +55,14 @@ impl FilteredView {
         let Some(mask) = selection.mask() else {
             return Self::all(dataset);
         };
-        let rows = RowIds::Selected(FilterSelection::row_ids(mask).into());
+        let count = mask.count_set_bits();
+        let rows = if count == dataset.n_rows() {
+            RowIds::All(dataset.n_rows())
+        } else {
+            let mut ids = Vec::with_capacity(count);
+            ids.extend(mask.set_indices_u32());
+            RowIds::Selected(ids.into())
+        };
         Arc::new(Self {
             dataset,
             rows,
@@ -79,14 +85,19 @@ impl FilteredView {
         ))
     }
 
+    /// The source shared by this selection and all its orderings.
+    pub fn dataset(&self) -> &Arc<Dataset> {
+        &self.dataset
+    }
+
     pub fn row_count(&self) -> u64 {
         self.rows.len() as u64
     }
 
     /// Produce an [`OrderedView`] preserving this view's row order in O(1).
-    pub fn unsorted(&self) -> Arc<OrderedView> {
+    pub fn unsorted(self: &Arc<Self>) -> Arc<OrderedView> {
         Arc::new(OrderedView {
-            dataset: self.dataset.clone(),
+            filtered: self.clone(),
             rows: self.rows.clone(),
         })
     }
@@ -96,7 +107,7 @@ impl FilteredView {
     /// rows tied on every key keep source order. Unknown or repeated columns
     /// return a [`crate::ColumnError`].
     /// Empty sort keys return [`Self::unsorted`] sharing the same row selection.
-    pub fn sort(&self, sorts: &[ColumnSort]) -> Result<Arc<OrderedView>> {
+    pub fn sort(self: &Arc<Self>, sorts: &[ColumnSort]) -> Result<Arc<OrderedView>> {
         let mut seen = HashSet::with_capacity(sorts.len());
         for sort in sorts {
             self.dataset.column(sort.column)?;
@@ -129,7 +140,7 @@ impl FilteredView {
         let mut sorted: Vec<_> = self.rows.as_slice().iter_u32().collect();
         sort_source_rows(&mut sorted, &keys)?;
         Ok(Arc::new(OrderedView {
-            dataset: self.dataset.clone(),
+            filtered: self.clone(),
             rows: RowIds::Selected(sorted.into()),
         }))
     }
@@ -153,12 +164,17 @@ impl FilteredView {
 }
 
 impl OrderedView {
+    /// The selection before sorting, including the conditions used to compute facets.
+    pub fn filtered(&self) -> &Arc<FilteredView> {
+        &self.filtered
+    }
+
     pub fn row_count(&self) -> u64 {
         self.rows.len() as u64
     }
 
     pub(crate) fn column(&self, column: ColumnId) -> Result<&Column, crate::ColumnError> {
-        self.dataset.column(column)
+        self.filtered.column(column)
     }
 
     pub(crate) fn column_array(&self, column: ColumnId) -> Result<&ArrayRef, crate::ColumnError> {

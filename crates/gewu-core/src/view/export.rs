@@ -60,9 +60,9 @@ impl OrderedView {
             })
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let indices = columns.iter().map(|c| c.index()).collect::<Vec<_>>();
-        let schema = Arc::new(self.dataset.schema().project(&indices)?);
+        let schema = Arc::new(self.filtered.dataset.schema().project(&indices)?);
         Ok(Export::new(
-            self.dataset.source.clone(),
+            self.filtered.dataset.source.clone(),
             schema,
             arrays,
             columns.to_vec(),
