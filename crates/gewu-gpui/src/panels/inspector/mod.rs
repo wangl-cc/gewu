@@ -258,7 +258,6 @@ impl Inspector {
         };
         let snapshot = self.snapshot.clone();
         let x = self.x;
-        let source_x = x.is_none();
         let limit = self.settings.limit;
         let settings = self.settings;
         let bin_scale = if col.capabilities.logarithmic {
@@ -297,8 +296,7 @@ impl Inspector {
                     Ok(Loaded::Column(result)) => Showing::Column(result),
                     Ok(Loaded::Chart(result)) => {
                         let chart = cx.new(|cx| {
-                            let mut chart =
-                                ScatterChart::new(result, x_scale, y_scale, source_x, cx);
+                            let mut chart = ScatterChart::new(result, x_scale, y_scale, cx);
                             chart.mark(inspector.marked_row());
                             chart
                         });

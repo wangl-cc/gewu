@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gewu_core::{AxisScale, ScatterAxisKind, ScatterPoint, ScatterResult};
+use gewu_core::{AxisScale, Dataset};
 use gpui_kit::{
     AppContext, Bounds, Modifiers, Point, TestAppContext, VisualTestContext, WindowBounds,
     WindowOptions, point, px, size, test::TestWindowExt,
@@ -34,28 +34,22 @@ fn extreme_points_receive_inset_padding_from_plot_edges() {
 
 #[test]
 fn hovering_the_plotted_position_reads_the_original_row_and_exact_text() {
-    let sample = Arc::new(ScatterResult {
-        x_axis_kind: ScatterAxisKind::Number,
-        y_axis_kind: ScatterAxisKind::Number,
-        eligible_rows: 2,
-        non_positive_rows: 0,
-        points: vec![
-            ScatterPoint {
-                source_row: gewu_core::SourceRow(4),
-                x: 4.,
-                y: 2.,
-                x_label: "4".into(),
-                y_label: "2.000000000000001".into(),
-            },
-            ScatterPoint {
-                source_row: gewu_core::SourceRow(8),
-                x: 8.,
-                y: 10.,
-                x_label: "8".into(),
-                y_label: "10".into(),
-            },
-        ],
-    });
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("precise.csv");
+    std::fs::write(
+        &path,
+        "id,score\n0,\n1,\n2,\n3,\n4,9007199254740993\n5,\n6,\n7,\n8,9007199254740999\n",
+    )
+    .unwrap();
+    let table = Arc::new(Dataset::open(&path).unwrap());
+    let column = table.column_id("score").unwrap();
+    let sample = Arc::new(
+        table
+            .unfiltered()
+            .scatter(None, column, 2, AxisScale::Linear, AxisScale::Linear)
+            .unwrap(),
+    );
+    drop(table);
     let app = TestAppContext::single();
     let (handle, chart) = crate::ui_fixture::open_window(&app, |cx| {
         gpui_kit::init(cx);
@@ -71,9 +65,7 @@ fn hovering_the_plotted_position_reads_the_original_row_and_exact_text() {
             },
             cx,
             move |_, cx| {
-                cx.new(|cx| {
-                    ScatterChart::new(sample, AxisScale::Linear, AxisScale::Linear, true, cx)
-                })
+                cx.new(|cx| ScatterChart::new(sample, AxisScale::Linear, AxisScale::Linear, cx))
             },
         )
     });
@@ -91,8 +83,11 @@ fn hovering_the_plotted_position_reads_the_original_row_and_exact_text() {
     app.read(|cx| {
         let c = chart.read(cx);
         assert_eq!(c.hover, Some(0));
-        assert_eq!(c.sample.points[0].source_row, gewu_core::SourceRow(4));
-        assert_eq!(c.sample.points[0].y_label, "2.000000000000001");
+        assert_eq!(c.sample.points()[0].source_row, gewu_core::SourceRow(4));
+        assert_eq!(
+            c.readout(1).as_deref(),
+            Some("Row 5 · X 5 · Y 9007199254740993")
+        );
     });
     ui.update(|w, cx| w.drag(first, point(plot.right(), plot.top()), cx));
     ui.run_until_parked();

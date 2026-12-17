@@ -34,7 +34,6 @@ struct Plot {
 
 pub(in crate::panels) struct ScatterChart {
     sample: Arc<ScatterResult>,
-    source_x: bool,
     axis_context: Option<SharedString>,
     plot: Option<Arc<Plot>>,
     hover: Option<usize>,
@@ -93,36 +92,29 @@ impl ScatterChart {
         sample: Arc<ScatterResult>,
         x_scale: AxisScale,
         y_scale: AxisScale,
-        source_x: bool,
         cx: &App,
     ) -> Self {
         let xs: Vec<_> = sample
-            .points
+            .points()
             .iter()
-            .map(|p| {
-                if source_x {
-                    p.source_row.0 as f64
-                } else {
-                    seconds(p.x, sample.x_axis_kind)
-                }
-            })
+            .map(|p| seconds(p.x, sample.x_axis_kind))
             .collect();
         let ys: Vec<_> = sample
-            .points
+            .points()
             .iter()
             .map(|p| seconds(p.y, sample.y_axis_kind))
             .collect();
         let x = Axis::for_points(
             &xs,
-            |i| sample.points[i].x_label.clone(),
+            |i| sample.x_label(i),
             sample.x_axis_kind,
             x_scale,
-            source_x,
+            sample.x_is_source_row(),
             4,
         );
         let y = Axis::for_points(
             &ys,
-            |i| sample.points[i].y_label.clone(),
+            |i| sample.y_label(i),
             sample.y_axis_kind,
             y_scale,
             false,
@@ -148,7 +140,6 @@ impl ScatterChart {
         });
         Self {
             sample,
-            source_x,
             axis_context,
             plot,
             hover: None,
@@ -162,7 +153,7 @@ impl ScatterChart {
         self.focus.dispatch_action(
             &RevealScatterPoint {
                 chart: cx.entity_id(),
-                source_row: self.sample.points[index].source_row,
+                source_row: self.sample.points()[index].source_row,
             },
             window,
             cx,
@@ -170,8 +161,12 @@ impl ScatterChart {
     }
 
     pub(in crate::panels) fn mark(&mut self, row: Option<SourceRow>) {
-        self.selected =
-            row.and_then(|row| self.sample.points.iter().position(|p| p.source_row == row));
+        self.selected = row.and_then(|row| {
+            self.sample
+                .points()
+                .iter()
+                .position(|p| p.source_row == row)
+        });
     }
 
     pub(in crate::panels) fn omissions(&self, rows: u64) -> Option<String> {
@@ -186,19 +181,19 @@ impl ScatterChart {
 
     pub(in crate::panels) fn readout(&self, base: u64) -> Option<SharedString> {
         self.hover.map(|i| {
-            let point = &self.sample.points[i];
+            let point = &self.sample.points()[i];
             let row = point.source_row.0.saturating_add(base);
-            let x = if self.source_x {
+            let x = if self.sample.x_is_source_row() {
                 row.to_string()
             } else {
-                point.x_label.clone()
+                self.sample.x_label(i)
             };
-            SharedString::from(format!("Row {row} · X {x} · Y {}", point.y_label))
+            SharedString::from(format!("Row {row} · X {x} · Y {}", self.sample.y_label(i)))
         })
     }
 
     pub(in crate::panels) fn summary_text(&self) -> String {
-        let plotted = self.sample.points.len() as u64;
+        let plotted = self.sample.points().len() as u64;
         if plotted == self.sample.eligible_rows {
             crate::counted(plotted, "point")
         } else {
@@ -211,7 +206,7 @@ impl ScatterChart {
     }
 
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let last = self.sample.points.len() - 1;
+        let last = self.sample.points().len() - 1;
         self.hover = Some(match (self.hover, forward) {
             (Some(i), true) => (i + 1).min(last),
             (Some(i), false) => i.saturating_sub(1),
@@ -396,9 +391,9 @@ impl Render for ScatterChart {
         )
         .w_full()
         .aspect_ratio(4. / 3.);
-        let count = crate::counted(self.sample.points.len() as u64, "point");
+        let count = crate::counted(self.sample.points().len() as u64, "point");
         let label = if let Some(i) = selected {
-            let row = self.sample.points[i].source_row.0.saturating_add(base);
+            let row = self.sample.points()[i].source_row.0.saturating_add(base);
             format!("Scatter plot, {count}, row {row} selected")
         } else {
             format!("Scatter plot, {count}")

@@ -207,7 +207,8 @@ impl Axis {
             .windows(2)
             .map(|pair| pair[1] - pair[0])
             .fold(f64::INFINITY, f64::min);
-        let endpoints = labels::endpoints(&labels(lower), &labels(upper));
+        let endpoints =
+            std::cell::LazyCell::new(|| labels::endpoints(&labels(lower), &labels(upper)));
         let utc_range = if is_temporal {
             labels::utc(lo).zip(labels::utc(hi))
         } else {

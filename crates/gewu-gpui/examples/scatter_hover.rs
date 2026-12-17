@@ -230,10 +230,10 @@ fn main() -> Result<()> {
         AxisScale::Linear,
         AxisScale::Linear,
     )?;
-    if sample.eligible_rows != ROWS as u64 || sample.points.len() != POINTS {
+    if sample.eligible_rows != ROWS as u64 || sample.points().len() != POINTS {
         return Err("unexpected number of eligible or sampled rows".into());
     }
-    let mut sampled_rows: Vec<_> = sample.points.iter().map(|p| p.source_row.0).collect();
+    let mut sampled_rows: Vec<_> = sample.points().iter().map(|p| p.source_row.0).collect();
     sampled_rows.sort_unstable();
     support::run(path, None, move |document, w, cx| {
         w.spawn(cx, async move |cx| {

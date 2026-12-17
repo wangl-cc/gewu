@@ -33,7 +33,7 @@ fn analysis_and_scatter_remain_bound_to_independent_views() {
     assert_eq!(scatter(&original).eligible_rows, 3);
     assert_eq!(
         scatter(&current)
-            .points
+            .points()
             .iter()
             .map(|p| p.source_row.0)
             .collect::<Vec<_>>(),

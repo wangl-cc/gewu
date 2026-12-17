@@ -12,6 +12,20 @@ fn tick_labels(values: [f64; 2], kind: ScatterAxisKind, scale: AxisScale) -> Vec
 }
 
 #[test]
+fn interior_ticks_do_not_request_unused_exact_labels() {
+    let axis = Axis::for_points(
+        &[3., 93.],
+        |_| panic!("only interior ticks are drawn"),
+        ScatterAxisKind::Number,
+        AxisScale::Linear,
+        false,
+        4,
+    )
+    .unwrap();
+    assert_eq!(axis.ticks.len(), 4);
+}
+
+#[test]
 fn close_numeric_ticks_remain_distinct_and_in_order() {
     let labels = tick_labels(
         [9_999.8, 10_000.1],

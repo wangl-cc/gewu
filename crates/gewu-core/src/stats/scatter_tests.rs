@@ -5,6 +5,32 @@ use arrow::array::{Date32Array, Float64Array, Int64Array, StringArray, Timestamp
 use super::*;
 
 #[test]
+fn exact_labels_follow_the_sample_after_the_source_is_released() {
+    let values: ArrayRef = Arc::new(TimestampNanosecondArray::from(vec![
+        0,
+        1_700_000_000_000_000_001,
+        1_700_000_000_000_000_002,
+    ]));
+    let source = Arc::downgrade(&values);
+    let sample = analyze(
+        None,
+        &values,
+        RowSlice::Selected(&[2, 1]),
+        2,
+        AxisScale::Linear,
+        AxisScale::Linear,
+    )
+    .unwrap();
+    drop(values);
+    assert!(source.upgrade().is_none());
+    assert!(sample.x_is_source_row());
+    assert_eq!(sample.x_label(0), "1");
+    assert_eq!(sample.points()[0].y, sample.points()[1].y);
+    assert_eq!(sample.y_label(0), "2023-11-14T22:13:20.000000001");
+    assert_eq!(sample.y_label(1), "2023-11-14T22:13:20.000000002");
+}
+
+#[test]
 fn axis_kinds_describe_the_snapshot_even_without_points() {
     let dates: ArrayRef = Arc::new(Date32Array::from(vec![1]));
     let timestamps: ArrayRef = Arc::new(TimestampNanosecondArray::from(vec![0]));
@@ -17,7 +43,7 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
         AxisScale::Linear,
     )
     .unwrap();
-    assert!(result.points.is_empty());
+    assert!(result.points().is_empty());
     assert_eq!(result.x_axis_kind, ScatterAxisKind::Date {
         unit: TimeUnit::Day
     });
@@ -34,7 +60,7 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
     )
     .unwrap();
     assert_eq!(result.x_axis_kind, ScatterAxisKind::Number);
-    assert_eq!((result.points[0].x, result.points[0].y), (0.0, 1.0));
+    assert_eq!((result.points()[0].x, result.points()[0].y), (0.0, 1.0));
     for (x, y) in [
         (AxisScale::Log10, AxisScale::Linear),
         (AxisScale::Linear, AxisScale::Log10),
@@ -80,13 +106,20 @@ fn log_axes_classify_pairs_independently_and_keep_original_values() {
             (result.eligible_rows, result.non_positive_rows),
             (eligible, excluded)
         );
-        let point = result
-            .points
+        let index = result
+            .points()
             .iter()
-            .find(|p| p.source_row == crate::SourceRow(4))
+            .position(|p| p.source_row == crate::SourceRow(4))
             .unwrap();
+        let point = result.points()[index];
         assert_eq!((point.x, point.y), (3.0, 2.0));
-        assert_eq!((&*point.x_label, &*point.y_label), ("3.0", "2.0"));
+        assert_eq!(
+            (
+                result.x_label(index).as_str(),
+                result.y_label(index).as_str()
+            ),
+            ("3.0", "2.0")
+        );
     }
 }
 
@@ -100,17 +133,17 @@ fn log_domain_is_applied_before_bounded_sampling() {
     };
     let result = make(RowSlice::All(1000));
     assert_eq!((result.eligible_rows, result.non_positive_rows), (10, 990));
-    assert!(result.eligible_rows > result.points.len() as u64);
-    assert_eq!(result.points.len(), 5);
+    assert!(result.eligible_rows > result.points().len() as u64);
+    assert_eq!(result.points().len(), 5);
     assert!(
         result
-            .points
+            .points()
             .iter()
             .all(|p| p.source_row.0 >= 990 && p.y >= 990.0)
     );
     let ids = |r: ScatterResult| {
-        r.points
-            .into_iter()
+        r.points()
+            .iter()
             .map(|p| p.source_row.0)
             .collect::<Vec<_>>()
     };
@@ -118,7 +151,7 @@ fn log_domain_is_applied_before_bounded_sampling() {
     assert_eq!(ids(result), ids(make(RowSlice::Selected(&rev))));
     let empty = make(RowSlice::All(990));
     assert_eq!((empty.eligible_rows, empty.non_positive_rows), (0, 990));
-    assert!(empty.points.is_empty() && empty.eligible_rows == 0);
+    assert!(empty.points().is_empty() && empty.eligible_rows == 0);
 }
 
 #[test]
@@ -146,17 +179,17 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
         AxisScale::Linear,
     )
     .unwrap();
-    assert_eq!((result.eligible_rows, result.points.len()), (2, 2));
+    assert_eq!((result.eligible_rows, result.points().len()), (2, 2));
     assert_eq!(
         result
-            .points
+            .points()
             .iter()
             .map(|p| p.source_row.0)
             .collect::<Vec<_>>(),
         [0, 4]
     );
-    assert_eq!(result.points[0].x_label, "9007199254740993");
-    assert_eq!((result.points[0].y, result.points[1].y), (1.5, 5.5));
+    assert_eq!(result.x_label(0), "9007199254740993");
+    assert_eq!((result.points()[0].y, result.points()[1].y), (1.5, 5.5));
     let row_axis = analyze(
         None,
         &y,
@@ -167,7 +200,7 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
     )
     .unwrap();
     assert_eq!(
-        (row_axis.points[1].x, row_axis.points[1].x_label.as_str()),
+        (row_axis.points()[1].x, row_axis.x_label(1).as_str()),
         (4.0, "4")
     );
     for limit in [0, MAX_SCATTER_POINTS + 1] {
@@ -201,16 +234,16 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
     let first = sample(RowSlice::All(20000)).unwrap();
     let rev: Vec<u32> = (0..20000).rev().collect();
     let reversed = sample(RowSlice::Selected(&rev)).unwrap();
-    assert!(first.eligible_rows > first.points.len() as u64);
-    assert_eq!((first.eligible_rows, first.points.len()), (20000, 64));
+    assert!(first.eligible_rows > first.points().len() as u64);
+    assert_eq!((first.eligible_rows, first.points().len()), (20000, 64));
     assert_eq!(
         first
-            .points
+            .points()
             .iter()
             .map(|p| p.source_row.0)
             .collect::<Vec<_>>(),
         reversed
-            .points
+            .points()
             .iter()
             .map(|p| p.source_row.0)
             .collect::<Vec<_>>()

@@ -1,10 +1,14 @@
-//! Bounded scatter samples over an immutable view. Results copy only the
-//! sampled points; native column buffers remain shared. Sampling depends on
-//! source IDs, so sorting the view does not change which points appear.
+//! Bounded scatter samples over an immutable view. Only sampled coordinates
+//! and their native values survive the scan. Sampling depends on source IDs,
+//! so sorting the view does not change which points appear.
 
 use std::collections::BinaryHeap;
 
-use arrow::{array::ArrayRef, datatypes::DataType};
+use arrow::{
+    array::{ArrayRef, UInt32Array},
+    compute::take,
+    datatypes::DataType,
+};
 
 use super::{AxisScale, numeric::Numeric};
 use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result};
@@ -77,16 +81,16 @@ impl ScatterAxisKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct ScatterPoint {
     pub source_row: crate::SourceRow,
-    /// Approximate plot coordinates; use labels for original precision.
+    /// Approximate plot coordinates. Read exact labels from the sample.
     pub x: f64,
     pub y: f64,
-    pub x_label: String,
-    pub y_label: String,
 }
 
+/// A source-ordered sample. The native values are aligned with the plotted
+/// points and retained independently of the source dataset.
 #[derive(Debug, Clone)]
 pub struct ScatterResult {
     pub x_axis_kind: ScatterAxisKind,
@@ -95,7 +99,55 @@ pub struct ScatterResult {
     pub eligible_rows: u64,
     /// Finite pairs omitted because a logarithmic axis is zero or negative.
     pub non_positive_rows: u64,
-    pub points: Vec<ScatterPoint>,
+    points: Vec<ScatterPoint>,
+    x_values: Option<ArrayRef>,
+    y_values: ArrayRef,
+}
+
+impl ScatterResult {
+    /// Points in source row order. A point's index also selects its labels.
+    pub fn points(&self) -> &[ScatterPoint] {
+        &self.points
+    }
+
+    /// Whether X denotes the zero-based source row rather than a data column.
+    pub fn x_is_source_row(&self) -> bool {
+        self.x_values.is_none()
+    }
+
+    /// Format the original X value, or the zero-based source row.
+    ///
+    /// # Panics
+    /// Panics when `index` is outside [`Self::points`].
+    pub fn x_label(&self, index: usize) -> String {
+        match &self.x_values {
+            Some(values) => label(values, index),
+            None => self.points[index].source_row.0.to_string(),
+        }
+    }
+
+    /// Format the original Y value without rounding through the plot coordinate.
+    ///
+    /// # Panics
+    /// Panics when `index` is outside [`Self::points`].
+    pub fn y_label(&self, index: usize) -> String {
+        label(&self.y_values, index)
+    }
+}
+
+fn sample_values(array: &ArrayRef, indices: &UInt32Array) -> Result<ArrayRef> {
+    let values = take(array.as_ref(), indices, None)?;
+    // Report invalid metadata (such as an unknown timestamp zone) as a scan
+    // error, before the sample reaches a chart.
+    format::formatter(values.as_ref())?;
+    Ok(values)
+}
+
+fn label(values: &ArrayRef, index: usize) -> String {
+    format::formatter(values.as_ref())
+        .expect("sample_values validated this immutable array with the same format options")
+        .value(index)
+        .to_string()
 }
 
 /// Rows converted to `f64` per scan step, bounding scratch memory.
@@ -184,10 +236,6 @@ pub(crate) fn analyze(
     }
     let mut ids = sample.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
     ids.sort_unstable();
-    let xf = x
-        .map(|array| format::formatter(array.as_ref()))
-        .transpose()?;
-    let yf = format::formatter(y.as_ref())?;
     let read = |numeric: Numeric<'_>, row: usize| {
         let mut value = 0.0;
         numeric.write_f64(
@@ -197,18 +245,15 @@ pub(crate) fn analyze(
         value
     };
     let mut points = Vec::with_capacity(ids.len());
-    for row in ids {
+    for &row in &ids {
         let index = row as usize;
         points.push(ScatterPoint {
             source_row: crate::SourceRow(u64::from(row)),
             x: read_x.map_or(f64::from(row), |numeric| read(numeric, index)),
             y: read(read_y, index),
-            x_label: xf
-                .as_ref()
-                .map_or_else(|| row.to_string(), |f| f.value(index).to_string()),
-            y_label: yf.value(index).to_string(),
         });
     }
+    let indices = UInt32Array::from(ids);
     Ok(ScatterResult {
         x_axis_kind: x.map_or(ScatterAxisKind::Number, |array| {
             ScatterAxisKind::from_arrow(array.data_type())
@@ -217,6 +262,8 @@ pub(crate) fn analyze(
         eligible_rows,
         non_positive_rows,
         points,
+        x_values: x.map(|array| sample_values(array, &indices)).transpose()?,
+        y_values: sample_values(y, &indices)?,
     })
 }
 
