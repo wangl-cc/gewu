@@ -147,11 +147,11 @@ impl TableData {
             .prefetch(columns.into_iter().map(|c| self.columns[c].id), rows)
     }
 
-    pub(super) fn cell(&mut self, cell: Cell) -> Option<CellValue> {
+    pub(super) fn cell(&self, cell: Cell) -> Option<CellValue> {
         self.cache.cell(self.columns.get(cell.column)?.id, cell.row)
     }
 
-    pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<&str> {
+    pub(super) fn cached_cell_text(&self, cell: Cell) -> Option<(&str, bool)> {
         self.cache
             .cached_cell_text(self.columns.get(cell.column)?.id, cell.row)
     }

@@ -2,7 +2,7 @@ use std::{io::Write, sync::Arc};
 
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
-use super::{FindSession, FindStatus, Highlights, MatchCount, step};
+use super::{CellHighlight, FindSession, FindStatus, Highlights, MatchCount, step};
 
 /// An open session over `name` rows of a single text column.
 fn session(values: &[&str]) -> (FindSession, ColumnId) {
@@ -155,56 +155,22 @@ fn reordering_keeps_the_current_match_and_recounts_it() {
 }
 
 #[test]
-fn cell_spans_mark_preview_hits_and_the_ellipsis_of_hidden_ones() {
+fn only_navigation_and_classified_hits_confirm_a_highlight() {
     let (mut find, column) = session(&["a needle", "prefix", "plain"]);
-    let mut spans = Vec::new();
-    find.cell_spans(
-        column,
-        ViewRow(0),
-        true,
-        || Some(("a needle", "a needle")),
-        8,
-        &mut spans,
-    );
-    assert!(spans.is_empty(), "no search yet");
+    assert!(find.cell_highlight(column, ViewRow(0)).is_none());
     let work = find.set_text("needle");
+    assert!(matches!(
+        find.cell_highlight(column, ViewRow(0)),
+        Some(CellHighlight::Candidate(_))
+    ));
     find.step_finished(work.step.unwrap().run());
-    find.cell_spans(
-        column,
-        ViewRow(0),
-        true,
-        || Some(("a needle", "a needle")),
-        8,
-        &mut spans,
-    );
-    assert_eq!(spans, vec![2..8]);
-    // The current match proves a hit past the shown prefix; its ellipsis is marked.
-    spans.clear();
-    let hidden = "prefix\nneedle";
-    find.cell_spans(
-        column,
-        ViewRow(0),
-        true,
-        || Some((hidden, "prefix")),
-        9,
-        &mut spans,
-    );
-    assert_eq!(spans, vec![6..9]);
-    // A typed column can match a differently formatted value: the whole cell is marked.
-    spans.clear();
-    find.cell_spans(
-        column,
-        ViewRow(0),
-        false,
-        || Some(("1.50", "1.50")),
-        4,
-        &mut spans,
-    );
-    assert_eq!(spans, vec![0..4]);
-    // An unclassified typed cell waits for the engine.
-    spans.clear();
-    find.cell_spans(column, ViewRow(2), false, || unreachable!(), 5, &mut spans);
-    assert!(spans.is_empty());
+    assert!(matches!(
+        find.cell_highlight(column, ViewRow(0)),
+        Some(CellHighlight::Confirmed(_))
+    ));
+    let work = find.set_viewport(0..3, vec![column]);
+    find.highlight_finished(work.highlight.unwrap().run());
+    assert!(find.cell_highlight(column, ViewRow(2)).is_none());
 }
 
 #[test]

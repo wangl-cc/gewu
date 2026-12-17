@@ -259,6 +259,14 @@ pub struct FindWork {
     pub reveal: Option<CellMatch>,
 }
 
+/// Evidence for highlighting a cell in the current search.
+pub enum CellHighlight<'a> {
+    /// A navigation result or the engine's match bitmap confirms a hit.
+    Confirmed(&'a Find),
+    /// The bitmap is pending. A literal match can already be shown for text.
+    Candidate(&'a Find),
+}
+
 /// Find in one table: open while the search field is in use.
 pub struct FindSession {
     open: bool,
@@ -342,51 +350,23 @@ impl FindSession {
         self.highlights.cached_match(column, row)
     }
 
-    /// Text ranges to highlight in a displayed cell. `preview` is the single-line prefix of
-    /// `source` the grid shows, followed by an ellipsis when it is shorter, and `shown_len`
-    /// the length of the shown text including that ellipsis. `source` is read only when the
-    /// cell may match.
-    pub fn cell_spans<'a>(
-        &self,
-        column: ColumnId,
-        row: ViewRow,
-        text_matchable: bool,
-        source: impl FnOnce() -> Option<(&'a str, &'a str)>,
-        shown_len: usize,
-        spans: &mut Vec<Range<usize>>,
-    ) {
+    /// The current search and its evidence for this cell. A known miss needs no formatting.
+    pub fn cell_highlight(&self, column: ColumnId, row: ViewRow) -> Option<CellHighlight<'_>> {
         let Search::Ready(find) = &self.search else {
-            return;
+            return None;
         };
-        let hit = if self.current()
+        if self.current()
             == Some(CellMatch {
                 display_row: row,
                 column,
-            }) {
-            Some(true)
-        } else {
-            self.cached_match(column, row)
-        };
-        if !hit.unwrap_or(text_matchable) {
-            return;
+            })
+        {
+            return Some(CellHighlight::Confirmed(find));
         }
-        let Some((source, preview)) = source() else {
-            return;
-        };
-        // A cold viewport can immediately prove literal matches within its bounded preview.
-        // Hidden and typed hits wait for the engine bitmap.
-        let confirmed = hit == Some(true);
-        let searched = if confirmed { source } else { preview };
-        let first = spans.len();
-        spans.extend(find.text_match_ranges(searched, preview.len()));
-        if confirmed && spans.len() == first {
-            if preview.len() < source.len() {
-                // The match lies past the preview: mark its ellipsis.
-                spans.push(preview.len()..shown_len);
-            } else if !text_matchable && shown_len > 0 {
-                // Typed equality can match a differently formatted value.
-                spans.push(0..shown_len);
-            }
+        match self.cached_match(column, row) {
+            Some(false) => None,
+            Some(true) => Some(CellHighlight::Confirmed(find)),
+            None => Some(CellHighlight::Candidate(find)),
         }
     }
 

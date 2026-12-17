@@ -4,7 +4,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use gewu_app::find::{FindSession, FindStatus, FindWork, MatchCount};
+use gewu_app::find::{CellHighlight, FindSession, FindStatus, FindWork, MatchCount};
 use gewu_core::{CellMatch, ColumnId, OrderedView, ViewRow};
 use gpui_kit::{
     base::input::{Input, InputEvent, InputState},
@@ -217,18 +217,51 @@ impl FindController {
         }
     }
 
-    /// The match highlights to paint in one displayed cell. See [`FindSession::cell_spans`].
-    pub(crate) fn cell_spans<'a>(
+    /// Draw literal hits immediately. Hidden and typed hits require engine confirmation.
+    pub(super) fn cell_spans<'a>(
         &self,
         column: ColumnId,
         row: ViewRow,
         text_matchable: bool,
-        source: impl FnOnce() -> Option<(&'a str, &'a str)>,
+        source: impl FnOnce() -> Option<(&'a str, bool)>,
         shown_len: usize,
         spans: &mut Vec<std::ops::Range<usize>>,
     ) {
-        self.session
-            .cell_spans(column, row, text_matchable, source, shown_len, spans);
+        let (find, confirmed) = match self.session.cell_highlight(column, row) {
+            Some(CellHighlight::Confirmed(find)) => (find, true),
+            Some(CellHighlight::Candidate(find)) if text_matchable => (find, false),
+            _ => return,
+        };
+        let Some((cached, truncated)) = source() else {
+            return;
+        };
+        let prefix = super::cache::grid_prefix(cached);
+        // A confirmed hit can start in the prefix and finish beyond the cached block.
+        let limit = find.text_scan_bytes(prefix.len());
+        let extended = if confirmed && truncated && cached.len() < limit {
+            self.session
+                .view()
+                .and_then(|view| view.preview_column(column, row, 1, limit).ok())
+        } else {
+            None
+        };
+        let searched = if confirmed {
+            extended
+                .as_ref()
+                .and_then(|text| text.cell(0))
+                .unwrap_or(cached)
+        } else {
+            prefix
+        };
+        let first = spans.len();
+        spans.extend(find.text_match_ranges(searched, prefix.len()));
+        if confirmed && spans.len() == first {
+            if prefix.len() < shown_len {
+                spans.push(prefix.len()..shown_len);
+            } else if !text_matchable && shown_len > 0 {
+                spans.push(0..shown_len);
+            }
+        }
     }
 }
 

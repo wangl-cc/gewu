@@ -241,3 +241,44 @@ fn find_reveals_the_entire_column_after_measuring_its_neighbors() {
         assert!(column.right() <= layout.body_right());
     });
 }
+
+#[test]
+fn find_marks_only_the_visible_part_of_a_match_across_the_cached_prefix() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("crossing.csv");
+    let prefix = "x".repeat(crate::table::cache::GRID_PREVIEW_BYTES - 3);
+    std::fs::write(
+        &path,
+        format!(
+            "note
+{prefix}neeDLE
+plain
+"
+        ),
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    w.keys("secondary-f");
+    w.type_in_find("needle");
+    let frame = w.frame();
+    assert_eq!(highlights(&frame, &frame.columns[0].cells[0]), ["nee"]);
+}
+
+#[test]
+fn typed_find_marks_the_formatted_value_even_when_its_spelling_differs() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("typed.csv");
+    std::fs::write(
+        &path,
+        "amount
+1.5
+2.5
+",
+    )
+    .unwrap();
+    let mut w = TableWindow::open(&path);
+    w.keys("secondary-f");
+    w.type_in_find("1.50");
+    let frame = w.frame();
+    assert_eq!(highlights(&frame, &frame.columns[0].cells[0]), ["1.5"]);
+}

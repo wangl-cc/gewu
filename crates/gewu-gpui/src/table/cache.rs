@@ -39,7 +39,6 @@ enum BlockText {
     Ready {
         segment: FormattedColumnSegment,
         visible: Vec<OnceCell<SharedString>>,
-        originals: Vec<Option<SharedString>>,
     },
     Failed(gewu_core::Error),
 }
@@ -62,11 +61,7 @@ impl Block {
                     + len as usize
                         * (size_of::<OnceCell<SharedString>>() + size_of::<u32>() + 1 + "…".len());
                 Self {
-                    text: BlockText::Ready {
-                        segment,
-                        visible,
-                        originals: Vec::new(),
-                    },
+                    text: BlockText::Ready { segment, visible },
                     tick,
                     budget,
                 }
@@ -87,44 +82,21 @@ impl Block {
                 let rendered = visible.get(row as usize)?;
                 Some(match segment.cell(row) {
                     None => CellValue::Null,
-                    Some(text) => CellValue::Text(rendered.get_or_init(|| preview(text)).clone()),
+                    Some(text) => CellValue::Text(
+                        rendered
+                            .get_or_init(|| {
+                                if segment.is_truncated(row) {
+                                    format!("{}…", grid_prefix(text)).into()
+                                } else {
+                                    preview(text)
+                                }
+                            })
+                            .clone(),
+                    ),
                 })
             }
             BlockText::Failed(_) => None,
         }
-    }
-
-    fn full_text(&mut self, row: u32) -> Option<CellValue> {
-        let BlockText::Ready {
-            segment,
-            visible,
-            originals,
-        } = &mut self.text
-        else {
-            return None;
-        };
-        let index = row as usize;
-        let rendered = visible.get(index)?;
-        let Some(text) = segment.cell(row) else {
-            return Some(CellValue::Null);
-        };
-        let shown = rendered.get_or_init(|| preview(text));
-        if shown.as_ref() == text {
-            return Some(CellValue::Text(shown.clone()));
-        }
-        if originals.is_empty() {
-            originals.resize(visible.len(), None);
-            self.budget += originals.capacity() * size_of::<Option<SharedString>>();
-        }
-        let original = originals[index]
-            .get_or_insert_with(|| {
-                // The full copy was reserved at block creation. Also retain the truncated
-                // preview.
-                self.budget += shown.len();
-                SharedString::new(text)
-            })
-            .clone();
-        Some(CellValue::Text(original))
     }
 }
 
@@ -163,10 +135,11 @@ impl DisplayCache {
                 let key = (column, block);
                 let entry = self.blocks.entry(key).or_insert_with(|| {
                     let cells = Block::new(
-                        self.view.format_column(
+                        self.view.preview_column(
                             key.0,
                             gewu_core::ViewRow(block * BLOCK_ROWS),
                             BLOCK_ROWS as u32,
+                            GRID_PREVIEW_BYTES,
                         ),
                         self.tick,
                     );
@@ -203,22 +176,34 @@ impl DisplayCache {
         }
     }
 
-    /// Full cached value for details, copy and accessibility.
-    pub(super) fn cell(&mut self, id: ColumnId, row: ViewRow) -> Option<CellValue> {
+    /// Only a detail, copy or accessibility request reads past the cached prefix. Avoid
+    /// retaining a full value per row when a large dictionary entry occurs many times.
+    pub(super) fn cell(&self, id: ColumnId, row: ViewRow) -> Option<CellValue> {
         let (key, offset) = block_of(id, row);
-        let block = self.blocks.get_mut(&key)?;
-        let before = block.budget;
-        let text = block.full_text(offset);
-        self.bytes += block.budget - before;
-        text
+        let block = self.blocks.get(&key)?;
+        let BlockText::Ready { segment, .. } = &block.text else {
+            return None;
+        };
+        if segment.is_truncated(offset) {
+            let full = self.view.format_column(id, row, 1).ok()?;
+            return Some(CellValue::Text(SharedString::new(full.cell(0)?)));
+        }
+        if let Some(text) = segment.cell(offset)
+            && grid_prefix(text).len() != text.len()
+        {
+            return Some(CellValue::Text(SharedString::new(text)));
+        }
+        block.preview(offset)
     }
 
-    /// Borrow the original for Find. Null and unavailable cells have no text to highlight.
-    pub(super) fn cached_cell_text(&self, id: ColumnId, row: ViewRow) -> Option<&str> {
+    /// Text already available for Find. Null and unavailable cells have no literal hits.
+    pub(super) fn cached_cell_text(&self, id: ColumnId, row: ViewRow) -> Option<(&str, bool)> {
         let (key, relative) = block_of(id, row);
         let block = self.blocks.get(&key)?;
         match &block.text {
-            BlockText::Ready { segment, .. } => segment.cell(relative),
+            BlockText::Ready { segment, .. } => {
+                Some((segment.cell(relative)?, segment.is_truncated(relative)))
+            }
             BlockText::Failed(_) => None,
         }
     }

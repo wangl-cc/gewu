@@ -68,11 +68,7 @@ impl TableView {
                     info.id,
                     row.display,
                     info.capabilities.text_match,
-                    || {
-                        let source = data.cached_cell_text(cell)?;
-                        let preview = super::cache::grid_prefix(source);
-                        Some((source, preview))
-                    },
+                    || data.cached_cell_text(cell),
                     text.len(),
                     &mut text_matches,
                 );

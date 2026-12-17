@@ -63,17 +63,30 @@ fn grid_preview_preserves_utf8_boundaries_and_single_line_while_details_keep_the
     assert_eq!(cache.bytes, initial_budget);
     let original = cache.cell(id, ViewRow(0)).unwrap().into_text().unwrap();
     assert_eq!(original.as_ref(), format!("{long}\nsecond line"));
-    let full_budget = cache.bytes;
-    assert!(full_budget >= initial_budget + clipped.len());
+    assert_eq!(cache.bytes, initial_budget);
+    assert!(cache.cached_cell_text(id, ViewRow(0)).unwrap().0.len() <= GRID_PREVIEW_BYTES);
+    assert_eq!(preview("first\r\nsecond").as_ref(), "first…");
+}
+
+#[test]
+fn reading_a_large_cell_does_not_expand_the_resident_preview_block() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("long.csv");
+    let value = "x".repeat(1024 * 1024);
+    std::fs::write(&path, format!("label\n{value}\n")).unwrap();
+    let dataset = Arc::new(Dataset::open(path).unwrap());
+    let id = dataset.column_id("label").unwrap();
+    let mut cache = DisplayCache::new(dataset.unfiltered().unsorted());
+    cache.prefetch([id], 0..1);
+    assert!(cache.bytes < 3 * GRID_PREVIEW_BYTES);
     assert_eq!(
         cache
             .cell(id, ViewRow(0))
             .unwrap()
             .into_text()
             .unwrap()
-            .as_ptr(),
-        original.as_ptr()
+            .as_ref(),
+        value
     );
-    assert_eq!(cache.bytes, full_budget);
-    assert_eq!(preview("first\r\nsecond").as_ref(), "first…");
+    assert!(cache.bytes < 3 * GRID_PREVIEW_BYTES);
 }
