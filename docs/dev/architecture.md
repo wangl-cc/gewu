@@ -26,7 +26,7 @@ The window runs one query job at a time. The worker takes the latest request whe
 
 Filter order has no significance, while sort order determines key priority. A sort-only change reuses the filtered rows and their analyses. Only the latest parameters for each analysis and column keep a cached result. Callers can still join any running scan with matching parameters, even after requesting different ones. Failed scans remain retryable. Find depends on display order, so the window suspends it during a query and resumes it against the settled result.
 
-Hiding a column illustrates why the distinction matters. A column with an applied or requested condition stays visible while the query removes that condition. The window commits the hide only if the query settles with the condition cleared. A failure, a restored condition or a request to show the column again prevents the pending hide.
+Hiding a column illustrates why the distinction matters. A column with an applied or requested condition stays visible while the query removes that condition. The query session returns the column IDs to hide only when the condition has cleared. The grid applies the committed IDs and row order together. A failure, a restored condition or a request to show the column again prevents the pending hide.
 
 ## Identity and lifetime
 

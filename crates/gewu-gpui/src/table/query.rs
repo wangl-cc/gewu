@@ -1,11 +1,10 @@
 //! Run query jobs and publish row and column changes to the grid, Find and document.
-//! TableData decides when a pending hide takes effect.
-use gewu_app::{QueryCompletion, QueryJob, QueryResult, SortEdit};
+use gewu_app::{QueryJob, QueryResult, SortEdit};
 use gewu_core::{ColumnFilter, ColumnId, Filter};
 
 use super::{
     columns::{ColumnEdit, ColumnUpdate},
-    data::ColumnOutcome,
+    data::{ColumnOutcome, TableUpdate},
     *,
 };
 
@@ -116,17 +115,16 @@ impl TableView {
     }
 
     fn finish_query(&mut self, result: QueryResult, cx: &mut Context<Self>) -> Option<QueryJob> {
-        let (completion, columns) = self.data.finish_query(result, self.grid.selection());
-        match completion {
-            QueryCompletion::Run(next) => return Some(next),
-            QueryCompletion::Ignored => return None,
-            QueryCompletion::Installed => {
+        match self.data.finish_query(result, self.grid.selection()) {
+            TableUpdate::Run(next) => return Some(next),
+            TableUpdate::Ignored => return None,
+            TableUpdate::Rows(columns) => {
                 self.grid.set_rows(self.data.row_count());
                 self.publish_grid_change(columns, cx);
                 self.refresh_query_panel(cx);
             }
-            QueryCompletion::Reverted if columns.is_some() => self.publish_grid_change(columns, cx),
-            QueryCompletion::Reverted | QueryCompletion::Failed => {}
+            TableUpdate::Columns(update) => self.publish_grid_change(Some(update), cx),
+            TableUpdate::Unchanged => {}
         }
         self.query_task = None;
         self.find.update(cx, |find, cx| {

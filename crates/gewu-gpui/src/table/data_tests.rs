@@ -25,8 +25,8 @@ fn cached_blocks_are_replaced_with_the_sorted_view() {
     let job = data.edit_query(|q| q.sorts = vec![sort]).unwrap();
 
     assert!(matches!(
-        data.finish_query(job.run(), None).0,
-        QueryCompletion::Installed
+        data.finish_query(job.run(), None),
+        TableUpdate::Rows(None)
     ));
     assert_eq!(data.applied_query().sorts, [sort]);
     assert!(data.cell(cell(1, 0)).is_none());
@@ -154,11 +154,12 @@ fn a_reverted_query_still_hides_the_column_and_remaps_both_selection_endpoints()
         ColumnOutcome::Waiting(None)
     ));
     assert!(data.columns.position(first).is_some());
-    let (completion, update) = data.finish_query(job.run(), Some(&selection));
-    assert!(matches!(completion, QueryCompletion::Reverted));
+    let TableUpdate::Columns(update) = data.finish_query(job.run(), Some(&selection)) else {
+        panic!()
+    };
     assert_eq!(data.columns.position(first), None);
     assert_eq!(
-        update.unwrap().selection,
+        update.selection,
         Some(Selection::single(cell(0, 0)).extended(cell(2, 1)))
     );
 }
@@ -180,16 +181,17 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
         ColumnOutcome::Waiting(None)
     ));
 
-    let (QueryCompletion::Run(next), None) = data.finish_query(completed, None) else {
+    let TableUpdate::Run(next) = data.finish_query(completed, None) else {
         panic!("the remaining sort should run before any column disappears");
     };
     assert_eq!(data.columns.ids(), ids);
     assert!(data.applied_query().sorts.is_empty());
     assert_eq!(data.requested_query().sorts, [sort(ids[1])]);
 
-    let (completion, update) = data.finish_query(next.run(), None);
-    assert!(matches!(completion, QueryCompletion::Installed));
-    assert!(update.is_some());
+    assert!(matches!(
+        data.finish_query(next.run(), None),
+        TableUpdate::Rows(Some(_))
+    ));
     assert_eq!(data.columns.ids(), ids[1..]);
     assert_eq!(data.applied_query().sorts, [sort(ids[1])]);
 }
@@ -213,9 +215,12 @@ fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
         ColumnOutcome::Unchanged
     ));
     assert!(data.edit_query(|q| q.sorts.push(sort)).is_none());
-    let (completion, update) = data.finish_query(job.run(), Some(&Selection::single(cell(0, 2))));
-    assert!(matches!(completion, QueryCompletion::Installed));
-    assert_eq!(update.unwrap().selection, None);
+    let TableUpdate::Rows(Some(update)) =
+        data.finish_query(job.run(), Some(&Selection::single(cell(0, 2))))
+    else {
+        panic!()
+    };
+    assert_eq!(update.selection, None);
     assert_eq!(data.columns.ids(), ids[..2]);
 }
 

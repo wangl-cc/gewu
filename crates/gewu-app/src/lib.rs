@@ -12,7 +12,7 @@ pub mod import;
 mod query;
 mod sort;
 pub use analysis::Analyses;
-pub use query::{QueryCompletion, QueryJob, QueryResult, QuerySession};
+pub use query::{Conditions, Hide, QueryCompletion, QueryJob, QueryResult, QuerySession};
 pub use sort::SortEdit;
 
 #[derive(Clone, Default, PartialEq, Eq)]

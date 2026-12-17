@@ -1,7 +1,10 @@
 //! Coalesce edits against the displayed table while one query is executing.
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
 
-use gewu_core::{Error, Result};
+use gewu_core::{ColumnId, Error, Result};
 
 use crate::{AppliedView, TableQuery};
 
@@ -16,6 +19,7 @@ pub struct QuerySession {
     displayed: AppliedView,
     requested: Arc<TableQuery>,
     phase: Phase,
+    pending_hides: HashSet<ColumnId>,
 }
 
 // One identity per dispatch. The worker snapshots the latest edits under a short lock.
@@ -42,15 +46,35 @@ pub struct QueryResult {
     result: Result<AppliedView>,
 }
 
+/// Conditions a hide would remove from either the displayed result or the latest request.
+pub struct Conditions {
+    pub filtered: HashSet<ColumnId>,
+    pub sorted: HashSet<ColumnId>,
+}
+
+impl Conditions {
+    pub fn any(&self) -> bool {
+        !self.filtered.is_empty() || !self.sorted.is_empty()
+    }
+}
+
+/// Whether a hide needs a change to the query before it can be committed.
+pub enum Hide {
+    Immediate,
+    /// Start the returned job if the session was idle.
+    Deferred(Option<QueryJob>),
+}
+
 /// The change to the displayed table after delivering a completed query.
 pub enum QueryCompletion {
     /// This result does not belong to the active job.
     Ignored,
     /// Later edits returned to the already displayed query.
-    Reverted,
+    Reverted(HashSet<ColumnId>),
     /// The current job failed. The displayed view is still usable.
     Failed,
-    Installed,
+    /// Replace the rows and hide the returned columns in the same transition.
+    Installed(HashSet<ColumnId>),
     Run(QueryJob),
 }
 
@@ -75,6 +99,7 @@ impl QuerySession {
             requested: displayed.query().clone(),
             displayed,
             phase: Phase::Idle,
+            pending_hides: HashSet::new(),
         }
     }
 
@@ -95,6 +120,55 @@ impl QuerySession {
             Phase::Failed(error) => Some(error),
             _ => None,
         }
+    }
+
+    pub fn conditions_on(&self, ids: &HashSet<ColumnId>) -> Conditions {
+        let queries = [self.displayed.query().as_ref(), self.requested()];
+        Conditions {
+            filtered: queries
+                .iter()
+                .flat_map(|q| q.filters.iter().map(|f| f.column))
+                .filter(|id| ids.contains(id))
+                .collect(),
+            sorted: queries
+                .iter()
+                .flat_map(|q| q.sorts.iter().map(|s| s.column))
+                .filter(|id| ids.contains(id))
+                .collect(),
+        }
+    }
+
+    /// Keep conditioned columns visible until the removal of their rules has settled.
+    pub fn hide(&mut self, ids: &HashSet<ColumnId>) -> Hide {
+        if !self.conditions_on(ids).any() {
+            return Hide::Immediate;
+        }
+        self.pending_hides.extend(ids);
+        Hide::Deferred(self.edit(|query| {
+            query.filters.retain(|f| !ids.contains(&f.column));
+            query.sorts.retain(|s| !ids.contains(&s.column));
+        }))
+    }
+
+    /// Explicitly showing a column withdraws its hide even when it is still visible.
+    pub fn withdraw_hide(&mut self, ids: &HashSet<ColumnId>) {
+        self.pending_hides.retain(|id| !ids.contains(id));
+    }
+
+    fn committed_hides(&mut self) -> HashSet<ColumnId> {
+        let mut ids = std::mem::take(&mut self.pending_hides);
+        if !ids.is_empty() {
+            let query = self.displayed.query();
+            for id in query
+                .filters
+                .iter()
+                .map(|f| f.column)
+                .chain(query.sorts.iter().map(|s| s.column))
+            {
+                ids.remove(&id);
+            }
+        }
+        ids
     }
 
     /// Apply an edit to the latest request. An active job always finishes before a new one starts.
@@ -134,23 +208,25 @@ impl QuerySession {
             return QueryCompletion::Ignored;
         }
         if completed.requested != self.requested {
-            return self
-                .start(completed.result.ok())
-                .map_or(QueryCompletion::Reverted, QueryCompletion::Run);
+            return self.start(completed.result.ok()).map_or_else(
+                || QueryCompletion::Reverted(self.committed_hides()),
+                QueryCompletion::Run,
+            );
         }
         if &self.requested == self.displayed.query() {
             self.phase = Phase::Idle;
-            return QueryCompletion::Reverted;
+            return QueryCompletion::Reverted(self.committed_hides());
         }
         match completed.result {
             Ok(view) => {
                 self.requested = view.query().clone();
                 self.displayed = view;
                 self.phase = Phase::Idle;
-                QueryCompletion::Installed
+                QueryCompletion::Installed(self.committed_hides())
             }
             Err(error) => {
                 self.requested = self.displayed.query().clone();
+                self.pending_hides.clear();
                 self.phase = Phase::Failed(error);
                 QueryCompletion::Failed
             }

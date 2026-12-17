@@ -347,7 +347,7 @@ impl TableView {
                 names(columns)
             }
         };
-        let conditions = self.data.conditions_on(ids);
+        let conditions = self.data.queries().conditions_on(ids);
         let filters = &conditions.filtered;
         let sorts = &conditions.sorted;
         let message = if !conditions.any() {
@@ -480,7 +480,8 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         let ids = ids.iter().copied().collect();
-        if self.data.conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning {
+        if self.data.queries().conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning
+        {
             let confirmation = HideConfirmation {
                 ids,
                 skip_future: false,

@@ -5,15 +5,10 @@
 //! a native column segment. Only visible cells acquire owned GPUI text; it is reused
 //! on subsequent frames. Installing a new displayed view invalidates the blocks.
 
-use std::{
-    cell::OnceCell,
-    collections::{HashMap, HashSet},
-    ops::Range,
-    sync::Arc,
-};
+use std::{cell::OnceCell, collections::HashMap, ops::Range, sync::Arc};
 
 pub use gewu_app::{AppliedView, TableQuery};
-use gewu_app::{QueryCompletion, QueryJob, QueryResult, QuerySession};
+use gewu_app::{Hide, QueryCompletion, QueryJob, QueryResult, QuerySession};
 use gewu_core::{ColumnId, Dataset, FormattedColumnSegment, OrderedView, ValueCategory};
 use gpui_kit::SharedString;
 
@@ -146,18 +141,6 @@ impl Block {
     }
 }
 
-/// Conditions a hide would remove from either the displayed result or the latest request.
-pub(super) struct Conditions {
-    pub filtered: HashSet<ColumnId>,
-    pub sorted: HashSet<ColumnId>,
-}
-
-impl Conditions {
-    pub fn any(&self) -> bool {
-        !self.filtered.is_empty() || !self.sorted.is_empty()
-    }
-}
-
 /// A hide can require a query before the visible order may change.
 pub(super) enum ColumnOutcome {
     Waiting(Option<QueryJob>),
@@ -165,9 +148,17 @@ pub(super) enum ColumnOutcome {
     Unchanged,
 }
 
+/// The grid effects of a query transition after applying any committed column changes.
+pub(super) enum TableUpdate {
+    Ignored,
+    Run(QueryJob),
+    Rows(Option<ColumnUpdate>),
+    Columns(ColumnUpdate),
+    Unchanged,
+}
+
 pub(super) struct TableData {
     queries: QuerySession,
-    pending_hides: HashSet<ColumnId>,
     pub(super) columns: crate::table::columns::TableColumns,
     cache: HashMap<(ColumnId, u64), Block>,
     cache_bytes: usize,
@@ -179,7 +170,6 @@ impl TableData {
         let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
         Self {
             queries: QuerySession::new(AppliedView::new(dataset)),
-            pending_hides: HashSet::new(),
             columns,
             cache: HashMap::new(),
             cache_bytes: 0,
@@ -235,36 +225,17 @@ impl TableData {
         self.queries.edit(edit)
     }
 
-    pub(super) fn conditions_on(&self, ids: &HashSet<ColumnId>) -> Conditions {
-        let queries = [self.applied_query(), self.requested_query()];
-        Conditions {
-            filtered: queries
-                .iter()
-                .flat_map(|q| q.filters.iter().map(|f| f.column))
-                .filter(|id| ids.contains(id))
-                .collect(),
-            sorted: queries
-                .iter()
-                .flat_map(|q| q.sorts.iter().map(|s| s.column))
-                .filter(|id| ids.contains(id))
-                .collect(),
-        }
-    }
-
     pub(super) fn edit_columns(
         &mut self,
         edit: ColumnEdit,
         selection: Option<&Selection>,
     ) -> ColumnOutcome {
         match &edit {
-            ColumnEdit::Show(ids) => self.pending_hides.retain(|id| !ids.contains(id)),
-            ColumnEdit::Hide(ids) if self.conditions_on(ids).any() => {
-                self.pending_hides.extend(ids);
-                let job = self.edit_query(|query| {
-                    query.filters.retain(|f| !ids.contains(&f.column));
-                    query.sorts.retain(|s| !ids.contains(&s.column));
-                });
-                return ColumnOutcome::Waiting(job);
+            ColumnEdit::Show(ids) => self.queries.withdraw_hide(ids),
+            ColumnEdit::Hide(ids) => {
+                if let Hide::Deferred(job) = self.queries.hide(ids) {
+                    return ColumnOutcome::Waiting(job);
+                }
             }
             _ => {}
         }
@@ -273,41 +244,35 @@ impl TableData {
             .map_or(ColumnOutcome::Unchanged, ColumnOutcome::Changed)
     }
 
-    /// Commit pending hides only when the latest query settles. Returning to the displayed
-    /// query can still complete a hide. A restored condition keeps its column visible.
     pub(super) fn finish_query(
         &mut self,
         completed: QueryResult,
         selection: Option<&Selection>,
-    ) -> (QueryCompletion, Option<ColumnUpdate>) {
-        let completion = self.queries.finish(completed);
-        let selection = match completion {
-            QueryCompletion::Run(_) | QueryCompletion::Ignored => return (completion, None),
-            QueryCompletion::Failed => {
-                self.pending_hides.clear();
-                return (completion, None);
-            }
-            QueryCompletion::Installed => {
+    ) -> TableUpdate {
+        match self.queries.finish(completed) {
+            QueryCompletion::Run(job) => TableUpdate::Run(job),
+            QueryCompletion::Ignored => TableUpdate::Ignored,
+            QueryCompletion::Failed => TableUpdate::Unchanged,
+            QueryCompletion::Installed(hide) => {
                 self.clear_cache();
-                None // Selection coordinates belong to the old row order.
+                // Selection coordinates belong to the old row order.
+                TableUpdate::Rows(self.apply_hides(hide, None))
             }
-            QueryCompletion::Reverted => selection,
-        };
-        let query = self.queries.displayed().query();
-        let mut ids = std::mem::take(&mut self.pending_hides);
-        if ids.is_empty() {
-            return (completion, None);
+            QueryCompletion::Reverted(hide) => self
+                .apply_hides(hide, selection)
+                .map_or(TableUpdate::Unchanged, TableUpdate::Columns),
         }
-        for id in query
-            .filters
-            .iter()
-            .map(|f| f.column)
-            .chain(query.sorts.iter().map(|s| s.column))
-        {
-            ids.remove(&id);
+    }
+
+    fn apply_hides(
+        &mut self,
+        hide: std::collections::HashSet<ColumnId>,
+        selection: Option<&Selection>,
+    ) -> Option<ColumnUpdate> {
+        if hide.is_empty() {
+            return None;
         }
-        let update = self.columns.edit(ColumnEdit::Hide(ids), selection);
-        (completion, update)
+        self.columns.edit(ColumnEdit::Hide(hide), selection)
     }
 
     /// Format missing blocks and keep the visible working set resident. Returns the error of
