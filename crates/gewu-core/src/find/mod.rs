@@ -299,21 +299,25 @@ impl Find {
             let offset = rows.start * width;
             self.evaluate_batch(predicates, rows, scratch);
             // The cursor can split a row. Only visit cells in this part of the traversal.
-            let mut batch = cells.start.max(offset)..cells.end.min(offset + scratch.matched.len());
-            let reached = |&position: &usize| {
-                if scratch.matched[position - offset] {
-                    *remaining -= 1;
+            let start = cells.start.max(offset);
+            let end = cells.end.min(offset + scratch.matched.len());
+            let mut hits = scratch.matched[start - offset..end - offset].iter();
+            let reached = |&hit: &bool| {
+                if !hit {
+                    return false;
                 }
+                *remaining -= 1;
                 *remaining == 0
             };
-            let position = if forward {
-                cells.start = batch.end;
-                batch.find(reached)
+            let relative = if forward {
+                cells.start = end;
+                hits.position(reached)
             } else {
-                cells.end = batch.start;
-                batch.rfind(reached)
+                cells.end = start;
+                hits.rposition(reached)
             };
-            if let Some(position) = position {
+            if let Some(relative) = relative {
+                let position = start + relative;
                 return Some(CellMatch {
                     display_row: ViewRow((position / width) as u64),
                     column: self.columns[position % width].0,
