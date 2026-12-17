@@ -272,8 +272,8 @@ impl TableView {
     }
 
     /// Visible columns in display order.
-    pub(crate) fn visible_columns(&self) -> Vec<gewu_core::ColumnInfo> {
-        self.data.columns.iter().cloned().collect()
+    pub(crate) fn visible_columns(&self) -> crate::columns::VisibleColumns {
+        self.data.columns.snapshot()
     }
 
     /// Whether the applied or the requested query filters or sorts any column.

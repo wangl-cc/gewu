@@ -4,13 +4,13 @@ use gewu_app::AppliedView;
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, test::TestWindowExt};
 
 use super::{dataset, options, settle};
-use crate::panels::Inspector;
+use crate::{columns::VisibleColumns, panels::Inspector};
 
 #[test]
 fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     let cx = TestAppContext::single();
     let snapshot = dataset();
-    let columns = snapshot.dataset().column_infos();
+    let columns = VisibleColumns::from(snapshot.dataset().column_infos());
     let (handle, inspector) = crate::ui_fixture::open_window(&cx, |cx| {
         gpui_kit::init(cx);
         let snapshot = snapshot.clone();
@@ -33,15 +33,14 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     settle(&mut ui);
     ui.update(|_, cx| {
         inspector.update(cx, |p, cx| {
-            p.set_context(
-                snapshot.clone(),
-                columns
-                    .iter()
-                    .filter(|c| !c.capabilities.scatter)
-                    .cloned()
-                    .collect(),
-                cx,
-            )
+            let mut remaining = columns.clone();
+            let scatter = columns
+                .iter()
+                .filter(|c| c.capabilities.scatter)
+                .map(|c| c.id)
+                .collect();
+            remaining.hide(&scatter);
+            p.set_context(snapshot.clone(), remaining, cx)
         });
     });
     settle(&mut ui);
@@ -60,7 +59,7 @@ fn inspector_bins_expose_the_same_interval_and_count_as_their_hover_labels() {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
-                let mut panel = Inspector::new(snapshot, columns.clone(), cx);
+                let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })
@@ -86,7 +85,7 @@ fn chart_with_duplicate_columns(app: &TestAppContext) -> VisualTestContext {
     let (handle, _inspector) = crate::ui_fixture::open_window(app, |cx| {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
-            cx.new(|cx| Inspector::new(snapshot, columns, cx))
+            cx.new(|cx| Inspector::new(snapshot, columns.into(), cx))
         })
     });
     let mut ui = VisualTestContext::from_window(handle, app);
@@ -181,7 +180,7 @@ fn column_inspector_aligns_picker_full_width_and_omits_redundant_storage() {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
-                let mut panel = Inspector::new(snapshot, columns.clone(), cx);
+                let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })

@@ -22,7 +22,7 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
             gpui_kit::init(cx);
             gpui_kit::open_window(Default::default(), cx, move |_, cx| {
                 cx.new(|cx| {
-                    let mut panel = Inspector::new(snapshot, columns.clone(), cx);
+                    let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
                     panel.y = Some(columns[1].id);
                     panel.settings.y_scale = AxisScale::Log10;
                     panel.set_page(Page::Chart, cx);
@@ -120,11 +120,12 @@ fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
         }))
         .unwrap();
     let app = TestAppContext::single();
-    let inspector = app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone(), cx)));
+    let inspector =
+        app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
     app.update(|cx| {
         inspector.update(cx, |panel, cx| {
             panel.set_visible(false, cx);
-            panel.set_context(filtered, columns, cx);
+            panel.set_context(filtered, columns.into(), cx);
             assert!(panel.task.is_none());
         })
     });
@@ -163,7 +164,8 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
         }))
         .unwrap();
     let app = TestAppContext::single();
-    let inspector = app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone(), cx)));
+    let inspector =
+        app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
     app.update(|cx| inspector.update(cx, |panel, cx| panel.set_page(Page::Chart, cx)));
     app.run_until_parked();
     let old_chart = app.read(|cx| {
@@ -180,7 +182,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
             panel.settings.page = Page::Chart;
             panel.load(cx);
             panel.inspect(columns[0].id, cx);
-            panel.set_context(filtered.clone(), columns, cx);
+            panel.set_context(filtered.clone(), columns.into(), cx);
             panel.settings.bins = 4;
             panel.inspect(score, cx);
         })

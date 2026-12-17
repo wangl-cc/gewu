@@ -17,7 +17,10 @@ use gpui_kit::{
 use sections::{ColumnResults, SectionData, SectionExpansion};
 
 use super::charts::{self, ScatterChart};
-use crate::ui::{button, segment, segmented_tabs, style::RoleStyles};
+use crate::{
+    columns::VisibleColumns,
+    ui::{button, segment, segmented_tabs, style::RoleStyles},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -75,7 +78,7 @@ pub(crate) struct Inspector {
     /// Whether this document shows the panel now. A hidden panel loads nothing.
     visible: bool,
     snapshot: AppliedView,
-    columns: Vec<ColumnInfo>,
+    columns: VisibleColumns,
     selected: Option<ColumnId>,
     x: Option<ColumnId>,
     y: Option<ColumnId>,
@@ -93,7 +96,7 @@ pub(crate) struct Inspector {
 impl Inspector {
     pub(crate) fn new(
         snapshot: AppliedView,
-        visible_columns: Vec<ColumnInfo>,
+        visible_columns: VisibleColumns,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut inspector = Self {
@@ -170,7 +173,7 @@ impl Inspector {
     pub(crate) fn set_dataset(
         &mut self,
         snapshot: AppliedView,
-        visible_columns: Vec<ColumnInfo>,
+        visible_columns: VisibleColumns,
         cx: &mut Context<Self>,
     ) {
         self.snapshot = snapshot;
@@ -188,7 +191,7 @@ impl Inspector {
     pub(crate) fn set_context(
         &mut self,
         snapshot: AppliedView,
-        visible_columns: Vec<ColumnInfo>,
+        visible_columns: VisibleColumns,
         cx: &mut Context<Self>,
     ) {
         let same_rows = Arc::ptr_eq(self.snapshot.filtered(), snapshot.filtered());
@@ -204,7 +207,7 @@ impl Inspector {
 
     fn repair_selection(&mut self) {
         if self.info(self.selected).is_none() {
-            self.selected = self.columns.first().map(|c| c.id);
+            self.selected = self.columns.iter().next().map(|c| c.id);
         }
         if self.info(self.x).is_none_or(|c| !c.capabilities.scatter) {
             self.x = None;

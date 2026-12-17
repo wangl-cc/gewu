@@ -6,6 +6,7 @@ use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::SharedString;
 
 use super::selection::Selection;
+use crate::columns::VisibleColumns;
 
 /// A change to the visible order. Widths stay with their schema entries.
 pub(super) enum ColumnEdit {
@@ -46,7 +47,6 @@ impl ColumnWidth {
 }
 
 pub(crate) struct GridColumn {
-    pub(super) info: ColumnInfo,
     /// The column's name as shared text, cloned into every drawn header without copying.
     pub(super) label: SharedString,
     pub(super) width: ColumnWidth,
@@ -85,55 +85,59 @@ impl VisibleCol {
 }
 
 pub(crate) struct TableColumns {
-    schema: Vec<GridColumn>,
-    /// Schema slots of visible columns, in their current display order.
-    order: Vec<usize>,
+    visible: VisibleColumns,
+    // Widths and shared GPUI labels stay with their schema slots.
+    presentation: Vec<GridColumn>,
 }
 
 impl TableColumns {
     pub(super) fn new(columns: Vec<ColumnInfo>) -> Self {
         Self {
-            order: (0..columns.len()).collect(),
-            schema: columns
-                .into_iter()
+            presentation: columns
+                .iter()
                 .map(|info| GridColumn {
                     label: info.name.clone().into(),
-                    info,
                     width: ColumnWidth::Unmeasured,
                 })
                 .collect(),
+            visible: columns.into(),
         }
     }
 
+    pub(super) fn snapshot(&self) -> VisibleColumns {
+        self.visible.clone()
+    }
+
     pub(super) fn len(&self) -> usize {
-        self.order.len()
+        self.visible.len()
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.order.is_empty()
+        self.visible.is_empty()
     }
 
     /// Visible positions in display order.
     pub(super) fn positions(&self) -> impl ExactSizeIterator<Item = VisibleCol> + use<> {
-        (0..self.order.len()).map(VisibleCol)
+        (0..self.len()).map(VisibleCol)
     }
 
     pub(super) fn last(&self) -> Option<VisibleCol> {
-        self.order.len().checked_sub(1).map(VisibleCol)
+        self.len().checked_sub(1).map(VisibleCol)
     }
 
     pub(super) fn entry(&self, column: VisibleCol) -> &GridColumn {
-        &self.schema[self.order[column.0]]
+        &self.presentation[self.visible.slots()[column.0]]
     }
 
     pub(super) fn set_width(&mut self, column: VisibleCol, width: ColumnWidth) {
-        self.schema[self.order[column.0]].width = width;
+        self.presentation[self.visible.slots()[column.0]].width = width;
     }
 
     pub(super) fn get(&self, column: VisibleCol) -> Option<&ColumnInfo> {
-        self.order
+        self.visible
+            .slots()
             .get(column.0)
-            .map(|&slot| &self.schema[slot].info)
+            .map(|&slot| &self.visible.schema()[slot])
     }
 
     /// The stable identities of the visible columns, in display order.
@@ -142,27 +146,26 @@ impl TableColumns {
     }
 
     pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = &ColumnInfo> + Clone {
-        self.order.iter().map(|&slot| &self.schema[slot].info)
+        self.visible.iter()
     }
 
     /// Visible columns in display order, then hidden columns in source order.
     pub(super) fn visible_then_hidden(
         &self,
     ) -> impl Iterator<Item = (Option<VisibleCol>, &ColumnInfo)> {
-        let mut visible = vec![false; self.schema.len()];
-        for &slot in &self.order {
+        let mut visible = vec![false; self.visible.schema().len()];
+        for &slot in self.visible.slots() {
             visible[slot] = true;
         }
         self.iter()
             .enumerate()
             .map(|(index, column)| (Some(VisibleCol(index)), column))
             .chain(
-                self.schema
+                self.visible
+                    .schema()
                     .iter()
                     .enumerate()
-                    .filter_map(move |(slot, column)| {
-                        (!visible[slot]).then_some((None, &column.info))
-                    }),
+                    .filter_map(move |(slot, column)| (!visible[slot]).then_some((None, column))),
             )
     }
 
@@ -177,7 +180,7 @@ impl TableColumns {
     }
 
     pub(super) fn invalidate_measurements(&mut self) {
-        for column in &mut self.schema {
+        for column in &mut self.presentation {
             if matches!(column.width, ColumnWidth::Measured(_)) {
                 column.width = ColumnWidth::Unmeasured;
             }
@@ -193,19 +196,19 @@ impl TableColumns {
     ) -> Option<ColumnUpdate> {
         let endpoints = selection.map(|s| (s, self[s.anchor.column].id, self[s.head.column].id));
         let change = match edit {
-            ColumnEdit::Move { from, to } => {
-                self.move_to(from, to).then_some(ColumnChange::Reordered)?
-            }
+            ColumnEdit::Move { from, to } => self
+                .visible
+                .move_to(from.0, to.0)
+                .then_some(ColumnChange::Reordered)?,
             ColumnEdit::RestoreOrder => self
+                .visible
                 .restore_source_order()
                 .then_some(ColumnChange::Reordered)?,
-            ColumnEdit::Show(ids) => self.show(ids).then_some(ColumnChange::Visibility)?,
-            ColumnEdit::Hide(ids) => {
-                let previous = self.len();
-                self.order
-                    .retain(|&slot| !ids.contains(&self.schema[slot].info.id));
-                (self.len() != previous).then_some(ColumnChange::Visibility)?
-            }
+            ColumnEdit::Show(ids) => self.visible.show(ids).then_some(ColumnChange::Visibility)?,
+            ColumnEdit::Hide(ids) => self
+                .visible
+                .hide(&ids)
+                .then_some(ColumnChange::Visibility)?,
         };
         let selection = endpoints
             .filter(|_| !self.is_empty())
@@ -218,40 +221,8 @@ impl TableColumns {
         Some(ColumnUpdate { change, selection })
     }
 
-    fn show(&mut self, mut requested: HashSet<ColumnId>) -> bool {
-        let previous = self.len();
-        for &slot in &self.order {
-            requested.remove(&self.schema[slot].info.id);
-        }
-        self.order.extend(
-            self.schema
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, column)| requested.contains(&column.info.id).then_some(slot)),
-        );
-        self.len() != previous
-    }
-
-    fn move_to(&mut self, from: VisibleCol, to: VisibleCol) -> bool {
-        if from == to || from.0 >= self.len() || to.0 >= self.len() {
-            return false;
-        }
-        let slot = self.order.remove(from.0);
-        self.order.insert(to.0, slot);
-        true
-    }
-
     pub(super) fn is_in_source_order(&self) -> bool {
-        self.order.is_sorted()
-    }
-
-    /// Restore the relative source order of the visible columns.
-    fn restore_source_order(&mut self) -> bool {
-        if self.is_in_source_order() {
-            return false;
-        }
-        self.order.sort_unstable();
-        true
+        self.visible.slots().is_sorted()
     }
 }
 
@@ -259,7 +230,7 @@ impl Index<VisibleCol> for TableColumns {
     type Output = ColumnInfo;
 
     fn index(&self, column: VisibleCol) -> &Self::Output {
-        &self.entry(column).info
+        &self.visible.schema()[self.visible.slots()[column.0]]
     }
 }
 
