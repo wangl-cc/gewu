@@ -47,11 +47,18 @@ fn find_scans(c: &mut Criterion) {
     let (_text_file, text_doc) = document(vec![("value", text)]);
     let no_hit = text_doc.find("absent", &[c0]).unwrap();
     group.bench_function("text_no_hit_1m", |b| {
-        b.iter(|| black_box(no_hit.next(None, 1).unwrap()))
+        b.iter(|| black_box(no_hit.step(None, 1).unwrap()))
     });
     let sparse = text_doc.find("needle", &[c0]).unwrap();
     group.bench_function("text_last_hit_1m", |b| {
-        b.iter(|| black_box(sparse.next(None, 1).unwrap()))
+        b.iter(|| black_box(sparse.step(None, 1).unwrap()))
+    });
+    let dense = text_doc.find("value-", &[c0]).unwrap();
+    let step = dense.step(None, -100_000).unwrap().unwrap();
+    assert_eq!(step.hit.display_row, ViewRow(899_999));
+    assert!(!step.wrapped);
+    group.bench_function("text_backward_100k_matches", |b| {
+        b.iter(|| black_box(dense.step(None, -100_000).unwrap()))
     });
 
     let lists: ArrayRef = Arc::new(ListArray::from_iter_primitive::<
@@ -62,14 +69,14 @@ fn find_scans(c: &mut Criterion) {
     let (_list_file, list_doc) = document(vec![("value", lists)]);
     let nested = list_doc.find("2", &[c0]).unwrap();
     group.bench_function("nested_no_hit_100k", |b| {
-        b.iter(|| black_box(nested.next(None, 1).unwrap()))
+        b.iter(|| black_box(nested.step(None, 1).unwrap()))
     });
 
     let intervals: ArrayRef = Arc::new(IntervalYearMonthArray::from(vec![1; 200_000]));
     let (_interval_file, interval_doc) = document(vec![("value", intervals)]);
     let formatted = interval_doc.find("absent", &[c0]).unwrap();
     group.bench_function("formatted_no_hit_200k", |b| {
-        b.iter(|| black_box(formatted.next(None, 1).unwrap()))
+        b.iter(|| black_box(formatted.step(None, 1).unwrap()))
     });
 
     let dictionary: ArrayRef = Arc::new(
@@ -109,7 +116,7 @@ fn find_scans(c: &mut Criterion) {
     assert_eq!(filtered.row_count(), 20_000);
     let dictionary_find = filtered.find("absent", &[c0]).unwrap();
     group.bench_function("dictionary_filtered_20k_of_120k_values_100k", |b| {
-        b.iter(|| black_box(dictionary_find.next(None, 1).unwrap()))
+        b.iter(|| black_box(dictionary_find.step(None, 1).unwrap()))
     });
 
     let len = 200_000;
@@ -122,7 +129,7 @@ fn find_scans(c: &mut Criterion) {
     let (_large_list_file, large_list_doc) = document(vec![("value", large_list)]);
     let large_list_find = large_list_doc.find("absent", &[c0]).unwrap();
     group.bench_function("one_list_children_200k", |b| {
-        b.iter(|| black_box(large_list_find.next(None, 1).unwrap()))
+        b.iter(|| black_box(large_list_find.step(None, 1).unwrap()))
     });
 
     let rows = 100_000;
@@ -146,7 +153,7 @@ fn find_scans(c: &mut Criterion) {
     let wide_columns: Vec<ColumnId> = (0..8).map(ColumnId::from_raw).collect();
     let wide_find = sorted.find("absent", &wide_columns).unwrap();
     group.bench_function("sorted_wide_no_hit_100k_8_columns", |b| {
-        b.iter(|| black_box(wide_find.next(None, 1).unwrap()))
+        b.iter(|| black_box(wide_find.step(None, 1).unwrap()))
     });
     group.finish();
 }
@@ -179,7 +186,7 @@ fn find_full_counts(c: &mut Criterion) {
         ("numeric_text", "42"),
     ] {
         let find = view.find(query, &columns).unwrap();
-        let first = find.next(None, 1).unwrap().into_iter().next();
+        let first = find.step(None, 1).unwrap().map(|step| step.hit);
         // The UI skips the count for a query with no first hit. Benchmark the API's full scan
         // against the first cell in that case as well.
         let through = first.unwrap_or(gewu_core::CellMatch {

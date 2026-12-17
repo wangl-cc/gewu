@@ -42,7 +42,7 @@ pub use file::{
 };
 pub use find::{
     CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight,
-    MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE,
+    FindStep, MAX_FIND_HIGHLIGHT_ROWS,
 };
 pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, TextMatch};
 pub use scalar::BoundError;

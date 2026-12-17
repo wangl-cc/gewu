@@ -4,7 +4,7 @@ use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, StringArray}
 
 use crate::{
     CellMatch, ColumnFilter, ColumnHighlight, ColumnId, ColumnSort, Error, Filter, FindCounts,
-    MAX_FIND_HIGHLIGHT_ROWS, MAX_FIND_PAGE_SIZE, OrderedView, ViewRow,
+    FindError, FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
     dataset::fixture::from_columns,
 };
 
@@ -44,11 +44,11 @@ fn arbitrary_find_text_is_not_a_typed_input_error() {
             ColumnId::from_raw(2),
         ])
         .unwrap();
-    assert!(find.next(None, 10).unwrap().is_empty());
+    assert_eq!(find.step(None, 1).unwrap(), None);
 }
 
 #[test]
-fn public_pages_continue_beyond_one_hundred_thousand_in_both_directions() {
+fn navigation_and_counts_span_more_than_one_hundred_thousand_matches() {
     let len = 100_020;
     let values: ArrayRef = Arc::new(StringArray::from_iter_values((0..len).map(|_| "hit")));
     let doc = document(vec![("value", values)]);
@@ -76,55 +76,50 @@ fn public_pages_continue_beyond_one_hundred_thousand_in_both_directions() {
         None
     );
 
-    let mut cursor = None;
-    let mut expected = 0;
-    loop {
-        let page = find.next(cursor.as_ref(), MAX_FIND_PAGE_SIZE).unwrap();
-        assert!(page.len() <= MAX_FIND_PAGE_SIZE as usize);
-        if page.is_empty() {
-            break;
+    let at = |row| CellMatch {
+        display_row: ViewRow(row),
+        column: c0,
+    };
+    for by in [
+        1,
+        1024,
+        1025,
+        len as i64,
+        len as i64 + 1,
+        i64::MAX,
+        i64::MIN,
+    ] {
+        for step in [by, by.saturating_neg()] {
+            let offset = step.unsigned_abs() - 1;
+            let row = if step > 0 {
+                offset % len
+            } else {
+                len - 1 - offset % len
+            };
+            assert_eq!(
+                find.step(None, step).unwrap(),
+                Some(FindStep {
+                    hit: at(row),
+                    wrapped: offset >= len
+                })
+            );
         }
-        for hit in page.iter() {
-            assert_eq!(hit, &CellMatch {
-                display_row: ViewRow(expected),
-                column: c0,
-            });
-            expected += 1;
-        }
-        cursor = page.last().copied();
     }
-    assert_eq!(expected, len);
-
-    let mut cursor = None;
-    let mut expected = len - 1;
-    let mut seen = 0;
-    loop {
-        let page = find.previous(cursor.as_ref(), MAX_FIND_PAGE_SIZE).unwrap();
-        assert!(page.len() <= MAX_FIND_PAGE_SIZE as usize);
-        if page.is_empty() {
-            break;
-        }
-        assert!(
-            page.windows(2)
-                .all(|pair| pair[0].display_row < pair[1].display_row)
-        );
-        for hit in page.iter().rev() {
-            assert_eq!(hit, &CellMatch {
-                display_row: ViewRow(expected),
-                column: c0,
-            });
-            expected = expected.saturating_sub(1);
-        }
-        seen += page.len() as u64;
-        cursor = page.first().copied();
-    }
-    assert_eq!(seen, len);
-    for limit in [0, MAX_FIND_PAGE_SIZE + 1] {
-        assert!(matches!(
-            find.next(None, limit),
-            Err(crate::FindError::InvalidPageSize { .. })
-        ));
-    }
+    assert_eq!(
+        find.step(Some(cell), 0).unwrap(),
+        Some(FindStep {
+            hit: cell,
+            wrapped: false
+        })
+    );
+    assert_eq!(find.step(None, 0).unwrap(), None);
+    assert_eq!(
+        doc.find("absent", &[c0])
+            .unwrap()
+            .step(None, i64::MIN)
+            .unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -150,7 +145,7 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         }])
         .unwrap();
     let find = view.find("12", &[c0, c1]).unwrap();
-    assert_eq!(find.next(None, 10).unwrap(), vec![
+    let expected = [
         CellMatch {
             display_row: ViewRow(0),
             column: c1,
@@ -163,7 +158,25 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
             display_row: ViewRow(2),
             column: c0,
         },
-    ]);
+    ];
+    let mut from = None;
+    for hit in expected {
+        assert_eq!(
+            find.step(from, 1).unwrap(),
+            Some(FindStep {
+                hit,
+                wrapped: false
+            })
+        );
+        from = Some(hit);
+    }
+    assert_eq!(
+        find.step(from, 1).unwrap(),
+        Some(FindStep {
+            hit: expected[0],
+            wrapped: true
+        })
+    );
     // One bitmap per requested column, in request order, low bit first.
     let highlight = find.highlight(&[c0, c1], crate::ViewRow(0), 3).unwrap();
     assert_eq!(highlight.n_rows, 3);
@@ -215,6 +228,23 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
         Err(Error::Column(_) | Error::Find(_))
     ));
     let find = doc.find("a", &[c0]).unwrap();
+    assert_eq!(doc.find("a", &[]).unwrap().step(None, -1).unwrap(), None);
+    let invalid = CellMatch {
+        display_row: ViewRow(2),
+        column: c0,
+    };
+    assert!(matches!(
+        find.step(Some(invalid), -1),
+        Err(FindError::InvalidCursorRow { .. })
+    ));
+    let invalid = CellMatch {
+        display_row: ViewRow(0),
+        column: c1,
+    };
+    assert!(matches!(
+        find.step(Some(invalid), 1),
+        Err(FindError::InvalidCursorColumn { .. })
+    ));
     for count in [0, MAX_FIND_HIGHLIGHT_ROWS + 1] {
         assert!(matches!(
             find.highlight(&[c0], crate::ViewRow(0), count),
@@ -234,7 +264,39 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
 }
 
 #[test]
-fn pages_and_cursors_follow_the_captured_column_order() {
+fn a_sparse_search_splits_the_cursor_row_and_crosses_batch_boundaries() {
+    let left = StringArray::from_iter_values(
+        (0..2100).map(|i| if i == 0 || i == 1024 { "hit" } else { "" }),
+    );
+    let right = StringArray::from_iter_values(
+        (0..2100).map(|i| if i == 1024 || i == 2099 { "hit" } else { "" }),
+    );
+    let view = document(vec![("left", Arc::new(left)), ("right", Arc::new(right))]);
+    let (left, right) = (ColumnId::from_raw(0), ColumnId::from_raw(1));
+    let find = view.find("hit", &[left, right]).unwrap();
+    let at = |row, column| CellMatch {
+        display_row: ViewRow(row),
+        column,
+    };
+    let cursor = Some(at(1024, left));
+    for (by, hit, wrapped) in [
+        (1, at(1024, right), false),
+        (2, at(2099, right), false),
+        (3, at(0, left), true),
+        (-1, at(0, left), false),
+        (-2, at(2099, right), true),
+        (-3, at(1024, right), true),
+        (-4, at(1024, left), true),
+    ] {
+        assert_eq!(
+            find.step(cursor, by).unwrap(),
+            Some(FindStep { hit, wrapped })
+        );
+    }
+}
+
+#[test]
+fn steps_and_cursors_follow_the_captured_column_order() {
     let first: ArrayRef = Arc::new(StringArray::from(vec!["hit", "hit"]));
     let second: ArrayRef = Arc::new(StringArray::from(vec!["hit", "hit"]));
     let doc = document(vec![("first", first), ("second", second)]);
@@ -255,7 +317,7 @@ fn pages_and_cursors_follow_the_captured_column_order() {
             total: 4
         })
     );
-    assert_eq!(find.next(None, 3).unwrap(), [
+    let cells = [
         CellMatch {
             display_row: ViewRow(0),
             column: c1,
@@ -268,36 +330,24 @@ fn pages_and_cursors_follow_the_captured_column_order() {
             display_row: ViewRow(1),
             column: c1,
         },
-    ]);
-    // Cursor columns are source IDs, not positions in the scope order.
-    let after = find.next(
-        Some(&CellMatch {
-            display_row: ViewRow(0),
-            column: c1,
-        }),
-        2,
-    );
-    assert_eq!(after.unwrap(), [
-        CellMatch {
-            display_row: ViewRow(0),
-            column: c0,
-        },
         CellMatch {
             display_row: ViewRow(1),
-            column: c1,
-        },
-    ]);
-    let before = find.previous(
-        Some(&CellMatch {
-            display_row: ViewRow(1),
             column: c0,
-        }),
-        1,
-    );
-    assert_eq!(before.unwrap(), [CellMatch {
-        display_row: ViewRow(1),
-        column: c1,
-    }]);
+        },
+    ];
+    for (index, &from) in cells.iter().enumerate() {
+        for by in [i64::MIN, -9, -4, -1, 0, 1, 4, 9, i64::MAX] {
+            let dest = index as i128 + i128::from(by);
+            let n = cells.len() as i128;
+            assert_eq!(
+                find.step(Some(from), by).unwrap(),
+                Some(FindStep {
+                    hit: cells[dest.rem_euclid(n) as usize],
+                    wrapped: !(0..n).contains(&dest),
+                })
+            );
+        }
+    }
     let highlight = find.highlight(&[c0, c1], crate::ViewRow(0), 1).unwrap();
     assert!(highlight.columns.iter().all(|column| column.matched == [1]));
 }

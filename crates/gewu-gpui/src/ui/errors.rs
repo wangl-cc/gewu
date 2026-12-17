@@ -264,8 +264,7 @@ fn find_message(error: &FindError) -> String {
         }
         FindError::EmptyQuery => "Enter text to find.".into(),
         FindError::Filter(e) => filter_message(e),
-        FindError::InvalidPageSize { .. }
-        | FindError::InvalidHighlightRows { .. }
+        FindError::InvalidHighlightRows { .. }
         | FindError::InvalidCursorRow { .. }
         | FindError::InvalidCursorColumn { .. }
         | FindError::InvalidHighlightColumn { .. } => internal(error),

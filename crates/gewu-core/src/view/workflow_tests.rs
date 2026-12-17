@@ -288,10 +288,20 @@ fn temporal_sample() -> Arc<crate::Dataset> {
 fn find_names(doc: &Arc<OrderedView>, text: &str) -> Vec<String> {
     let names = names(doc);
     let cols: Vec<ColumnId> = (0..5).map(ColumnId::from_raw).collect();
-    let hits = doc.find(text, &cols).unwrap().next(None, 256).unwrap();
-    let mut rows: Vec<usize> = hits.iter().map(|hit| hit.display_row.0 as usize).collect();
-    rows.dedup();
-    rows.into_iter().map(|row| names[row].clone()).collect()
+    let find = doc.find(text, &cols).unwrap();
+    let hits = find
+        .highlight(&cols, crate::ViewRow(0), names.len() as u32)
+        .unwrap();
+    names
+        .into_iter()
+        .enumerate()
+        .filter_map(|(row, name)| {
+            hits.columns
+                .iter()
+                .any(|col| col.matches(row))
+                .then_some(name)
+        })
+        .collect()
 }
 
 // n: 7, 170, 1700, -7 · x: 0.5, 2.25, 17.0, NaN
@@ -443,14 +453,16 @@ fn find_marks_matching_cells() {
     let cols: Vec<ColumnId> = (0..5).map(ColumnId::from_raw).collect();
     let ordered = doc.unfiltered().unsorted();
     // "170" matches n = 170 only; "2024-01-02" matches the day column.
-    for (query, expected) in [("170", vec![(1, 3)]), ("2024-01-02", vec![(1, 1)])] {
+    for (query, expected) in [("170", (1, 3)), ("2024-01-02", (1, 1))] {
         let find = ordered.find(query, &cols).unwrap();
-        let hits: Vec<(u64, u32)> = find
-            .next(None, 10)
-            .unwrap()
-            .into_iter()
-            .map(|hit| (hit.display_row.0, hit.column.into_raw()))
-            .collect();
-        assert_eq!(hits, expected, "query {query}");
+        let hit = find.step(None, 1).unwrap().unwrap().hit;
+        assert_eq!(
+            (hit.display_row.0, hit.column.into_raw()),
+            expected,
+            "query {query}"
+        );
+        let next = find.step(Some(hit), 1).unwrap().unwrap();
+        assert_eq!(next.hit, hit);
+        assert!(next.wrapped);
     }
 }

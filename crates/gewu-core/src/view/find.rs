@@ -28,6 +28,6 @@ impl OrderedView {
                     .map(|array| (column, array))
             })
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(Find::new(columns, self.rows.clone(), query.to_owned())?)
+        Ok(Find::new(columns, self.rows.clone(), query)?)
     }
 }

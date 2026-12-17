@@ -4,7 +4,7 @@ Filters choose rows, sorting orders them and Find navigates cells in that result
 
 ## Find
 
-Find searches all visible columns of the displayed rows, including cells outside the viewport. Matches follow display-row order, then visible-column order. Each matching cell counts once, even if it contains several hits. Next and Previous wrap at either end and reveal the matching cell. Navigation has no hit-count limit and honors repeated requests while a search or count is running.
+Find searches all visible columns of the displayed rows, including cells outside the viewport. Matches follow display-row order, then visible-column order. Each matching cell counts once, even if it contains several hits. Next and Previous start after or before the current cell, wrap at either end and reveal the matching cell. Navigation has no hit-count limit. While a step is running, additional steps in the same direction add up and opposite steps cancel each other. Counting does not block navigation.
 
 Find leaves filters, sorting, exports and Inspector statistics unchanged. Sorting, filtering or changing column visibility restarts the search. Reordering columns retains the current match when possible. Closing the document ends the search.
 

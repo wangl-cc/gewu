@@ -2,7 +2,7 @@ use std::{io::Write, sync::Arc};
 
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
-use super::{CellHighlight, FindSession, FindStatus, Highlights, MatchCount, step};
+use super::{CellHighlight, FindSession, FindStatus, Highlights, MatchCount};
 
 /// An open session over `name` rows of a single text column.
 fn session(values: &[&str]) -> (FindSession, ColumnId) {
@@ -31,30 +31,25 @@ fn at(row: u64, column: ColumnId) -> CellMatch {
 }
 
 #[test]
-fn navigation_crosses_page_boundaries_wraps_and_cancels_opposite_steps() {
-    let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
-    writeln!(file, "name").unwrap();
-    for _ in 0..300 {
-        writeln!(file, "hit").unwrap();
-    }
-    let source = Arc::new(Dataset::open(file.path()).unwrap());
-    let col = source.column_id("name").unwrap();
-    let view = source.unfiltered().unsorted();
-    let find = view.find("hit", &[col]).unwrap();
-    let (last, wrapped) = step(&find, None, 300).unwrap();
-    assert_eq!(last.unwrap().display_row.0, 299);
-    assert!(!wrapped);
-    let (first, wrapped) = step(&find, last, 601).unwrap();
-    assert_eq!(first.unwrap().display_row.0, 0);
-    assert!(wrapped);
-    let (back, wrapped) = step(&find, first, -301).unwrap();
-    assert_eq!(back, last);
-    assert!(wrapped);
-    assert_eq!(step(&find, back, 0).unwrap(), (back, false));
-    assert_eq!(
-        step(&view.find("absent", &[col]).unwrap(), None, i64::MIN).unwrap(),
-        (None, false)
-    );
+fn queued_steps_cancel_or_wrap_with_their_net_direction() {
+    let (mut find, column) = session(&["hit"; 300]);
+    let first = type_text(&mut find, "hit");
+    assert!(find.step(1).step.is_none());
+    assert!(find.step(-1).step.is_none());
+    let work = find.step_finished(first);
+    assert!(work.step.is_none());
+    assert_eq!(work.reveal, Some(at(0, column)));
+
+    let next = find.step(1).step.unwrap();
+    assert!(find.step(-300).step.is_none());
+    assert!(find.step(-2).step.is_none());
+    let queued = find.step_finished(next.run()).step.unwrap();
+    let result = find.step_finished(queued.run());
+    assert_eq!(result.reveal, Some(at(299, column)));
+    assert!(matches!(find.status(), FindStatus::At {
+        wrapped: true,
+        ..
+    }));
 }
 
 #[test]

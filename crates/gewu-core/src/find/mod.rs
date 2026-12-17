@@ -1,8 +1,7 @@
 //! Cell-level Find over an immutable view and ordered column scope.
 //!
-//! Find never changes the view or copies Arrow value payload. Directional pages
-//! retain bounded cursors, while borrowed row selections and predicate scratch
-//! are reused across bounded display-row batches.
+//! Find shares Arrow data with the captured view. Navigation and counting reuse
+//! predicates and bounded scratch space across display-row batches.
 
 mod error;
 
@@ -19,19 +18,25 @@ use crate::{
 
 type Result<T> = std::result::Result<T, FindError>;
 
-/// Maximum number of cell cursors returned by one directional Find request.
-pub const MAX_FIND_PAGE_SIZE: u32 = 256;
 /// Maximum number of display rows covered by one highlight request.
 pub const MAX_FIND_HIGHLIGHT_ROWS: u32 = 256;
 const FIND_BATCH_ROWS: usize = 1024;
 
-/// A matching cell in display order. This is also an exclusive continuation cursor.
+/// A cell in the captured display order and column scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CellMatch {
     /// Zero-based row offset in the captured view, not a source row number.
     pub display_row: ViewRow,
     /// Source schema column ID.
     pub column: ColumnId,
+}
+
+/// Destination of a nonempty search in the captured display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindStep {
+    pub hit: CellMatch,
+    /// The search crossed an end of the view at least once.
+    pub wrapped: bool,
 }
 
 /// Counts in the captured display order. Each matching cell contributes once.
@@ -70,9 +75,8 @@ impl ColumnHighlight {
 }
 
 /// A literal matcher over a captured view and ordered column scope.
-/// Page, count and highlight requests evaluate typed predicates in display order.
-/// Use cursors from this snapshot only. Starting again without a cursor lets
-/// the caller wrap at either end.
+/// Navigation, counting and highlights evaluate the same typed predicates.
+/// Use positions from this snapshot only.
 ///
 /// The snapshot shares Arrow buffers and row IDs with its document.
 pub struct Find {
@@ -93,20 +97,20 @@ impl Find {
     pub(crate) fn new(
         columns: Vec<(ColumnId, ArrayRef)>,
         rows: RowIds,
-        query: String,
+        query: &str,
     ) -> Result<Self> {
-        let query = query.trim().to_owned();
+        let query = query.trim();
         if query.is_empty() {
             return Err(crate::FindError::EmptyQuery);
         }
-        let matcher = RegexBuilder::new(&regex::escape(&query))
+        let matcher = RegexBuilder::new(&regex::escape(query))
             .case_insensitive(true)
             .build()
             .map_err(|source| crate::FindError::QueryCompilationFailed { source })?;
         Ok(Self {
             columns,
             rows,
-            query,
+            query: query.to_owned(),
             matcher,
         })
     }
@@ -136,19 +140,58 @@ impl Find {
             .map(move |hit| hit.start()..hit.end().min(visible))
     }
 
-    /// Return at most `limit` matches strictly after `after`, in display order.
-    /// Start with `None` and continue with the last match until the page is empty.
-    /// Request 1 through [`MAX_FIND_PAGE_SIZE`] matches. Other limits return
-    /// [`FindError::InvalidPageSize`].
-    pub fn next(&self, after: Option<&CellMatch>, limit: u32) -> Result<Vec<CellMatch>> {
-        self.scan(after, limit, Direction::Forward)
-    }
-
-    /// Return at most `limit` matches strictly before `before`, in display order.
-    /// Start with `None` and continue with the first match until the page is empty.
-    /// The same [page limit](Self::next) applies in both directions.
-    pub fn previous(&self, before: Option<&CellMatch>, limit: u32) -> Result<Vec<CellMatch>> {
-        self.scan(before, limit, Direction::Backward)
+    /// Move `by` matching cells, wrapping at either end. Positive steps start after
+    /// `from`, negative steps before it. Without a starting cell the first step
+    /// selects the first or last match. Zero keeps the current position.
+    ///
+    /// Returns `None` for no matches or no starting cell with zero movement.
+    /// A supplied position must be in this view and column scope. Even the largest
+    /// step takes at most two passes and never collects intermediate matches.
+    pub fn step(&self, from: Option<CellMatch>, by: i64) -> Result<Option<FindStep>> {
+        let position = from
+            .as_ref()
+            .map(|cell| self.cell_position(cell))
+            .transpose()?;
+        if by == 0 {
+            return Ok(from.map(|hit| FindStep {
+                hit,
+                wrapped: false,
+            }));
+        }
+        if self.rows.is_empty() || self.columns.is_empty() {
+            return Ok(None);
+        }
+        let len = self.rows.len() * self.columns.len();
+        // Split one full traversal at the wrap point. Include the starting cell
+        // last so a single match wraps back to itself in either direction.
+        let forward = by > 0;
+        let spans = if forward {
+            let start = position.map_or(0, |pos| pos + 1);
+            [start..len, 0..start]
+        } else {
+            let end = position.unwrap_or(len);
+            [0..end, end..len]
+        };
+        let predicates = self.predicates()?;
+        let mut scratch = FindScratch::default();
+        let mut remaining = by.unsigned_abs();
+        let mut wrapped = false;
+        loop {
+            let before = remaining;
+            for cells in spans.clone() {
+                if let Some(hit) =
+                    self.seek(cells, forward, &predicates, &mut scratch, &mut remaining)
+                {
+                    return Ok(Some(FindStep { hit, wrapped }));
+                }
+                wrapped = true;
+            }
+            let total = before - remaining;
+            if total == 0 {
+                return Ok(None);
+            }
+            remaining = (remaining - 1) % total + 1;
+        }
     }
 
     /// Count matches across this snapshot and through a given cell, in one pass with
@@ -244,57 +287,48 @@ impl Find {
         })
     }
 
-    fn scan(
+    /// Consume matches in a linear span until the destination or an end of the view.
+    fn seek(
         &self,
-        cursor: Option<&CellMatch>,
-        limit: u32,
-        direction: Direction,
-    ) -> Result<Vec<CellMatch>> {
-        check_page_limit(limit)?;
-        if self.rows.is_empty() || self.columns.is_empty() {
-            return Ok(Vec::new());
-        }
-        let predicates = self.predicates()?;
-        let Some(mut position) = self.start_position(cursor, direction)? else {
-            return Ok(Vec::new());
-        };
-        let n_columns = self.columns.len();
-        let n_cells = self.rows.len() * n_columns;
-        let mut found = Vec::with_capacity(limit as usize);
-        let mut scratch = FindScratch::default();
-        while position < n_cells {
-            let row = position / n_columns;
-            let batch = match direction {
-                Direction::Forward => row..(row + FIND_BATCH_ROWS).min(self.rows.len()),
-                Direction::Backward => (row + 1).saturating_sub(FIND_BATCH_ROWS)..row + 1,
-            };
-            self.evaluate_batch(&predicates, batch.clone(), &mut scratch);
-            let batch_start = batch.start * n_columns;
-            let batch_end = batch.end * n_columns;
-            while position >= batch_start && position < batch_end {
-                if scratch.matched[position - batch_start] {
-                    found.push(CellMatch {
-                        display_row: ViewRow((position / n_columns) as u64),
-                        column: self.columns[position % n_columns].0,
-                    });
-                    if found.len() == limit as usize {
-                        if direction == Direction::Backward {
-                            found.reverse();
-                        }
-                        return Ok(found);
-                    }
+        mut cells: Range<usize>,
+        forward: bool,
+        predicates: &[Option<Predicate<'_>>],
+        scratch: &mut FindScratch,
+        remaining: &mut u64,
+    ) -> Option<CellMatch> {
+        let width = self.columns.len();
+        while !cells.is_empty() {
+            let mut rows = cells.start / width..cells.end.div_ceil(width);
+            if forward {
+                rows.end = rows.end.min(rows.start + FIND_BATCH_ROWS);
+            } else {
+                rows.start = rows.start.max(rows.end.saturating_sub(FIND_BATCH_ROWS));
+            }
+            let offset = rows.start * width;
+            self.evaluate_batch(predicates, rows, scratch);
+            // The cursor can split a row. Only visit cells in this part of the traversal.
+            let mut batch = cells.start.max(offset)..cells.end.min(offset + scratch.matched.len());
+            let reached = |&position: &usize| {
+                if scratch.matched[position - offset] {
+                    *remaining -= 1;
                 }
-                position = match direction {
-                    Direction::Forward => position + 1,
-                    Direction::Backward if position > 0 => position - 1,
-                    Direction::Backward => n_cells,
-                };
+                *remaining == 0
+            };
+            let position = if forward {
+                cells.start = batch.end;
+                batch.find(reached)
+            } else {
+                cells.end = batch.start;
+                batch.rfind(reached)
+            };
+            if let Some(position) = position {
+                return Some(CellMatch {
+                    display_row: ViewRow((position / width) as u64),
+                    column: self.columns[position % width].0,
+                });
             }
         }
-        if direction == Direction::Backward {
-            found.reverse();
-        }
-        Ok(found)
+        None
     }
 
     fn predicates(&self) -> Result<Vec<Option<Predicate<'_>>>> {
@@ -345,24 +379,6 @@ impl Find {
         }
     }
 
-    fn start_position(
-        &self,
-        cursor: Option<&CellMatch>,
-        direction: Direction,
-    ) -> Result<Option<usize>> {
-        let Some(cursor) = cursor else {
-            return Ok(Some(match direction {
-                Direction::Forward => 0,
-                Direction::Backward => self.rows.len() * self.columns.len() - 1,
-            }));
-        };
-        let position = self.cell_position(cursor)?;
-        Ok(match direction {
-            Direction::Forward => Some(position + 1),
-            Direction::Backward => position.checked_sub(1),
-        })
-    }
-
     fn cell_position(&self, cursor: &CellMatch) -> Result<usize> {
         let invalid_row = || crate::FindError::InvalidCursorRow {
             row: cursor.display_row.0,
@@ -380,24 +396,6 @@ impl Find {
             return Err(invalid_row());
         }
         Ok(row * self.columns.len() + column)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Direction {
-    Forward,
-    Backward,
-}
-
-fn check_page_limit(limit: u32) -> Result<()> {
-    if (1..=MAX_FIND_PAGE_SIZE).contains(&limit) {
-        Ok(())
-    } else {
-        Err(crate::FindError::InvalidPageSize {
-            value: limit,
-            min: 1,
-            max: MAX_FIND_PAGE_SIZE,
-        })
     }
 }
 

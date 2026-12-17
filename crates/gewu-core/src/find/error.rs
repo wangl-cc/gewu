@@ -12,8 +12,6 @@ pub enum FindError {
     },
     #[error("find query cannot be empty")]
     EmptyQuery,
-    #[error("find page size must be between {min} and {max}; received {value}")]
-    InvalidPageSize { value: u32, min: u32, max: u32 },
     #[error("find highlight rows must be between {min} and {max}; received {value}")]
     InvalidHighlightRows { value: u32, min: u32, max: u32 },
     #[error("find cursor row {row} is outside the captured view with {row_count} rows")]

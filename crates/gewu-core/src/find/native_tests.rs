@@ -16,9 +16,19 @@ fn check_queries(array: ArrayRef, queries: &[(&str, Vec<u64>)]) {
     let c0 = crate::ColumnId::from_raw(0);
     for (query, expected) in queries {
         let find = doc.find(query, &[c0]).unwrap();
-        let hits = find.next(None, 256).unwrap();
+        let first = find
+            .step(None, 1)
+            .unwrap()
+            .map(|step| step.hit.display_row.0);
+        assert_eq!(first, expected.first().copied(), "Find query {query:?}");
+        let hits = find
+            .highlight(&[c0], crate::ViewRow(0), dataset.n_rows() as u32)
+            .unwrap();
         assert_eq!(
-            hits.iter().map(|hit| hit.display_row.0).collect::<Vec<_>>(),
+            (0..hits.n_rows)
+                .filter(|&row| hits.columns[0].matches(row as usize))
+                .map(u64::from)
+                .collect::<Vec<_>>(),
             *expected,
             "Find query {query:?}, type {:?}",
             dataset.schema().field(0).data_type()
