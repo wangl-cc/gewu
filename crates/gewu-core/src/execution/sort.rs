@@ -68,15 +68,34 @@ pub(crate) fn codes_match_arrow_order(data_type: &DataType) -> bool {
 /// Sort a filtered view's ascending source IDs in place. Stable runs give tied
 /// values their original source order, including when refining later keys.
 pub(crate) fn sort_source_rows(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result<(), ArrowError> {
-    let Some((key, rest)) = keys.split_first() else {
-        return Ok(());
-    };
-    if rows.len() <= 1 {
+    if rows.len() <= 1 || keys.is_empty() {
         return Ok(());
     }
+    // Each pass touches only ties from the preceding keys. Keeping absolute ranges
+    // bounds the stack even when thousands of columns compare equal.
+    let mut ties = sort_key(rows, keys)?;
+    let mut next = Vec::new();
+    for depth in 1..keys.len() {
+        if ties.is_empty() {
+            break;
+        }
+        for run in ties.drain(..) {
+            let start = run.start;
+            let runs = sort_key(&mut rows[run], &keys[depth..])?;
+            if depth + 1 < keys.len() {
+                next.extend(runs.into_iter().map(|r| start + r.start..start + r.end));
+            }
+        }
+        std::mem::swap(&mut ties, &mut next);
+    }
+    Ok(())
+}
+
+/// Sort a single tied run. The row-format fallback resolves every remaining key.
+fn sort_key(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result<Vec<Range<usize>>, ArrowError> {
+    let key = &keys[0];
     if let Some(codes) = key.codes {
-        let runs = sort_codes(rows, codes, key.descending);
-        return refine(rows, runs, rest);
+        return Ok(sort_codes(rows, codes, key.descending));
     }
     let array = key.array.as_ref();
     let runs = downcast_primitive_array!(
@@ -87,26 +106,9 @@ pub(crate) fn sort_source_rows(rows: &mut [u32], keys: &[SortKey<'_>]) -> Result
         DataType::LargeBinary => sort_bytes(rows, array.as_binary::<i64>(), key.descending),
         DataType::Utf8View => sort_bytes(rows, array.as_string_view(), key.descending),
         DataType::BinaryView => sort_bytes(rows, array.as_binary_view(), key.descending),
-        _ => return sort_row_format(rows, keys),
+        _ => { sort_row_format(rows, keys)?; Vec::new() },
     );
-    refine(rows, runs, rest)
-}
-
-/// Sort each run of rows tied on the previous keys by the remaining keys.
-fn refine(
-    rows: &mut [u32],
-    runs: Vec<Range<usize>>,
-    rest: &[SortKey<'_>],
-) -> Result<(), ArrowError> {
-    if rest.is_empty() {
-        return Ok(());
-    }
-    for run in runs {
-        if run.len() > 1 {
-            sort_source_rows(&mut rows[run], rest)?;
-        }
-    }
-    Ok(())
+    Ok(runs)
 }
 
 /// Collect `[start, end)` ranges of adjacent equal items.

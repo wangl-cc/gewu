@@ -208,3 +208,33 @@ fn empty_single_and_repeated_selections_preserve_every_row_once() {
         agrees_with_arrow(RowSlice::All(len), &[(&array, false)]);
     }
 }
+
+#[test]
+fn long_equal_key_chains_reach_the_deciding_key_without_recursion() {
+    let equal: ArrayRef = Arc::new(Int64Array::from(vec![1, 1, 1]));
+    let last: ArrayRef = Arc::new(Int64Array::from(vec![2, 1, 1]));
+    let mut keys = vec![
+        SortKey {
+            array: &equal,
+            descending: false,
+            codes: None
+        };
+        16_384
+    ];
+    keys.push(SortKey {
+        array: &last,
+        descending: false,
+        codes: None,
+    });
+    let mut rows = [0, 1, 2];
+    sort_source_rows(&mut rows, &keys).unwrap();
+    assert_eq!(rows, [1, 2, 0]);
+}
+
+#[test]
+fn ties_in_separate_runs_use_absolute_offsets_on_later_passes() {
+    let a: ArrayRef = Arc::new(Int64Array::from(vec![0, 1, 1, 0, 1, 0, 1, 0]));
+    let b: ArrayRef = Arc::new(Int64Array::from(vec![1, 2, 1, 2, 2, 1, 1, 2]));
+    let c: ArrayRef = Arc::new(Int64Array::from(vec![1, 1, 1, 1, 0, 0, 0, 0]));
+    agrees_with_arrow(RowSlice::All(8), &[(&a, false), (&b, true), (&c, false)]);
+}
