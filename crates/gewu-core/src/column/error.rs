@@ -6,6 +6,8 @@ use crate::{ColumnId, InternalError};
 
 #[derive(Debug, Error)]
 pub enum ColumnError {
+    #[error("display row {row:?} is outside a view with {row_count} rows")]
+    RowOutOfBounds { row: crate::ViewRow, row_count: u64 },
     #[error("column {column} does not exist in a dataset with {column_count} columns")]
     NotFound { column: ColumnId, column_count: u32 },
     #[error("duplicate column {column} in {operation:?}")]

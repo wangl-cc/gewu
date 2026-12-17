@@ -340,7 +340,9 @@ fn export_message(error: &ExportError) -> String {
 fn column_message(error: &ColumnError) -> String {
     match error {
         ColumnError::EmptySelection { .. } => "Select at least one column.".into(),
-        ColumnError::NotFound { .. } | ColumnError::Duplicate { .. } => internal(error),
+        ColumnError::RowOutOfBounds { .. }
+        | ColumnError::NotFound { .. }
+        | ColumnError::Duplicate { .. } => internal(error),
         ColumnError::Internal(e) => internal(e),
     }
 }

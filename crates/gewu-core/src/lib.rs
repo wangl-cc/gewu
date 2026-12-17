@@ -52,4 +52,6 @@ pub use stats::{
     NumericStatistics, RangeBound, RangeBounds, RangeHistogram, ScatterAxisKind, ScatterPoint,
     ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
 };
-pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRow, ViewRow};
+pub use view::{
+    ColumnReader, FilteredView, FormattedColumnSegment, OrderedView, Preview, SourceRow, ViewRow,
+};

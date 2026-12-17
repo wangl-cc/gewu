@@ -55,6 +55,14 @@ impl<'a> RowSlice<'a> {
         Self::Range { start: 0, end }
     }
 
+    pub(crate) fn get(self, position: u64) -> Option<usize> {
+        let index = usize::try_from(position).ok()?;
+        match self {
+            Self::Range { start, end } => (index < end - start).then(|| start + index),
+            Self::Selected(rows) => rows.get(index).map(|&r| r as usize),
+        }
+    }
+
     pub(crate) fn window(self, start: usize, end: usize) -> Self {
         let end = end.min(self.len());
         let start = start.min(end);
