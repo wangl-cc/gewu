@@ -16,8 +16,9 @@ The default app uses gpui-fast. To build the gpui-pre backend, pass `--no-defaul
 ```sh
 cargo test --locked --workspace
 cargo test --locked -p gewu-gpui --example scroll
-cargo check --locked -p gewu-gpui --no-default-features --all-targets
-scripts/check-clippy.sh --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked -p gewu-gpui --no-default-features --all-targets -- -D warnings
+cargo build --locked -p gewu-gpui --no-default-features --bin gewu-gpui
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
@@ -32,7 +33,9 @@ for codec in csv parquet xlsx; do
 done
 ```
 
-The Clippy script checks both GPUI backends with warnings denied. Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
+[CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints all application targets and links the executable in the dev profile. Select only `gewu-gpui` for that job because the capture tool would enable gpui-fast through Cargo feature unification.
+
+Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
 ## Visual review
 
@@ -49,7 +52,7 @@ pwsh -File scripts/package-windows.ps1
 
 The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. It has no installer, signature, file associations or update service.
 
-The [Windows workflow](.github/workflows/windows.yml) runs the workspace tests, checks both GPUI backends and builds the ZIP on a Windows runner. A manual run with `visual_review` also requests [native window captures](tools/ui-capture/README.md#windows-desktop-capture).
+Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture). Select `windows-x64` in Release to build just the portable ZIP.
 
 ## Linux Flatpak
 
@@ -71,9 +74,13 @@ flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/te
 
 After installing the bundle, run `dbus-run-session -- scripts/capture-flatpak.sh build/flatpak/gewu-x11.png` in the Flatpak shell to capture the CSV fixture on a private Xvfb display. Outside Nix this additionally requires Xvfb, xauth, xdotool and ImageMagick with X11 support. The script isolates preferences and history inside the sandbox. Add the screenshot to a visual report with `--flatpak build/flatpak/gewu-x11.png`.
 
-The [Flatpak workflow](.github/workflows/flatpak.yml) checks an installed x86-64 build under Xvfb and uploads `Gewu-flatpak-x11`. Check file forwarding, Open and Save dialogs, and reopening exports separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
+The `linux-flatpak` target in Release checks an installed x86-64 build under Xvfb and uploads `Gewu-flatpak-x11`. Check file forwarding, Open and Save dialogs, and reopening exports separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
 
 ## Package and verify
+
+The [Release workflow](.github/workflows/release.yml) owns LTO builds and packaging. At 02:17 UTC it checks the default branch against the published `nightly` tag. A complete prerelease for the same commit skips all three builds. A draft or missing package allows a retry.
+
+Run Release manually with `nightly` to build all packages or choose `macos-arm64`, `windows-x64` or `linux-flatpak` for one platform. Manual builds upload Actions artifacts. Select `publish` with `nightly` on the default branch to update the public prerelease. Only a stable version tag publishes a release for automatic updates.
 
 Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 
@@ -82,7 +89,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-maco
 open build/native/Gewu.app
 ```
 
-Check release builds with the [signing and update guide](docs/dev/app-updates.md).
+Use `macos-signed` to rehearse both signed architectures without publishing. See the [signing and update guide](docs/dev/app-updates.md).
 
 ## Measure scrolling
 

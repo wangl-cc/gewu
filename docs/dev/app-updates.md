@@ -39,7 +39,9 @@ base64 -i gewu-signing.p12 | pbcopy
 
 Back up `gewu-signing.p12` in a password manager before discarding the temporary key files.
 
-A stable `vX.Y.Z` tag must match the workspace version in the root `Cargo.toml`, which every crate inherits. CI builds `gewu-gpui` and `gewu-update` per architecture, signs the inner helper and the application bundle with Hardened Runtime, optionally notarizes and staples when `APPLE_TEAM_ID` is configured, packages one ZIP archive per architecture, and publishes an `update.json` metadata file containing `version`, `build`, and `minimum_macos`. Preview jobs and local bundles omit `gewu-update`.
+The [Release workflow](../../.github/workflows/release.yml) builds `gewu-gpui` and `gewu-update` per architecture, signs the helper and the application bundle with Hardened Runtime, and notarizes and staples when `APPLE_TEAM_ID` is configured. It extracts each ZIP, verifies the signature, resources and executable architectures, and compares the two sets of update metadata. The manual `macos-signed` rehearsal uses the release credentials and stops after verification.
+
+Only a stable `vX.Y.Z` tag matching the workspace version publishes the signed ZIPs and `update.json` with `version`, `build`, and `minimum_macos`. The [nightly builds](../../DEVELOPMENT.md#package-and-verify) use a separate prerelease. Nightly and local macOS bundles omit `gewu-update`.
 
 ## Update authentication
 

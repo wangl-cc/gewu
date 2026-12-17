@@ -23,7 +23,7 @@ Open downloaded data, explore its values and distributions, and find the rows th
 
 Requires **macOS 15 or later**.
 
-1. Download Gewu from [Releases](https://github.com/wangl-cc/gewu/releases): choose `arm64` for Apple Silicon or `x86_64` for Intel.
+1. Download the [latest stable release](https://github.com/wangl-cc/gewu/releases/latest). Choose `arm64` for Apple Silicon or `x86_64` for Intel.
 2. Unzip the download. You can keep **Gewu.app** in that folder or move it to **Applications**.
 3. Launch Gewu and choose a file, or use **File → Open…** (`⌘O`).
 
@@ -31,15 +31,15 @@ Use **Gewu → Settings…** (`⌘,`) for display and copy preferences. Adjust h
 
 For files without column headers, use **File → Import Options…**. Save the current results with **File → Export…** (`⇧⌘E`); the initial default is Parquet with Zstd compression. See [file formats](docs/spec/file-formats.md) for import and export details.
 
-To build the Rust GPUI application from source, follow the [development guide](DEVELOPMENT.md#build-and-run).
+The [nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly) includes an ad-hoc signed Apple Silicon build without automatic updates. To build from source, follow the [development guide](DEVELOPMENT.md#build-and-run).
 
 ## Linux Flatpak preview
 
-Follow the [Flatpak build and install guide](DEVELOPMENT.md#linux-flatpak) or use the bundle from a successful Flatpak workflow run. Open a file from your file manager or press **Ctrl+O** in Gewu. Use **Ctrl+F** to search, **Ctrl+C** to copy and **Ctrl+Shift+E** to export. Choose the export format by entering a supported filename extension.
+Download the [nightly x86-64 Flatpak](https://github.com/wangl-cc/gewu/releases/download/nightly/Gewu-linux-x86_64.flatpak) or follow the [Flatpak build and install guide](DEVELOPMENT.md#linux-flatpak). Open a file from your file manager or press **Ctrl+O** in Gewu. Use **Ctrl+F** to search, **Ctrl+C** to copy and **Ctrl+Shift+E** to export. Choose the export format by entering a supported filename extension.
 
 ## Windows x64 portable preview
 
-[Build the portable ZIP](DEVELOPMENT.md#windows-x64) or download `Gewu-windows-x86_64.zip` from a successful [Windows workflow](.github/workflows/windows.yml) run. Extract the archive and run `Gewu.exe`. This preview is unsigned and has no installer or automatic updates.
+[Build the portable ZIP](DEVELOPMENT.md#windows-x64) or download the [nightly Windows ZIP](https://github.com/wangl-cc/gewu/releases/download/nightly/Gewu-windows-x86_64.zip). Extract the archive and run `Gewu.exe`. This preview is unsigned and has no installer or automatic updates.
 
 Open files with **Ctrl+O** or drag them onto a document window. Use **File > Import Options** to change the header row and **Ctrl+Shift+E** to export. The filename extension selects the export format. In narrow windows, open **Menu** to reach the same commands.
 
