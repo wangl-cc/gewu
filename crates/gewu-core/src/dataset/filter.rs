@@ -3,7 +3,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use super::Dataset;
-use crate::{ColumnFilter, FilteredView, Result, view::FilterSelection};
+use crate::{ColumnFilter, FilteredView, Result};
 
 impl Dataset {
     /// Filter the full dataset, producing an independent [`FilteredView`].
@@ -40,9 +40,6 @@ impl Dataset {
             .into_iter()
             .map(|(column, predicate)| (column, predicate.select(0..self.n_rows)))
             .collect();
-        Ok(FilteredView::selected(
-            self.clone(),
-            FilterSelection::new(conditions),
-        ))
+        Ok(FilteredView::from_conditions(self.clone(), conditions))
     }
 }

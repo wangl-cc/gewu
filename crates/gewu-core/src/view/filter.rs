@@ -55,7 +55,7 @@ impl FilteredView {
     /// filter input and use [`ValueChoice::label`] for display.
     pub fn filter_choices(&self, column: ColumnId) -> Result<FilterChoices> {
         let data = self.column(column)?;
-        let mask = self.selection.facet_mask(column);
+        let mask = self.facet_mask(column);
         if predicate::supports_equals(data.array().data_type())
             && let Some(dictionary) = data.dictionary()?
         {
@@ -86,7 +86,7 @@ impl FilteredView {
             stats::MAX_FILTER_HISTOGRAM_BINS,
             crate::AnalysisOperation::FilterDistribution,
         )?;
-        let mask = self.selection.facet_mask(column);
+        let mask = self.facet_mask(column);
         Ok(stats::build_scaled(
             ColView::from_mask(data, mask.as_ref()),
             bins,

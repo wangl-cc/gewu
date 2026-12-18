@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, sync::Arc};
 
-use arrow::array::ArrayRef;
+use arrow::{array::ArrayRef, buffer::BooleanBuffer};
 
 use crate::{
     ColumnId, ColumnSort, Dataset, Result,
@@ -21,7 +21,6 @@ mod rows;
 mod selection;
 pub use reader::{ColumnReader, Preview};
 pub use rows::{SourceRow, ViewRow};
-pub(crate) use selection::FilterSelection;
 
 /// Immutable snapshot of filters applied to a [`Dataset`].
 /// Owns the selected rows and the information needed to derive facets.
@@ -30,8 +29,10 @@ pub struct FilteredView {
     dataset: Arc<Dataset>,
     /// Source order, both for the full dataset and rows materialized from a filter bitmap.
     rows: RowIds,
-    /// Filter bitmaps behind `rows`; empty for an unfiltered view.
-    selection: FilterSelection,
+    /// One source-row bitmap per filtered column, including conditions that pass every row.
+    conditions: Vec<(ColumnId, BooleanBuffer)>,
+    /// Their intersection for column scans. None when every source row passes.
+    mask: Option<BooleanBuffer>,
 }
 
 /// One display order of a fixed selection. Reordering preserves the selection
@@ -42,50 +43,6 @@ pub struct OrderedView {
 }
 
 impl FilteredView {
-    pub(crate) fn all(dataset: Arc<Dataset>) -> Arc<Self> {
-        let n_rows = dataset.n_rows();
-        Arc::new(Self {
-            dataset,
-            rows: RowIds::All(n_rows),
-            selection: FilterSelection::default(),
-        })
-    }
-
-    /// A view of the rows selected by `selection`'s bitmaps, materializing their row IDs once.
-    pub(crate) fn selected(dataset: Arc<Dataset>, selection: FilterSelection) -> Arc<Self> {
-        let Some(mask) = selection.mask() else {
-            return Self::all(dataset);
-        };
-        let count = mask.count_set_bits();
-        let rows = if count == dataset.n_rows() {
-            RowIds::All(dataset.n_rows())
-        } else {
-            let mut ids = Vec::with_capacity(count);
-            ids.extend(mask.set_indices_u32());
-            RowIds::Selected(ids.into())
-        };
-        Arc::new(Self {
-            dataset,
-            rows,
-            selection,
-        })
-    }
-
-    /// Derive a view of the source rows matching all filters in this snapshot
-    /// except the one on `column`. The result may include rows absent from `self`.
-    /// Returns the same view if `column` has no filter. Calling `facet` on the
-    /// derived view removes another filter without restoring the first.
-    pub fn facet(self: &Arc<Self>, column: ColumnId) -> Result<Arc<Self>> {
-        self.dataset.column(column)?;
-        if !self.selection.constrains(column) {
-            return Ok(self.clone());
-        }
-        Ok(Self::selected(
-            self.dataset.clone(),
-            self.selection.without(column),
-        ))
-    }
-
     /// The source shared by this selection and all its orderings.
     pub fn dataset(&self) -> &Arc<Dataset> {
         &self.dataset
@@ -154,12 +111,7 @@ impl FilteredView {
     }
 
     pub(crate) fn col(&self, column: ColumnId) -> Result<ColView<'_>, crate::ColumnError> {
-        let mask = if self.rows.len() == self.dataset.n_rows() {
-            None
-        } else {
-            self.selection.mask()
-        };
-        Ok(ColView::from_mask(self.column(column)?, mask))
+        Ok(ColView::from_mask(self.column(column)?, self.mask.as_ref()))
     }
 }
 

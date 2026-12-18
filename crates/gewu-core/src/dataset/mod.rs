@@ -26,7 +26,7 @@ pub struct Dataset {
 impl Dataset {
     /// A full-data unfiltered view. Existing views remain valid independently of this handle.
     pub fn unfiltered(self: &Arc<Self>) -> Arc<crate::FilteredView> {
-        crate::FilteredView::all(self.clone())
+        crate::FilteredView::from_conditions(self.clone(), Vec::new())
     }
 
     /// Read nested field metadata from the schema without scanning rows.
