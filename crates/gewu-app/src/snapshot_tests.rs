@@ -5,6 +5,36 @@ use gewu_core::{ColumnId, ColumnSort};
 use super::*;
 
 #[test]
+fn equal_display_rows_can_have_different_filter_choices() {
+    use gewu_core::Filter;
+
+    let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
+    write!(file, "city,score\nA,99\nB,65\nA,95\n").unwrap();
+    let dataset = Arc::new(Dataset::open(file.path()).unwrap());
+    let city = dataset.column_id("city").unwrap();
+    let score = dataset.column_id("score").unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(city, Filter::contains("A".into(), true, false));
+    let by_city = AppliedView::new(dataset).applying(Arc::new(query)).unwrap();
+    let mut query = TableQuery::default();
+    query.set_filter(score, Filter::range(Some("90".into()), None, false));
+    let by_score = by_city.applying(Arc::new(query)).unwrap();
+    let rows = |v: &AppliedView| {
+        v.view()
+            .source_rows(gewu_core::ViewRow(0), 3)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rows(&by_city), rows(&by_score));
+    let choices = |v: &AppliedView| {
+        let values = v.analyses().filter_choices(city).unwrap();
+        values.values.as_ref().unwrap().len()
+    };
+    // The editor ignores its own condition but still applies the score filter.
+    assert_eq!(choices(&by_city), 2);
+    assert_eq!(choices(&by_score), 1);
+}
+
+#[test]
 fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
     let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     write!(file, "score\n3\n1\n").unwrap();

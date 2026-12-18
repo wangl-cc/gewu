@@ -103,6 +103,73 @@ fn reversing_a_pending_sort_restores_find_on_the_original_view() {
 }
 
 #[test]
+fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
+    use std::{cell::Cell, rc::Rc};
+
+    use crate::table::{TableEvent, columns::ColumnEdit};
+
+    for fail in [false, true] {
+        let mut w = workflow();
+        w.click_header_before_settling(0, 1);
+        w.settle();
+        let sorted = w.source_rows();
+        w.keys("secondary-f");
+        w.type_in_find("marker");
+        let changes = Rc::new(Cell::new(0));
+        let _events = w.app.update(|cx| {
+            let changes = changes.clone();
+            cx.subscribe(&w.table, move |_, event: &TableEvent, _| {
+                if matches!(event, TableEvent::ContextChanged) {
+                    changes.set(changes.get() + 1);
+                }
+            })
+        });
+        w.app.update(|cx| {
+            w.table.update(cx, |t, cx| {
+                let ids = t.data.columns.ids();
+                t.edit_columns(ColumnEdit::Hide([ids[0]].into()), cx);
+                t.edit_columns(
+                    ColumnEdit::Move {
+                        from: col(2),
+                        to: col(0),
+                    },
+                    cx,
+                );
+                if fail {
+                    let bad = gewu_core::Filter::range(Some("invalid".into()), None, false);
+                    t.set_filter(ids[1], Some(bad), cx);
+                }
+                assert_eq!(t.data.columns.ids(), [ids[2], ids[0], ids[1]]);
+                assert!(!t.can_step_find(cx));
+            });
+        });
+        assert_eq!(changes.get(), 1);
+        w.settle();
+        assert_eq!(changes.get(), if fail { 1 } else { 2 });
+        assert_eq!(
+            w.source_rows(),
+            if fail { sorted } else { vec![0, 1, 2, 3, 4] }
+        );
+        let frame = w.frame();
+        assert_eq!(frame.header.len(), if fail { 3 } else { 2 });
+        assert_eq!(frame.header[0].name.as_ref(), "note");
+        let first = &frame.columns[0].cells[if fail { 0 } else { 1 }];
+        assert!(first.current_match);
+        assert_eq!(highlights(&frame, first), ["marker"]);
+        w.ui.update(|window, cx| {
+            let table = w.table.read(cx);
+            assert!(table.find_bar().read(cx).message(cx).ends_with("· note"));
+            assert_eq!(window.find("find-count").label(), Some("Match 1 of 3"));
+        });
+        w.keys("secondary-g");
+        assert_eq!(
+            w.selection().unwrap().head,
+            cell(if fail { 3 } else { 2 }, 0)
+        );
+    }
+}
+
+#[test]
 fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("hidden.csv");

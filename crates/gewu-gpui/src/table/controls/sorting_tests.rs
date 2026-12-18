@@ -227,6 +227,12 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
             win.find("pending-sorts").label(),
             Some("Sort changes pending")
         );
+        win.click(("sort-direction", id), cx);
+        win.render_frame(cx);
+        assert!(win.try_find("pending-sorts").is_none());
+        win.click(("sort-direction", id), cx);
+        win.render_frame(cx);
+        assert!(win.try_find("pending-sorts").is_some());
     });
     w.settle();
     assert!(w.read(|t| t.data.applied_query().sorts()[0].descending));
