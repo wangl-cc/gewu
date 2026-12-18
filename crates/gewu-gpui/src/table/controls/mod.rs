@@ -147,7 +147,7 @@ impl TableView {
         let Some(column) = self.columns().iter().find(|c| c.id == id).cloned() else {
             return;
         };
-        let snapshot = self.snapshot().applied().clone();
+        let snapshot = self.snapshot().applied();
         let requested_filter = self.session.requested().filter(id);
         let editor = cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter, window, cx));
         let events = cx.subscribe_in(

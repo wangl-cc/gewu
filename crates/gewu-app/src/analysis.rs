@@ -126,6 +126,14 @@ impl Analyses {
         }
     }
 
+    pub fn row_count(&self) -> u64 {
+        self.rows.row_count()
+    }
+
+    pub fn column_structure(&self, column: ColumnId) -> Result<Vec<gewu_core::AnalysisField>> {
+        self.rows.dataset().column_structure(column)
+    }
+
     pub fn count_nulls(&self, column: ColumnId) -> Result<u64> {
         self.count_nulls
             .read(column, (), || self.rows.count_nulls(column))

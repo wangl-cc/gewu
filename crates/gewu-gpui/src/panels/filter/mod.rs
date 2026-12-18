@@ -6,7 +6,7 @@ mod render;
 use std::sync::Arc;
 
 use choices::ChoiceSearch;
-use gewu_app::AppliedView;
+use gewu_app::{Analyses, AppliedView};
 use gewu_core::{ColumnId, ColumnInfo, Filter, FilterChoices, RangeHistogram, TextMatch};
 use gpui_kit::{
     base::{
@@ -92,7 +92,8 @@ enum Load {
 }
 
 pub(crate) struct FilterEditor {
-    snapshot: AppliedView,
+    analyses: Arc<Analyses>,
+    applied_filter: Option<Filter>,
     column: ColumnInfo,
     draft: Draft,
     search: ChoiceSearch,
@@ -115,7 +116,7 @@ impl EventEmitter<FilterEvent> for FilterEditor {}
 
 impl FilterEditor {
     pub(crate) fn new(
-        snapshot: AppliedView,
+        snapshot: &AppliedView,
         column: ColumnInfo,
         requested_filter: Option<&Filter>,
         window: &mut Window,
@@ -159,7 +160,8 @@ impl FilterEditor {
             },
         );
         let mut this = Self {
-            snapshot,
+            analyses: snapshot.analyses().clone(),
+            applied_filter: snapshot.query().filter(column.id).cloned(),
             column,
             draft,
             search: ChoiceSearch::default(),
@@ -180,10 +182,6 @@ impl FilterEditor {
         this
     }
 
-    fn applied_filter(&self) -> Option<&Filter> {
-        self.snapshot.query().filter(self.column.id)
-    }
-
     fn current_filter(&self, cx: &App) -> Option<Filter> {
         self.draft.filter(
             FilterFields {
@@ -195,10 +193,10 @@ impl FilterEditor {
         )
     }
 
-    pub(crate) fn set_snapshot(&mut self, snapshot: AppliedView, cx: &mut Context<Self>) {
-        let changed = !Arc::ptr_eq(snapshot.filtered(), self.snapshot.filtered());
-        self.snapshot = snapshot;
-        if changed {
+    pub(crate) fn set_snapshot(&mut self, snapshot: &AppliedView, cx: &mut Context<Self>) {
+        if !Arc::ptr_eq(snapshot.analyses(), &self.analyses) {
+            self.analyses = snapshot.analyses().clone();
+            self.applied_filter = snapshot.query().filter(self.column.id).cloned();
             self.draft.set_facet(None);
             self.search = ChoiceSearch::default();
             self.load(cx);
@@ -207,7 +205,7 @@ impl FilterEditor {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
-        let snapshot = self.snapshot.clone();
+        let cache = self.analyses.clone();
         let id = self.column.id;
         let capabilities = self.column.capabilities;
         let scale = self.display.scale;
@@ -218,7 +216,6 @@ impl FilterEditor {
         self.load = Load::Loading(cx.spawn(async move |this, cx| {
             let result: gewu_core::Result<_> = cx
                 .background_spawn(async move {
-                    let cache = snapshot.analyses();
                     let facet = cache.filter_choices(id)?;
                     let modes = Draft::modes(capabilities, facet.values.is_some() || keep_exact);
                     let mode = if modes.contains(&mode) {

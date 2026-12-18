@@ -436,7 +436,7 @@ fn a_reverted_query_settles_hides_against_the_final_rules_and_order() {
         table.snapshot().applied().view(),
         old.applied().view()
     ));
-    assert!(std::ptr::eq(
+    assert!(Arc::ptr_eq(
         table.snapshot().applied().analyses(),
         old.applied().analyses()
     ));

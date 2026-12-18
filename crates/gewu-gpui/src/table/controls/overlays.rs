@@ -103,7 +103,7 @@ impl TableView {
     pub(in crate::table) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
         match self.controls.panel() {
             Some(Panel::Filter { editor, .. }) => editor.update(cx, |panel, cx| {
-                panel.set_snapshot(self.snapshot().applied().clone(), cx)
+                panel.set_snapshot(self.snapshot().applied(), cx)
             }),
             Some(Panel::Filters) if self.applied_query().filters().is_empty() => {
                 self.dismiss_panels(cx)

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use gewu_app::TableSession;
 use gewu_core::{AxisScale, ColumnInfo};
 
 use super::{ColumnResults, InspectorSettings, Section, SectionData};
@@ -22,7 +23,7 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
             gpui_kit::init(cx);
             gpui_kit::open_window(Default::default(), cx, move |_, cx| {
                 cx.new(|cx| {
-                    let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
+                    let mut panel = Inspector::new(TableSession::new(snapshot).snapshot(), cx);
                     panel.y = Some(columns[1].id);
                     panel.settings.y_scale = AxisScale::Log10;
                     panel.set_page(Page::Chart, cx);
@@ -67,7 +68,8 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
         Section::Overview,
         Section::Values
     ]);
-    let snapshots = |s| ColumnResults::load(&snapshot, numeric.clone(), s, AxisScale::Linear);
+    let snapshots =
+        |s| ColumnResults::load(snapshot.analyses(), numeric.clone(), s, AxisScale::Linear);
     let result = snapshots(settings);
     let stats = |r: &ColumnResults| {
         r.sections
@@ -118,11 +120,11 @@ fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
     let filtered = original.applying(Arc::new(query)).unwrap();
     let app = TestAppContext::single();
     let inspector =
-        app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
+        app.update(|cx| cx.new(|cx| Inspector::new(TableSession::new(original).snapshot(), cx)));
     app.update(|cx| {
         inspector.update(cx, |panel, cx| {
             panel.set_visible(false, cx);
-            panel.set_context(filtered, columns.into(), cx);
+            panel.set_context(TableSession::new(filtered).snapshot(), cx);
             assert!(panel.task.is_none());
         })
     });
@@ -159,7 +161,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     let filtered = original.applying(Arc::new(query)).unwrap();
     let app = TestAppContext::single();
     let inspector =
-        app.update(|cx| cx.new(|cx| Inspector::new(original, columns.clone().into(), cx)));
+        app.update(|cx| cx.new(|cx| Inspector::new(TableSession::new(original).snapshot(), cx)));
     app.update(|cx| inspector.update(cx, |panel, cx| panel.set_page(Page::Chart, cx)));
     app.run_until_parked();
     let old_chart = app.read(|cx| {
@@ -176,7 +178,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
             panel.settings.page = Page::Chart;
             panel.load(cx);
             panel.inspect(columns[0].id, cx);
-            panel.set_context(filtered.clone(), columns.into(), cx);
+            panel.set_context(TableSession::new(filtered.clone()).snapshot(), cx);
             panel.settings.bins = 4;
             panel.inspect(score, cx);
         })
@@ -212,7 +214,7 @@ fn common_values_bound_each_label_and_preserve_frequencies_and_full_cached_value
     let (snapshot, chosen) = crate::panels::tests::long_values();
     let col = &snapshot.dataset().column_infos()[0];
     let data = ColumnResults::load(
-        &snapshot,
+        snapshot.analyses(),
         col.clone(),
         InspectorSettings::default(),
         AxisScale::Linear,

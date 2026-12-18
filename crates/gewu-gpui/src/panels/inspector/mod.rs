@@ -5,7 +5,7 @@ mod sections;
 
 use std::sync::Arc;
 
-use gewu_app::{AppliedView, VisibleColumns};
+use gewu_app::{Analyses, TableSnapshot, VisibleColumns};
 use gewu_core::{
     AnalysisField, AxisScale, ColumnId, ColumnInfo, LengthSummary, NumericStatistics,
     RangeHistogram, ScatterResult, SourceRow,
@@ -74,7 +74,7 @@ impl Default for InspectorSettings {
 pub(crate) struct Inspector {
     /// Whether this document shows the panel now. A hidden panel loads nothing.
     visible: bool,
-    snapshot: AppliedView,
+    analyses: Arc<Analyses>,
     columns: VisibleColumns,
     selected: Option<ColumnId>,
     x: Option<ColumnId>,
@@ -91,15 +91,11 @@ pub(crate) struct Inspector {
 }
 
 impl Inspector {
-    pub(crate) fn new(
-        snapshot: AppliedView,
-        visible_columns: VisibleColumns,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub(crate) fn new(snapshot: &TableSnapshot, cx: &mut Context<Self>) -> Self {
         let mut inspector = Self {
             visible: true,
-            snapshot,
-            columns: visible_columns,
+            analyses: snapshot.applied().analyses().clone(),
+            columns: snapshot.columns().clone(),
             selected: None,
             x: None,
             y: None,
@@ -167,14 +163,9 @@ impl Inspector {
 
     /// Show another dataset. Column choices do not carry over to it; the panel's
     /// page, sizes and chart options do.
-    pub(crate) fn set_dataset(
-        &mut self,
-        snapshot: AppliedView,
-        visible_columns: VisibleColumns,
-        cx: &mut Context<Self>,
-    ) {
-        self.snapshot = snapshot;
-        self.columns = visible_columns;
+    pub(crate) fn set_dataset(&mut self, snapshot: &TableSnapshot, cx: &mut Context<Self>) {
+        self.analyses = snapshot.applied().analyses().clone();
+        self.columns = snapshot.columns().clone();
         (self.selected, self.x, self.y) = (None, None, None);
         self.marked_point = None;
         self.histogram.open = false;
@@ -185,16 +176,11 @@ impl Inspector {
     }
 
     /// Follow a new query or column order of the same dataset.
-    pub(crate) fn set_context(
-        &mut self,
-        snapshot: AppliedView,
-        visible_columns: VisibleColumns,
-        cx: &mut Context<Self>,
-    ) {
-        let same_rows = Arc::ptr_eq(self.snapshot.filtered(), snapshot.filtered());
+    pub(crate) fn set_context(&mut self, snapshot: &TableSnapshot, cx: &mut Context<Self>) {
+        let same_rows = Arc::ptr_eq(&self.analyses, snapshot.applied().analyses());
         let old = (self.selected, self.x, self.y);
-        self.snapshot = snapshot;
-        self.columns = visible_columns;
+        self.analyses = snapshot.applied().analyses().clone();
+        self.columns = snapshot.columns().clone();
         self.repair_selection();
         if !same_rows || old != (self.selected, self.x, self.y) {
             self.load(cx);
@@ -256,7 +242,7 @@ impl Inspector {
         let Some(col) = self.info(desired).cloned() else {
             return;
         };
-        let snapshot = self.snapshot.clone();
+        let analyses = self.analyses.clone();
         let x = self.x;
         let limit = self.settings.limit;
         let settings = self.settings;
@@ -281,10 +267,9 @@ impl Inspector {
                 .background_spawn(async move {
                     match page {
                         Page::Column => Ok(Loaded::Column(ColumnResults::load(
-                            &snapshot, col, settings, bin_scale,
+                            &analyses, col, settings, bin_scale,
                         ))),
-                        Page::Chart => snapshot
-                            .analyses()
+                        Page::Chart => analyses
                             .scatter(x, col.id, limit, x_scale, y_scale)
                             .map(Loaded::Chart),
                     }
@@ -421,9 +406,7 @@ impl Inspector {
             Showing::Chart(chart) => {
                 let has_plot = chart.read(cx).has_plot();
                 let summary = has_plot.then(|| chart.read(cx).summary_text());
-                let omissions = chart
-                    .read(cx)
-                    .omissions(self.snapshot.filtered().row_count());
+                let omissions = chart.read(cx).omissions(self.analyses.row_count());
                 let readout = has_plot
                     .then(|| {
                         chart

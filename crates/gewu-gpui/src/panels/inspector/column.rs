@@ -128,7 +128,7 @@ impl Inspector {
         use crate::ui::messages::format_count;
 
         let digits = crate::preferences::Preferences::get(cx).statistics_digits;
-        let count = self.snapshot.filtered().row_count();
+        let count = self.analyses.row_count();
         let mut body = div().flex().flex_col().gap_1();
         match data {
             SectionData::Overview(missing) => {

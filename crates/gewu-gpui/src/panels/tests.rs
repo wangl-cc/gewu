@@ -94,7 +94,7 @@ fn open_filter_editor(
     let (handle, editor) = crate::ui_fixture::open_window(app, |cx| {
         let requested_filter = requested_filter.cloned();
         gpui_kit::open_window(options(), cx, move |w, cx| {
-            cx.new(|cx| FilterEditor::new(snapshot, column, requested_filter.as_ref(), w, cx))
+            cx.new(|cx| FilterEditor::new(&snapshot, column, requested_filter.as_ref(), w, cx))
         })
     });
     let subscription = app.update(|cx| {
@@ -110,4 +110,61 @@ fn open_filter_editor(
         latest: submitted,
         _events: subscription,
     })
+}
+
+#[test]
+fn pending_panel_reads_do_not_retain_a_replaced_sort_order() {
+    use gewu_app::{SortEdit, TableSession, TableTransition};
+    use gewu_core::ColumnSort;
+
+    use super::Inspector;
+
+    let app = TestAppContext::single();
+    let (handle, _) = crate::ui_fixture::open_window(&app, |cx| {
+        gpui_kit::init(cx);
+        gpui_kit::open_window(options(), cx, move |_, cx| cx.new(|_| gpui_kit::Empty))
+    });
+    let mut ui = VisualTestContext::from_window(handle, &app);
+    let panels = ui.update(|window, cx| {
+        let mut table = TableSession::new(dataset());
+        let score = table.snapshot().columns().schema()[1].clone();
+        let TableTransition::Start(sort) = table.edit_sort(SortEdit::SetDirection(ColumnSort {
+            column: score.id,
+            descending: true,
+        })) else {
+            panic!()
+        };
+        assert!(matches!(
+            table.finish(sort.run()),
+            TableTransition::Settled(_)
+        ));
+        let snapshot = table.snapshot();
+        let old = Arc::downgrade(snapshot.applied().view());
+        let inspector = cx.new(|cx| Inspector::new(snapshot, cx));
+        let editor = cx.new(|cx| FilterEditor::new(snapshot.applied(), score, None, window, cx));
+        // Deliver a sort-only update before either panel's queued task can run.
+        let TableTransition::Start(clear) = table.edit_sort(SortEdit::Clear) else {
+            panic!()
+        };
+        assert!(matches!(
+            table.finish(clear.run()),
+            TableTransition::Settled(_)
+        ));
+        let current = table.snapshot();
+        inspector.update(cx, |p, cx| p.set_context(current, cx));
+        editor.update(cx, |p, cx| p.set_snapshot(current.applied(), cx));
+        assert!(
+            old.upgrade().is_none(),
+            "queued analysis retained the previous order"
+        );
+        let remaining = Arc::downgrade(current.applied().view());
+        drop(table);
+        assert!(
+            remaining.upgrade().is_none(),
+            "an open panel retained the current order"
+        );
+        (inspector, editor)
+    });
+    ui.run_until_parked();
+    drop(panels);
 }

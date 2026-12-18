@@ -25,6 +25,7 @@ fn equal_display_rows_can_have_different_filter_choices() {
             .collect::<Vec<_>>()
     };
     assert_eq!(rows(&by_city), rows(&by_score));
+    assert!(!Arc::ptr_eq(by_city.analyses(), by_score.analyses()));
     let choices = |v: &AppliedView| {
         let values = v.analyses().filter_choices(city).unwrap();
         values.values.as_ref().unwrap().len()
@@ -54,6 +55,7 @@ fn unchanged_rows_share_results_and_failed_queries_preserve_the_snapshot() {
     };
     let sorted = original.applying(query(score)).unwrap();
     assert!(Arc::ptr_eq(original.filtered(), sorted.filtered()));
+    assert!(Arc::ptr_eq(original.analyses(), sorted.analyses()));
     assert!(Arc::ptr_eq(
         &statistics,
         &sorted.analyses().statistics(score).unwrap()

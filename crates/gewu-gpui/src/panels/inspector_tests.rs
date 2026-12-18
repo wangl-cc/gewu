@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gewu_app::{AppliedView, ColumnEdit, TableSession, TableTransition, VisibleColumns};
+use gewu_app::{AppliedView, ColumnEdit, TableSession, TableTransition};
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, test::TestWindowExt};
 
 use super::{dataset, options, settle};
@@ -9,14 +9,13 @@ use crate::panels::Inspector;
 #[test]
 fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     let cx = TestAppContext::single();
-    let snapshot = dataset();
-    let columns = VisibleColumns::from(snapshot.dataset().column_infos());
+    let mut table = TableSession::new(dataset());
+    let columns = table.snapshot().columns().clone();
     let (handle, inspector) = crate::ui_fixture::open_window(&cx, |cx| {
         gpui_kit::init(cx);
-        let snapshot = snapshot.clone();
-        let columns = columns.clone();
+        let snapshot = table.snapshot().clone();
         gpui_kit::open_window(options(), cx, move |_, cx| {
-            cx.new(|cx| Inspector::new(snapshot, columns, cx))
+            cx.new(|cx| Inspector::new(&snapshot, cx))
         })
     });
     let mut ui = VisualTestContext::from_window(handle, &cx);
@@ -33,7 +32,6 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     settle(&mut ui);
     ui.update(|_, cx| {
         inspector.update(cx, |p, cx| {
-            let mut table = TableSession::new(snapshot.clone());
             let scatter = columns
                 .iter()
                 .filter(|c| c.capabilities.scatter)
@@ -43,7 +41,7 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
                 table.edit_columns(ColumnEdit::Hide(scatter)),
                 TableTransition::Columns(_)
             ));
-            p.set_context(snapshot.clone(), table.snapshot().columns().clone(), cx)
+            p.set_context(table.snapshot(), cx)
         });
     });
     settle(&mut ui);
@@ -62,7 +60,7 @@ fn inspector_bins_expose_the_same_interval_and_count_as_their_hover_labels() {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
-                let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
+                let mut panel = Inspector::new(TableSession::new(snapshot).snapshot(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })
@@ -84,11 +82,10 @@ fn chart_with_duplicate_columns(app: &TestAppContext) -> VisualTestContext {
     let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     write!(file, "Source row,Source row\n11,22\n33,44\n").unwrap();
     let snapshot = AppliedView::new(Arc::new(gewu_core::Dataset::open(file.path()).unwrap()));
-    let columns = snapshot.dataset().column_infos();
     let (handle, _inspector) = crate::ui_fixture::open_window(app, |cx| {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
-            cx.new(|cx| Inspector::new(snapshot, columns.into(), cx))
+            cx.new(|cx| Inspector::new(TableSession::new(snapshot).snapshot(), cx))
         })
     });
     let mut ui = VisualTestContext::from_window(handle, app);
@@ -183,7 +180,7 @@ fn column_inspector_aligns_picker_full_width_and_omits_redundant_storage() {
         gpui_kit::init(cx);
         gpui_kit::open_window(options(), cx, move |_, cx| {
             cx.new(|cx| {
-                let mut panel = Inspector::new(snapshot, columns.clone().into(), cx);
+                let mut panel = Inspector::new(TableSession::new(snapshot).snapshot(), cx);
                 panel.inspect(columns[1].id, cx);
                 panel
             })

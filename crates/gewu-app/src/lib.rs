@@ -75,7 +75,8 @@ impl AppliedView {
         &self.view
     }
 
-    pub fn analyses(&self) -> &Analyses {
+    /// Shared per filtered result. Holding this handle does not retain any row order.
+    pub fn analyses(&self) -> &Arc<Analyses> {
         &self.analyses
     }
 }

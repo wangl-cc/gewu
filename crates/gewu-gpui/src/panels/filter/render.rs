@@ -85,7 +85,7 @@ impl Render for FilterEditor {
             window,
             cx,
         );
-        let applied = self.applied_filter();
+        let applied = self.applied_filter.as_ref();
         if self.draft.mode == Mode::Values
             && self
                 .draft

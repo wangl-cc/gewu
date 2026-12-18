@@ -98,13 +98,12 @@ pub(super) struct ColumnResults {
 
 impl ColumnResults {
     pub(super) fn load(
-        snapshot: &AppliedView,
+        cache: &Analyses,
         col: ColumnInfo,
         settings: InspectorSettings,
         scale: AxisScale,
     ) -> Self {
         let id = col.id;
-        let cache = snapshot.analyses();
         let sections = settings
             .expansion
             .available(&col)
@@ -124,10 +123,7 @@ impl ColumnResults {
                             .collect(),
                     }),
                     Section::Lengths => cache.lengths(id, settings.bins).map(SectionData::Lengths),
-                    Section::Structure => snapshot
-                        .dataset()
-                        .column_structure(id)
-                        .map(SectionData::Structure),
+                    Section::Structure => cache.column_structure(id).map(SectionData::Structure),
                 });
                 (section, result)
             })

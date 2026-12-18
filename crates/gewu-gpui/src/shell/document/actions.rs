@@ -158,9 +158,7 @@ impl Document {
         table.update(cx, |table, cx| table.dismiss_panels(cx));
         if visible && self.inspector.is_none() {
             let snapshot = table.read(cx).snapshot().clone();
-            self.inspector = Some(cx.new(|cx| {
-                Inspector::new(snapshot.applied().clone(), snapshot.columns().clone(), cx)
-            }));
+            self.inspector = Some(cx.new(|cx| Inspector::new(&snapshot, cx)));
         }
         if let Some(panel) = &self.inspector {
             panel.update(cx, |panel, cx| panel.set_visible(visible, cx));
