@@ -1,13 +1,17 @@
-//! Bounded scatter samples over an immutable view. Only sampled points cross
-//! FFI; native column buffers remain shared. Sampling depends on source IDs,
+//! Bounded scatter samples over an immutable view. Only sampled coordinates
+//! and their native values survive the scan. Sampling depends on source IDs,
 //! so sorting the view does not change which points appear.
 
 use std::collections::BinaryHeap;
 
-use arrow::{array::ArrayRef, datatypes::DataType};
+use arrow::{
+    array::{ArrayRef, UInt32Array},
+    compute::take,
+    datatypes::DataType,
+};
 
-use super::{numeric::Numeric, AxisScale};
-use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result, ColumnId};
+use super::{AxisScale, numeric::Numeric};
+use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result};
 
 /// Scatter uses the native numeric accessor for approximate coordinates.
 pub(crate) fn supports(data_type: &DataType) -> bool {
@@ -77,16 +81,16 @@ impl ScatterAxisKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct ScatterPoint {
-    pub source_row: u64,
-    /// Approximate plot coordinates; use labels for original precision.
+    pub source_row: crate::SourceRow,
+    /// Approximate plot coordinates. Read exact labels from the sample.
     pub x: f64,
     pub y: f64,
-    pub x_label: String,
-    pub y_label: String,
 }
 
+/// A source-ordered sample. The native values are aligned with the plotted
+/// points and retained independently of the source dataset.
 #[derive(Debug, Clone)]
 pub struct ScatterResult {
     pub x_axis_kind: ScatterAxisKind,
@@ -95,7 +99,55 @@ pub struct ScatterResult {
     pub eligible_rows: u64,
     /// Finite pairs omitted because a logarithmic axis is zero or negative.
     pub non_positive_rows: u64,
-    pub points: Vec<ScatterPoint>,
+    points: Vec<ScatterPoint>,
+    x_values: Option<ArrayRef>,
+    y_values: ArrayRef,
+}
+
+impl ScatterResult {
+    /// Points in source row order. A point's index also selects its labels.
+    pub fn points(&self) -> &[ScatterPoint] {
+        &self.points
+    }
+
+    /// Whether X denotes the zero-based source row rather than a data column.
+    pub fn x_is_source_row(&self) -> bool {
+        self.x_values.is_none()
+    }
+
+    /// Format the original X value, or the zero-based source row.
+    ///
+    /// # Panics
+    /// Panics when `index` is outside [`Self::points`].
+    pub fn x_label(&self, index: usize) -> String {
+        match &self.x_values {
+            Some(values) => label(values, index),
+            None => self.points[index].source_row.0.to_string(),
+        }
+    }
+
+    /// Format the original Y value without rounding through the plot coordinate.
+    ///
+    /// # Panics
+    /// Panics when `index` is outside [`Self::points`].
+    pub fn y_label(&self, index: usize) -> String {
+        label(&self.y_values, index)
+    }
+}
+
+fn sample_values(array: &ArrayRef, indices: &UInt32Array) -> Result<ArrayRef> {
+    let values = take(array.as_ref(), indices, None)?;
+    // Report invalid metadata (such as an unknown timestamp zone) as a scan
+    // error, before the sample reaches a chart.
+    format::formatter(values.as_ref())?;
+    Ok(values)
+}
+
+fn label(values: &ArrayRef, index: usize) -> String {
+    format::formatter(values.as_ref())
+        .expect("sample_values validated this immutable array with the same format options")
+        .value(index)
+        .to_string()
 }
 
 /// Rows converted to `f64` per scan step, bounding scratch memory.
@@ -103,8 +155,8 @@ const SCAN_CHUNK: usize = 4096;
 
 /// Scan a borrowed view for a bounded scatter sample.
 pub(crate) fn analyze(
-    x: Option<(ColumnId, &ArrayRef)>,
-    y: (ColumnId, &ArrayRef),
+    x: Option<&ArrayRef>,
+    y: &ArrayRef,
     rows: RowSlice<'_>,
     limit: u32,
     x_scale: AxisScale,
@@ -117,20 +169,16 @@ pub(crate) fn analyze(
             max: MAX_SCATTER_POINTS,
         });
     }
-    for (_, array) in x.iter().chain(std::iter::once(&y)) {
-        if Numeric::new(array).is_none() {
-            return Err(crate::AnalysisError::UnsupportedOperation {
-                operation: crate::AnalysisOperation::Scatter,
-                data_type: array.data_type().clone(),
-            });
-        }
-    }
-    for (scale, array) in [(x_scale, x.as_ref().map(|(_, a)| *a)), (y_scale, Some(y.1))] {
+    let read_x = x
+        .map(|array| Numeric::for_operation(array, crate::AnalysisOperation::Scatter))
+        .transpose()?;
+    let read_y = Numeric::for_operation(y, crate::AnalysisOperation::Scatter)?;
+    for (scale, array) in [(x_scale, x), (y_scale, Some(y))] {
         if scale == AxisScale::Log10
             && !array.is_some_and(|array| super::supports_logarithmic(array.data_type()))
         {
             return Err(match array {
-                Some(array) => crate::AnalysisError::UnsupportedOperation {
+                Some(array) => crate::AnalysisError::UnsupportedType {
                     operation: crate::AnalysisOperation::Scatter,
                     data_type: array.data_type().clone(),
                 },
@@ -146,8 +194,6 @@ pub(crate) fn analyze(
     // Columnar scan: convert fixed-size chunks of the selection to f64 (nulls
     // become NaN and are rejected with other non-finite values), then sample
     // by source row.
-    let read_x = x.as_ref().map(|(_, a)| Numeric::new(a).unwrap());
-    let read_y = Numeric::new(y.1).unwrap();
     let len = rows.len();
     let chunk = SCAN_CHUNK.min(len);
     let (mut xs, mut ys) = (vec![0.0; chunk], vec![0.0; chunk]);
@@ -190,11 +236,6 @@ pub(crate) fn analyze(
     }
     let mut ids = sample.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
     ids.sort_unstable();
-    let xf = x
-        .as_ref()
-        .map(|(_, a)| format::formatter(a.as_ref()))
-        .transpose()?;
-    let yf = format::formatter(y.1.as_ref())?;
     let read = |numeric: Numeric<'_>, row: usize| {
         let mut value = 0.0;
         numeric.write_f64(
@@ -204,26 +245,25 @@ pub(crate) fn analyze(
         value
     };
     let mut points = Vec::with_capacity(ids.len());
-    for row in ids {
+    for &row in &ids {
         let index = row as usize;
         points.push(ScatterPoint {
-            source_row: u64::from(row),
+            source_row: crate::SourceRow(u64::from(row)),
             x: read_x.map_or(f64::from(row), |numeric| read(numeric, index)),
             y: read(read_y, index),
-            x_label: xf
-                .as_ref()
-                .map_or_else(|| row.to_string(), |f| f.value(index).to_string()),
-            y_label: yf.value(index).to_string(),
         });
     }
+    let indices = UInt32Array::from(ids);
     Ok(ScatterResult {
-        x_axis_kind: x.as_ref().map_or(ScatterAxisKind::Number, |(_, array)| {
+        x_axis_kind: x.map_or(ScatterAxisKind::Number, |array| {
             ScatterAxisKind::from_arrow(array.data_type())
         }),
-        y_axis_kind: ScatterAxisKind::from_arrow(y.1.data_type()),
+        y_axis_kind: ScatterAxisKind::from_arrow(y.data_type()),
         eligible_rows,
         non_positive_rows,
         points,
+        x_values: x.map(|array| sample_values(array, &indices)).transpose()?,
+        y_values: sample_values(y, &indices)?,
     })
 }
 
@@ -237,246 +277,5 @@ fn priority(row: u32) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use arrow::array::{
-        Date32Array, Float64Array, Int64Array, StringArray, TimestampNanosecondArray,
-    };
-
-    use super::*;
-
-    #[test]
-    fn axis_kinds_describe_the_snapshot_even_without_points() {
-        let dates: ArrayRef = Arc::new(Date32Array::from(vec![1]));
-        let timestamps: ArrayRef = Arc::new(TimestampNanosecondArray::from(vec![0]));
-        let c0 = ColumnId::new(0);
-        let c1 = ColumnId::new(1);
-        let result = analyze(
-            Some((c0, &dates)),
-            (c1, &timestamps),
-            RowSlice::Selected(&[]),
-            8,
-            AxisScale::Linear,
-            AxisScale::Linear,
-        )
-        .unwrap();
-        assert!(result.points.is_empty());
-        assert_eq!(result.x_axis_kind, ScatterAxisKind::Date {
-            unit: TimeUnit::Day
-        });
-        assert_eq!(result.y_axis_kind, ScatterAxisKind::DateTime {
-            unit: TimeUnit::Nanosecond
-        });
-        let result = analyze(
-            None,
-            (c0, &dates),
-            RowSlice::All(1),
-            8,
-            AxisScale::Linear,
-            AxisScale::Linear,
-        )
-        .unwrap();
-        assert_eq!(result.x_axis_kind, ScatterAxisKind::Number);
-        assert_eq!((result.points[0].x, result.points[0].y), (0.0, 1.0));
-        for (x, y) in [
-            (AxisScale::Log10, AxisScale::Linear),
-            (AxisScale::Linear, AxisScale::Log10),
-        ] {
-            assert!(matches!(
-                analyze(None, (c0, &dates), RowSlice::All(1), 8, x, y),
-                Err(crate::AnalysisError::UnsupportedOperation { .. }
-                    | crate::AnalysisError::UnsupportedAxisScale { .. })
-            ));
-        }
-    }
-
-    #[test]
-    fn log_axes_classify_pairs_independently_and_keep_original_values() {
-        let x: ArrayRef = Arc::new(Float64Array::from(vec![
-            None,
-            Some(f64::NAN),
-            Some(f64::INFINITY),
-            Some(0.0),
-            Some(3.0),
-            Some(-1.0),
-            Some(2.0),
-            Some(4.0),
-        ]));
-        let y: ArrayRef = Arc::new(Float64Array::from(vec![
-            Some(1.0),
-            Some(1.0),
-            Some(1.0),
-            Some(-1.0),
-            Some(2.0),
-            Some(-2.0),
-            Some(0.0),
-            None,
-        ]));
-        let c0 = ColumnId::new(0);
-        let c1 = ColumnId::new(1);
-        for (xs, ys, eligible, excluded) in [
-            (AxisScale::Linear, AxisScale::Linear, 4, 0),
-            (AxisScale::Log10, AxisScale::Linear, 2, 2),
-            (AxisScale::Linear, AxisScale::Log10, 1, 3),
-            (AxisScale::Log10, AxisScale::Log10, 1, 3),
-        ] {
-            let result = analyze(Some((c0, &x)), (c1, &y), RowSlice::All(8), 8, xs, ys).unwrap();
-            assert_eq!(
-                (result.eligible_rows, result.non_positive_rows),
-                (eligible, excluded)
-            );
-            let point = result.points.iter().find(|p| p.source_row == 4).unwrap();
-            assert_eq!((point.x, point.y), (3.0, 2.0));
-            assert_eq!((&*point.x_label, &*point.y_label), ("3.0", "2.0"));
-        }
-    }
-
-    #[test]
-    fn log_domain_is_applied_before_bounded_sampling() {
-        let array: ArrayRef = Arc::new(Int64Array::from_iter_values((0..1000).map(|r| {
-            if r >= 990 {
-                r
-            } else {
-                -1
-            }
-        })));
-        let c0 = ColumnId::new(0);
-        let make = |rows: RowSlice<'_>| {
-            analyze(
-                None,
-                (c0, &array),
-                rows,
-                5,
-                AxisScale::Linear,
-                AxisScale::Log10,
-            )
-            .unwrap()
-        };
-        let result = make(RowSlice::All(1000));
-        assert_eq!((result.eligible_rows, result.non_positive_rows), (10, 990));
-        assert!(result.eligible_rows > result.points.len() as u64);
-        assert_eq!(result.points.len(), 5);
-        assert!(result
-            .points
-            .iter()
-            .all(|p| p.source_row >= 990 && p.y >= 990.0));
-        let ids = |r: ScatterResult| {
-            r.points
-                .into_iter()
-                .map(|p| p.source_row)
-                .collect::<Vec<_>>()
-        };
-        let rev: Vec<u32> = (0..1000).rev().collect();
-        assert_eq!(ids(result), ids(make(RowSlice::Selected(&rev))));
-        let empty = make(RowSlice::All(990));
-        assert_eq!((empty.eligible_rows, empty.non_positive_rows), (0, 990));
-        assert!(empty.points.is_empty() && empty.eligible_rows == 0);
-    }
-
-    #[test]
-    fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
-        let x: ArrayRef = Arc::new(Int64Array::from(vec![
-            Some(9007199254740993),
-            Some(2),
-            Some(3),
-            None,
-            Some(5),
-        ]));
-        let y: ArrayRef = Arc::new(Float64Array::from(vec![
-            1.5,
-            f64::NAN,
-            f64::INFINITY,
-            4.0,
-            5.5,
-        ]));
-        let c0 = ColumnId::new(0);
-        let c1 = ColumnId::new(1);
-        let result = analyze(
-            Some((c0, &x)),
-            (c1, &y),
-            RowSlice::Selected(&[4, 3, 2, 1, 0]),
-            8,
-            AxisScale::Linear,
-            AxisScale::Linear,
-        )
-        .unwrap();
-        assert_eq!((result.eligible_rows, result.points.len()), (2, 2));
-        assert_eq!(
-            result
-                .points
-                .iter()
-                .map(|p| p.source_row)
-                .collect::<Vec<_>>(),
-            [0, 4]
-        );
-        assert_eq!(result.points[0].x_label, "9007199254740993");
-        assert_eq!((result.points[0].y, result.points[1].y), (1.5, 5.5));
-        let row_axis = analyze(
-            None,
-            (c1, &y),
-            RowSlice::Selected(&[4, 0]),
-            8,
-            AxisScale::Linear,
-            AxisScale::Linear,
-        )
-        .unwrap();
-        assert_eq!(
-            (row_axis.points[1].x, row_axis.points[1].x_label.as_str()),
-            (4.0, "4")
-        );
-        for limit in [0, MAX_SCATTER_POINTS + 1] {
-            assert!(matches!(
-                analyze(
-                    None,
-                    (c1, &y),
-                    RowSlice::Selected(&[0]),
-                    limit,
-                    AxisScale::Linear,
-                    AxisScale::Linear,
-                ),
-                Err(crate::AnalysisError::InvalidScatterLimit { .. })
-            ));
-        }
-        let text: ArrayRef = Arc::new(StringArray::from(vec!["bad"]));
-        assert!(matches!(
-            analyze(
-                None,
-                (c0, &text),
-                RowSlice::All(1),
-                1,
-                AxisScale::Linear,
-                AxisScale::Linear,
-            ),
-            Err(crate::AnalysisError::UnsupportedOperation { .. })
-        ));
-        let many: ArrayRef = Arc::new(Int64Array::from_iter_values(0..20000));
-        let sample = |rows: RowSlice<'_>| {
-            analyze(
-                None,
-                (c0, &many),
-                rows,
-                64,
-                AxisScale::Linear,
-                AxisScale::Linear,
-            )
-        };
-        let first = sample(RowSlice::All(20000)).unwrap();
-        let rev: Vec<u32> = (0..20000).rev().collect();
-        let reversed = sample(RowSlice::Selected(&rev)).unwrap();
-        assert!(first.eligible_rows > first.points.len() as u64);
-        assert_eq!((first.eligible_rows, first.points.len()), (20000, 64));
-        assert_eq!(
-            first
-                .points
-                .iter()
-                .map(|p| p.source_row)
-                .collect::<Vec<_>>(),
-            reversed
-                .points
-                .iter()
-                .map(|p| p.source_row)
-                .collect::<Vec<_>>()
-        );
-    }
-}
+#[path = "scatter_tests.rs"]
+mod tests;

@@ -3,10 +3,14 @@
 use std::{collections::HashSet, sync::Arc};
 
 use super::Dataset;
-use crate::{view::FilterSelection, ColumnFilter, FilteredView, Result};
+use crate::{ColumnFilter, FilteredView, Result};
 
 impl Dataset {
     /// Filter the full dataset, producing an independent [`FilteredView`].
+    /// Rows must satisfy every condition. Unknown or repeated columns and
+    /// conditions that cannot be bound to their column type return an error.
+    /// Each condition retains a bitmap over the full dataset so [`FilteredView::facet`]
+    /// can omit it without evaluating the other predicates again.
     /// Empty filter lists return [`Self::unfiltered`] with zero row-ID allocation.
     pub fn filter(self: &Arc<Self>, filters: &[ColumnFilter]) -> Result<Arc<FilteredView>> {
         let mut seen = HashSet::with_capacity(filters.len());
@@ -36,9 +40,6 @@ impl Dataset {
             .into_iter()
             .map(|(column, predicate)| (column, predicate.select(0..self.n_rows)))
             .collect();
-        Ok(FilteredView::selected(
-            self.clone(),
-            FilterSelection::new(conditions),
-        ))
+        Ok(FilteredView::from_conditions(self.clone(), conditions))
     }
 }

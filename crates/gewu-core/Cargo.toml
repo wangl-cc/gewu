@@ -26,6 +26,10 @@ num-traits = "0.2"
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 rapidhash = "4.5.1"
 half = "2.7.1"
+same-file = "1"
+
+# Core and its benchmark targets retain their existing lint policy.
+[lints]
 
 [dev-dependencies]
 criterion = { version = "0.8", default-features = false }

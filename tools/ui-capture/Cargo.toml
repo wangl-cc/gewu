@@ -1,0 +1,27 @@
+[package]
+name = "gewu-ui-capture"
+description = "Headless screenshot capture and visual verification driver for Gewu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# This dev tool retains Cargo's default lints. The application crates opt into the workspace policy.
+[lints]
+
+[features]
+default = ["gpui-fast"]
+gpui-fast = ["gewu-gpui/gpui-fast"]
+gpui-pre = ["gewu-gpui/gpui-pre"]
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
+tempfile = "3"
+gewu-gpui = { path = "../../crates/gewu-gpui", default-features = false, features = ["ui-capture"] }
+gpui-kit = { workspace = true, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,9 +1,19 @@
-//! Data engine for gewu, a read-only table viewer.
+//! In-memory table queries over immutable Arrow data.
 //!
-//! The Mac app shares immutable [`Dataset`], [`FilteredView`], and [`OrderedView`]
-//! objects through UniFFI. Callers own query conditions and choose which result
-//! to display. Sorting and filtering never move data; they only produce a new
-//! list of row numbers.
+//! Open a [`Dataset`] and wrap it in [`std::sync::Arc`]. [`Dataset::filter`] selects
+//! source rows for analysis. [`FilteredView::sort`] orders them for formatting,
+//! [cell search](OrderedView::find) and [export](OrderedView::export). Each view
+//! retains its data independently of the lifetime of the previous view.
+//!
+//! Callers own the active query and the visible column order. Opening, filtering,
+//! sorting and analysis run synchronously. For long operations, run the work on a
+//! worker thread and check that the request is still current before publishing.
+//! [`Find::counts_at`] supports cooperative cancellation between batches.
+//! [`Export::cancel`] can stop a write before the destination is replaced.
+//!
+//! The default features are `parquet`, `csv` (including TSV) and `xlsx`.
+//! [`FileType`] covers every format in all builds. Using a disabled codec
+//! returns [`FileError::FormatDisabled`].
 
 mod col_view;
 mod column;
@@ -21,25 +31,25 @@ mod types;
 mod view;
 
 pub use column::{
-    ColumnCapabilities, ColumnError, ColumnId, ColumnInfo, ColumnOperation, FilterChoices,
-    FilterError, FilterKind, ValueCategory, ValueChoice, ValueParseError,
+    ColumnCapabilities, ColumnError, ColumnId, ColumnInfo, ColumnOperation, ExactValue,
+    FilterChoices, FilterError, FilterKind, ValueCategory, ValueChoice, ValueParseError,
 };
-pub use dataset::{Dataset, DatasetInfo};
+pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
-    xlsx_sheet_names, CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError,
-    FileMetadata, FileOperation, FileType, OpenOptions, ParquetCompression,
+    CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError, FileMetadata,
+    FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
 };
 pub use find::{
-    CellMatch, ColumnHighlight, Find, FindError, FindHighlight, MAX_FIND_HIGHLIGHT_ROWS,
-    MAX_FIND_PAGE_SIZE,
+    CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight, FindStep,
+    MAX_FIND_HIGHLIGHT_ROWS,
 };
-pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, TextMatch};
+pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, RangeInput, TextMatch};
 pub use scalar::BoundError;
 pub use stats::{
     AnalysisCapabilities, AnalysisError, AnalysisField, AnalysisOperation, AxisScale, Histogram,
-    LengthSummary, LengthUnit, NumericStatistics, RangeBound, RangeBounds, RangeHistogram,
-    ScatterAxisKind, ScatterPoint, ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
-    MAX_SCATTER_POINTS,
+    LengthSummary, LengthUnit, MAX_FILTER_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS, MAX_SCATTER_POINTS,
+    NumericStatistics, RangeBound, RangeBounds, RangeHistogram, ScatterAxisKind, ScatterPoint,
+    ScatterResult, TimeUnit, ValueFrequency, ValueSummary,
 };
-pub use view::{FilteredView, FormattedColumnSegment, OrderedView, SourceRows};
+pub use view::{ColumnReader, FilteredView, OrderedView, Preview, SourceRow, ViewRow};

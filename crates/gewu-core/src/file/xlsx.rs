@@ -7,9 +7,9 @@ use std::{fs::File, sync::Arc};
 
 use arrow::{
     array::{
-        downcast_integer_array, Array, ArrayRef, AsArray, BooleanArray, DurationMillisecondArray,
-        Float64Array, Int64Array, NullArray, RecordBatch, RecordBatchOptions, StringArray,
-        TimestampMillisecondArray,
+        Array, ArrayRef, AsArray, BooleanArray, DurationMillisecondArray, Float64Array, Int64Array,
+        NullArray, RecordBatch, RecordBatchOptions, StringArray, TimestampMillisecondArray,
+        downcast_integer_array,
     },
     datatypes::{DataType, Field, Float16Type, Float32Type, Float64Type, Schema},
     util::display::{ArrayFormatter, FormatOptions},
@@ -17,7 +17,15 @@ use arrow::{
 use calamine::{Data, Reader, SheetType, Xlsx};
 use rust_xlsxwriter::{Format, Workbook};
 
-use super::{ExportData, LoadedFile, WriteProgress, CHUNK_ROWS};
+/// Excel's 1,048,576 worksheet rows, less the header row.
+const MAX_DATA_ROWS: usize = 1_048_575;
+/// Excel's worksheet column limit.
+const MAX_COLUMNS: usize = 16_384;
+
+use super::{
+    CHUNK_ROWS, ExportData, LoadedFile, WriteProgress,
+    error::{ReadError, WriteError},
+};
 use crate::{FileMetadata, OpenOptions, Result};
 
 fn worksheet_names(workbook: &Xlsx<File>) -> Vec<String> {
@@ -29,21 +37,21 @@ fn worksheet_names(workbook: &Xlsx<File>) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn sheet_names(file: File) -> Result<Vec<String>, crate::FileError> {
+pub(super) fn sheet_names(file: File) -> Result<Vec<String>, ReadError> {
     Ok(worksheet_names(&Xlsx::new(file)?))
 }
 
-pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, crate::FileError> {
+pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, ReadError> {
     let mut workbook = Xlsx::new(file)?;
     let sheets = worksheet_names(&workbook);
     let sheet = options
         .sheet
         .as_ref()
         .or_else(|| sheets.first())
-        .ok_or(crate::FileError::NoWorksheets)?
+        .ok_or(ReadError::from(crate::FileError::NoWorksheets))?
         .clone();
     if !sheets.contains(&sheet) {
-        return Err(crate::FileError::SheetNotFound { sheet });
+        return Err(crate::FileError::SheetNotFound { sheet }.into());
     }
     let range = workbook.worksheet_range(&sheet)?;
     // Excel error values are data errors, including errors used as headers.
@@ -57,7 +65,8 @@ pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, crat
                     row: origin.0 + row as u32 + 1,
                     column: origin.1 + column as u32 + 1,
                     error: error.to_string(),
-                });
+                }
+                .into());
             }
         }
     }
@@ -224,18 +233,20 @@ pub(super) fn write(
     file: &mut File,
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
-) -> Result<(), crate::ExportError> {
-    if data.rows.len() > 1_048_575 {
+) -> Result<(), WriteError> {
+    if data.rows.len() > MAX_DATA_ROWS {
         return Err(crate::ExportError::XlsxRows {
             actual: data.rows.len() as u64,
-            limit: 1_048_575,
-        });
+            limit: MAX_DATA_ROWS as u64,
+        }
+        .into());
     }
-    if data.columns.len() > 16_384 {
+    if data.columns.len() > MAX_COLUMNS {
         return Err(crate::ExportError::XlsxColumns {
             actual: data.columns.len() as u32,
-            limit: 16_384,
-        });
+            limit: MAX_COLUMNS as u32,
+        }
+        .into());
     }
     if data
         .columns
@@ -255,11 +266,6 @@ pub(super) fn write(
         .iter()
         .map(|column| ArrayFormatter::try_new(column.as_ref(), &options))
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    let nulls = data
-        .columns
-        .iter()
-        .map(|column| column.logical_nulls())
-        .collect::<Vec<_>>();
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet_with_constant_memory()?;
     for (column, field) in data.schema.fields().iter().enumerate() {
@@ -273,18 +279,18 @@ pub(super) fn write(
         for row in chunk.iter() {
             for (column, array) in data.columns.iter().enumerate() {
                 let target_column = column as u16;
-                if nulls[column]
-                    .as_ref()
-                    .is_some_and(|nulls| nulls.is_null(row))
-                {
+                let Some((value, index)) = crate::column::logical_value_at(array.as_ref(), row)
+                else {
                     worksheet.write_blank(output_row, target_column, &blank)?;
-                } else if array.data_type() == &DataType::Boolean {
+                    continue;
+                };
+                if value.data_type() == &DataType::Boolean {
                     worksheet.write_boolean(
                         output_row,
                         target_column,
-                        array.as_boolean().value(row),
+                        value.as_boolean().value(index),
                     )?;
-                } else if let Some(number) = excel_number(array.as_ref(), row) {
+                } else if let Some(number) = excel_number(value, index) {
                     worksheet.write_number(output_row, target_column, number)?;
                 } else {
                     text.clear();
@@ -298,7 +304,7 @@ pub(super) fn write(
     }
     progress.check()?;
     workbook.save_to_writer(file)?;
-    progress.check()
+    Ok(progress.check()?)
 }
 
 fn excel_number(array: &dyn Array, row: usize) -> Option<f64> {
@@ -318,310 +324,5 @@ fn excel_number(array: &dyn Array, row: usize) -> Option<f64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-    use arrow::array::{Decimal128Array, UInt64Array};
-    use calamine::{ExcelDateTime, ExcelDateTimeType};
-
-    use super::*;
-
-    #[test]
-    fn inference_uses_all_values_and_preserves_mixed_values() {
-        let values = [Data::Empty, Data::Int(1), Data::Float(2.5)];
-        let array = column_array(values.iter());
-        assert_eq!(array.data_type(), &DataType::Float64);
-        assert!(array.is_null(0));
-        assert_eq!(array.as_primitive::<Float64Type>().value(2), 2.5);
-
-        let values = [Data::Int(i64::MAX), Data::Float(2.5), Data::Empty];
-        let array = column_array(values.iter());
-        assert_eq!(array.as_string::<i32>().value(0), i64::MAX.to_string());
-        assert!(array.is_null(2));
-
-        let values = [Data::Bool(false), Data::String("later text".into())];
-        let array = column_array(values.iter());
-        assert_eq!(array.as_string::<i32>().value(0), "false");
-    }
-
-    #[test]
-    fn excel_dates_and_durations_are_distinct_and_invalid_dates_remain_text() {
-        let date = Data::DateTime(ExcelDateTime::new(
-            45_943.5,
-            ExcelDateTimeType::DateTime,
-            false,
-        ));
-        let array = column_array([&date].into_iter());
-        assert_eq!(
-            array.data_type(),
-            &DataType::Timestamp(arrow::datatypes::TimeUnit::Millisecond, None)
-        );
-        assert_eq!(cell_text(&date), "2025-10-13 12:00:00");
-        let duration = Data::DateTime(ExcelDateTime::new(1.5, ExcelDateTimeType::TimeDelta, false));
-        let array = column_array([&duration].into_iter());
-        assert_eq!(
-            array.data_type(),
-            &DataType::Duration(arrow::datatypes::TimeUnit::Millisecond)
-        );
-        let invalid = Data::DateTime(ExcelDateTime::new(
-            f64::MAX,
-            ExcelDateTimeType::DateTime,
-            false,
-        ));
-        assert_eq!(
-            column_array([&invalid].into_iter()).data_type(),
-            &DataType::Utf8
-        );
-        let fictitious =
-            Data::DateTime(ExcelDateTime::new(60.0, ExcelDateTimeType::DateTime, false));
-        assert_eq!(
-            column_array([&fictitious].into_iter()).data_type(),
-            &DataType::Utf8
-        );
-        let iso_date = Data::DateTimeIso("2025-10-13".into());
-        assert_eq!(
-            column_array([&iso_date].into_iter()).data_type(),
-            &DataType::Timestamp(arrow::datatypes::TimeUnit::Millisecond, None)
-        );
-        let precise = Data::DateTimeIso("2025-10-13T12:00:00.123456".into());
-        assert_eq!(
-            column_array([&precise].into_iter()).data_type(),
-            &DataType::Utf8
-        );
-    }
-
-    fn save(workbook: &mut Workbook) -> tempfile::NamedTempFile {
-        let mut file = tempfile::Builder::new().suffix(".xlsx").tempfile().unwrap();
-        workbook.save_to_writer(file.as_file_mut()).unwrap();
-        file
-    }
-
-    #[test]
-    fn sheet_selection_headerless_and_empty_tables() {
-        let mut workbook = Workbook::new();
-        workbook.add_worksheet().set_name("empty").unwrap();
-        let worksheet = workbook.add_worksheet();
-        worksheet.set_name("data").unwrap();
-        worksheet.set_hidden(true);
-        worksheet.write_string(0, 0, "first").unwrap();
-        worksheet.write_string(1, 0, "second").unwrap();
-        let worksheet = workbook.add_worksheet();
-        worksheet.set_name("header").unwrap();
-        worksheet.write_string(0, 0, "id").unwrap();
-        let file = save(&mut workbook);
-        assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-            "empty", "data", "header"
-        ]);
-        let empty = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
-        assert_eq!(empty.batch.num_rows(), 0);
-        assert_eq!(empty.batch.num_columns(), 0);
-
-        let options = OpenOptions {
-            sheet: Some("data".into()),
-            has_header: false,
-            ..OpenOptions::default()
-        };
-        let loaded = read(file.reopen().unwrap(), &options).unwrap();
-        assert_eq!(loaded.batch.num_rows(), 2);
-        assert_eq!(loaded.batch.schema().field(0).name(), "column_1");
-        assert_eq!(loaded.batch.column(0).as_string::<i32>().value(0), "first");
-        assert_eq!(loaded.metadata, FileMetadata::Xlsx {
-            sheet: "data".into(),
-            sheets: vec!["empty".into(), "data".into(), "header".into()],
-        });
-
-        let options = OpenOptions {
-            sheet: Some("header".into()),
-            ..OpenOptions::default()
-        };
-        let loaded = read(file.reopen().unwrap(), &options).unwrap();
-        assert_eq!(loaded.batch.num_rows(), 0);
-        assert_eq!(loaded.batch.schema().field(0).name(), "id");
-
-        let options = OpenOptions {
-            sheet: Some("absent".into()),
-            ..OpenOptions::default()
-        };
-        assert!(matches!(
-            read(file.reopen().unwrap(), &options),
-            Err(crate::FileError::SheetNotFound { .. })
-        ));
-    }
-
-    #[test]
-    fn export_preserves_selected_values_and_literal_strings() {
-        let batch = RecordBatch::try_from_iter(vec![
-            (
-                "integer",
-                Arc::new(UInt64Array::from(vec![42, u64::MAX])) as ArrayRef,
-            ),
-            (
-                "decimal",
-                Arc::new(
-                    Decimal128Array::from(vec![123, 999999999999999999])
-                        .with_precision_and_scale(20, 2)
-                        .unwrap(),
-                ) as ArrayRef,
-            ),
-            (
-                "float",
-                Arc::new(Float64Array::from(vec![f64::INFINITY, 1.25])) as ArrayRef,
-            ),
-            (
-                "boolean",
-                Arc::new(BooleanArray::from(vec![true, false])) as ArrayRef,
-            ),
-            (
-                "literal",
-                Arc::new(StringArray::from(vec![
-                    "=SUM(A1:A2)",
-                    "https://example.com",
-                ])) as ArrayRef,
-            ),
-            ("null", Arc::new(NullArray::new(2)) as ArrayRef),
-        ])
-        .unwrap();
-        let mut file = tempfile::NamedTempFile::new().unwrap();
-        let cancelled = AtomicBool::new(false);
-        let rows_written = AtomicU64::new(0);
-        write(
-            file.as_file_mut(),
-            ExportData {
-                schema: batch.schema(),
-                columns: batch.columns(),
-                rows: crate::row_ids::RowSlice::Selected(&[1, 0]),
-                as_text: &[false; 8][..batch.num_columns()],
-            },
-            WriteProgress {
-                cancelled: &cancelled,
-                rows_written: &rows_written,
-            },
-        )
-        .unwrap();
-        assert_eq!(rows_written.load(Ordering::Relaxed), 2);
-        let mut workbook = Xlsx::new(file.reopen().unwrap()).unwrap();
-        let range = workbook.worksheet_range_at(0).unwrap().unwrap();
-        assert_eq!(range.get((1, 0)), Some(&Data::String(u64::MAX.to_string())));
-        assert_eq!(range.get((2, 0)), Some(&Data::Float(42.0)));
-        assert_eq!(
-            range.get((1, 1)),
-            Some(&Data::String("9999999999999999.99".into()))
-        );
-        assert_eq!(range.get((1, 2)), Some(&Data::Float(1.25)));
-        assert_eq!(range.get((2, 2)), Some(&Data::String("inf".into())));
-        assert_eq!(range.get((1, 3)), Some(&Data::Bool(false)));
-        assert_eq!(range.get((2, 4)), Some(&Data::String("=SUM(A1:A2)".into())));
-        assert_eq!(range.get((1, 5)), Some(&Data::Empty));
-        assert!(workbook.worksheet_formula("Sheet1").unwrap().is_empty());
-    }
-
-    #[test]
-    fn formulas_use_cached_values_and_excel_errors_are_reported() {
-        let mut workbook = Workbook::new();
-        let worksheet = workbook.add_worksheet();
-        worksheet.write_string(0, 0, "cached").unwrap();
-        worksheet
-            .write_formula(1, 0, rust_xlsxwriter::Formula::new("1+1").set_result("123"))
-            .unwrap();
-        let worksheet = workbook.add_worksheet();
-        worksheet.set_name("error").unwrap();
-        worksheet.write_string(0, 0, "error").unwrap();
-        worksheet
-            .write_formula(
-                1,
-                0,
-                rust_xlsxwriter::Formula::new("1/0").set_result("#DIV/0!"),
-            )
-            .unwrap();
-        workbook.worksheets_mut().swap(0, 1);
-        let file = save(&mut workbook);
-        // Even an unreadable first worksheet must not block selecting another.
-        assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-            "error", "Sheet1"
-        ]);
-        assert!(read(file.reopen().unwrap(), &OpenOptions::default()).is_err());
-        let loaded = read(file.reopen().unwrap(), &OpenOptions {
-            sheet: Some("Sheet1".into()),
-            ..OpenOptions::default()
-        })
-        .unwrap();
-        assert_eq!(
-            loaded
-                .batch
-                .column(0)
-                .as_primitive::<Float64Type>()
-                .value(0),
-            123.0
-        );
-        let options = OpenOptions {
-            sheet: Some("error".into()),
-            ..OpenOptions::default()
-        };
-        let error = read(file.reopen().unwrap(), &options)
-            .err()
-            .unwrap()
-            .to_string();
-        assert!(
-            error.contains("row 2, column 1 contains #DIV/0!"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
-        let batch = RecordBatch::try_from_iter(vec![(
-            "id",
-            Arc::new(Int64Array::from(Vec::<i64>::new())) as ArrayRef,
-        )])
-        .unwrap();
-        let mut file = tempfile::NamedTempFile::new().unwrap();
-        let cancelled = AtomicBool::new(false);
-        let rows_written = AtomicU64::new(0);
-        let schema = batch.schema();
-        let data = ExportData {
-            schema: schema.clone(),
-            columns: batch.columns(),
-            rows: crate::row_ids::RowSlice::Selected(&[]),
-            as_text: &[false; 8][..batch.num_columns()],
-        };
-        let progress = WriteProgress {
-            cancelled: &cancelled,
-            rows_written: &rows_written,
-        };
-        write(file.as_file_mut(), data.clone(), progress).unwrap();
-        let loaded = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
-        assert_eq!(loaded.batch.num_rows(), 0);
-        assert_eq!(loaded.batch.schema().field(0).name(), "id");
-
-        let excessive_rows = vec![0; 1_048_576];
-        assert!(matches!(
-            write(
-                file.as_file_mut(),
-                ExportData {
-                    rows: crate::row_ids::RowSlice::Selected(&excessive_rows),
-                    ..data.clone()
-                },
-                progress
-            ),
-            Err(crate::ExportError::XlsxRows { .. })
-        ));
-        let excessive_columns = vec![batch.column(0).clone(); 16_385];
-        assert!(matches!(
-            write(
-                file.as_file_mut(),
-                ExportData {
-                    columns: &excessive_columns,
-                    ..data.clone()
-                },
-                progress
-            ),
-            Err(crate::ExportError::XlsxColumns { .. })
-        ));
-
-        cancelled.store(true, Ordering::Relaxed);
-        assert!(matches!(
-            write(file.as_file_mut(), data, progress),
-            Err(crate::ExportError::Cancelled)
-        ));
-    }
-}
+#[path = "xlsx_tests.rs"]
+mod tests;

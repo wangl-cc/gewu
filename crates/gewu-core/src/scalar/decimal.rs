@@ -212,11 +212,7 @@ pub(crate) enum Endpoint {
 
 impl Endpoint {
     fn infinity(negative: bool) -> Self {
-        if negative {
-            Self::Below
-        } else {
-            Self::Above
-        }
+        if negative { Self::Below } else { Self::Above }
     }
 
     pub(crate) fn preceding(self) -> Self {

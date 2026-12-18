@@ -6,7 +6,7 @@ use arrow::{
 };
 
 use crate::execution::{
-    predicate::{collect_bits, with_nulls, Predicate},
+    predicate::{Predicate, collect_bits, with_nulls},
     selection::RowSelection,
 };
 pub(in crate::column) use crate::scalar::decimal::{Endpoint, Literal};
@@ -72,8 +72,8 @@ where
                 }
             }
         }
-        RowSelection::Indices(indices) => {
-            for (i, &row) in indices.iter().enumerate() {
+        indices => {
+            for (i, row) in indices.iter().enumerate() {
                 output[i] =
                     (!has_nulls || array.is_valid(row)) && values[row] >= lo && values[row] <= hi;
             }

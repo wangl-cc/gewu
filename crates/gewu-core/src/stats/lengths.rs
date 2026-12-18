@@ -1,17 +1,19 @@
 //! Length statistics measure each selected value once, then bin the lengths.
 
+use std::num::NonZeroU32;
+
 use arrow::{
     array::{Array, AsArray},
     datatypes::DataType,
 };
 
 use crate::{
-    col_view::{ColView, Selection},
-    stats::{scan::for_each_valid_index, Result},
     Histogram,
+    col_view::{ColView, Selection},
+    stats::{Result, scan::for_each_valid_index},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LengthSummary {
     pub unit: LengthUnit,
     pub empty_count: u64,
@@ -19,6 +21,20 @@ pub struct LengthSummary {
     pub max: Option<u64>,
     pub mean: Option<f64>,
     pub histogram: Histogram,
+}
+
+impl LengthSummary {
+    /// Inclusive native lengths assigned to a bar in this summary's histogram.
+    pub fn bin_range(&self, index: usize) -> Option<std::ops::RangeInclusive<u64>> {
+        let min = u128::from(self.min?);
+        let span = u128::from(self.max?) - min + 1;
+        let bins = self.histogram.counts.len();
+        if index >= bins {
+            return None;
+        }
+        let cut = |i| min + super::histogram::integer_cut_offset(span, bins, i);
+        Some(cut(index) as u64..=(cut(index + 1) - 1) as u64)
+    }
 }
 
 /// What a length measurement counts.
@@ -41,12 +57,11 @@ pub(super) fn unit(data_type: &DataType) -> Option<LengthUnit> {
     }
 }
 
-pub(crate) fn analyze(view: ColView<'_>, bins: u32) -> Result<LengthSummary> {
-    let unit =
-        unit(view.data_type()).ok_or_else(|| crate::AnalysisError::UnsupportedOperation {
-            operation: crate::AnalysisOperation::Lengths,
-            data_type: view.data_type().clone(),
-        })?;
+pub(crate) fn analyze(view: ColView<'_>, bins: NonZeroU32) -> Result<LengthSummary> {
+    let unit = unit(view.data_type()).ok_or_else(|| crate::AnalysisError::UnsupportedType {
+        operation: crate::AnalysisOperation::Lengths,
+        data_type: view.data_type().clone(),
+    })?;
     let array = view.array();
     let selection = view.selection();
     // Dispatch once per column. The closures borrow native storage, including
@@ -54,7 +69,7 @@ pub(crate) fn analyze(view: ColView<'_>, bins: u32) -> Result<LengthSummary> {
     macro_rules! scan {
         ($native:expr, | $column:ident, $row:ident | $length:expr) => {{
             let $column = $native;
-            Ok(summarize(array.as_ref(), &selection, unit, bins, |$row| {
+            Ok(summarize(array.as_ref(), selection, unit, bins, |$row| {
                 $length as u64
             }))
         }};
@@ -96,7 +111,7 @@ fn summarize(
     array: &dyn Array,
     selection: &Selection<'_>,
     unit: LengthUnit,
-    bins: u32,
+    bins: NonZeroU32,
     length: impl Fn(usize) -> u64,
 ) -> LengthSummary {
     let mut min = u64::MAX;
@@ -137,7 +152,7 @@ fn summarize(
         };
     }
     let span = u128::from(max) - u128::from(min) + 1;
-    let bins = span.min(u128::from(bins)) as usize;
+    let bins = span.min(u128::from(bins.get())) as usize;
     histogram.counts = vec![0; bins];
     let mut lo = min as f64;
     let mut hi = (u128::from(max) + 1) as f64;
@@ -167,93 +182,5 @@ fn summarize(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use arrow::{
-        array::{ArrayRef, ListArray, StringArray},
-        datatypes::Int32Type,
-    };
-
-    use super::*;
-
-    #[test]
-    fn lengths_measure_native_values() {
-        let item =
-            |data_type| std::sync::Arc::new(arrow::datatypes::Field::new("item", data_type, true));
-        let dictionary = |value| DataType::Dictionary(Box::new(DataType::Int32), Box::new(value));
-        assert_eq!(unit(&DataType::Utf8View), Some(LengthUnit::Characters));
-        assert_eq!(unit(&DataType::Binary), Some(LengthUnit::Bytes));
-        assert_eq!(
-            unit(&DataType::List(item(DataType::Int32))),
-            Some(LengthUnit::Elements)
-        );
-        assert_eq!(unit(&DataType::Int32), None);
-        assert_eq!(unit(&dictionary(DataType::Utf8)), None);
-    }
-
-    #[test]
-    fn unicode_lengths_distinguish_empty_and_null() {
-        let array: ArrayRef = Arc::new(StringArray::from(vec![
-            Some("é🙂"),
-            Some("e\u{301}"),
-            Some(""),
-            None,
-        ]));
-        let all = crate::col_view::test::Fixture::all(&array);
-        let result = analyze(all.view(), 40).unwrap();
-        assert_eq!(result.unit, LengthUnit::Characters);
-        assert_eq!(
-            (result.min, result.max, result.empty_count),
-            (Some(0), Some(2), 1)
-        );
-        assert_eq!(result.mean, Some(4.0 / 3.0));
-        assert_eq!(result.histogram.counts, [1, 0, 2]);
-        assert_eq!(crate::stats::count_nulls(all.view()), 1);
-        for rows in [vec![], vec![3]] {
-            let selected = crate::col_view::test::Fixture::new(&array, rows.clone());
-            let result = analyze(selected.view(), 40).unwrap();
-            assert_eq!((result.min, result.max, result.mean), (None, None, None));
-            assert!(result.histogram.counts.is_empty());
-            assert_eq!(
-                crate::stats::count_nulls(selected.view()),
-                rows.len() as u64
-            );
-        }
-        let selected = crate::col_view::test::Fixture::new(&array, vec![2]);
-        let result = analyze(selected.view(), 40).unwrap();
-        assert_eq!(result.histogram.counts, [1]);
-        assert_eq!(
-            (result.histogram.lo, result.histogram.hi),
-            (Some(0.0), Some(1.0))
-        );
-    }
-
-    #[test]
-    fn list_lengths_respect_sliced_offsets_and_selected_rows() {
-        let array = ListArray::from_iter_primitive::<Int32Type, _, _>([
-            Some(vec![Some(1), Some(2), Some(3)]),
-            Some(vec![]),
-            Some(vec![None, Some(4)]),
-            None,
-            Some(vec![Some(5)]),
-        ]);
-        let array: ArrayRef = Arc::new(array.slice(1, 4));
-        let selected = crate::col_view::test::Fixture::new(&array, vec![0, 1, 2]);
-        let result = analyze(selected.view(), 40).unwrap();
-        assert_eq!(result.unit, LengthUnit::Elements);
-        assert_eq!(
-            (result.min, result.max, result.mean),
-            (Some(0), Some(2), Some(1.0))
-        );
-        assert_eq!(result.histogram.counts, [1, 0, 1]);
-        assert_eq!(
-            (
-                result.empty_count,
-                crate::stats::count_nulls(selected.view()),
-                selected.view().len()
-            ),
-            (1, 1, 3)
-        );
-    }
-}
+#[path = "lengths_tests.rs"]
+mod tests;

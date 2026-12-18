@@ -1,3 +1,4 @@
+//! Errors of statistics, distributions and scatter sampling.
 use arrow::datatypes::DataType;
 use thiserror::Error;
 
@@ -16,11 +17,6 @@ pub enum AnalysisError {
         operation: AnalysisOperation,
         data_type: DataType,
     },
-    #[error("{operation:?} does not support {data_type}")]
-    UnsupportedDataType {
-        operation: AnalysisOperation,
-        data_type: DataType,
-    },
     #[error("{operation:?} bins must be between {min} and {max}; received {value}")]
     InvalidBinCount {
         operation: AnalysisOperation,
@@ -31,7 +27,7 @@ pub enum AnalysisError {
     #[error("scatter limit must be between {min} and {max}; received {value}")]
     InvalidScatterLimit { value: u32, min: u32, max: u32 },
     #[error("{operation:?} does not support {data_type}")]
-    UnsupportedOperation {
+    UnsupportedType {
         operation: AnalysisOperation,
         data_type: DataType,
     },

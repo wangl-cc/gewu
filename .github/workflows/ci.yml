@@ -1,0 +1,278 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      visual_review:
+        type: boolean
+        description: Capture Windows desktop scenes with DirectX
+        default: false
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: full
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    name: Select checks
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      docs: ${{ steps.scope.outputs.docs }}
+      workflows: ${{ steps.scope.outputs.workflows }}
+      packaging: ${{ steps.scope.outputs.packaging }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        name: Match changed files against build inputs
+        env:
+          BASE: ${{ !inputs.release && (github.event.pull_request.base.sha || github.event.before) || '' }}
+        run: |
+          # PRs check out the merge commit. A missing base or manual run gets all checks.
+          changed() {
+            local output=$1
+            shift
+            if [[ -z "$BASE" ]] || ! git diff --quiet --no-renames "$BASE" HEAD -- "$@"; then
+              echo "$output=true" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          # The shortcuts page is a compile-time input to the keymap tests.
+          changed code crates tools Cargo.toml Cargo.lock .cargo 'rust-toolchain*' assets/icons assets/windows \
+            docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/workflows/ci.yml \
+            ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
+          changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
+          changed workflows .github/workflows .github/actionlint.yaml scripts
+          changed packaging assets flatpak scripts .github/workflows Cargo.toml Cargo.lock
+
+  packaging:
+    name: Check release inputs
+    needs: changes
+    if: needs.changes.outputs.packaging == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate desktop metadata, manifests and icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils appstream python3-yaml python3-pil
+          desktop-file-validate flatpak/cc.loongw.Gewu.desktop
+          appstreamcli validate --no-net flatpak/cc.loongw.Gewu.metainfo.xml
+          /usr/bin/python3 -m py_compile scripts/release.py
+          /usr/bin/python3 scripts/check-release-inputs.py
+      - name: Parse Windows packaging scripts
+        shell: pwsh
+        run: |
+          foreach ($script in Get-ChildItem scripts/*.ps1) {
+            $tokens = $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              $script.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          }
+
+  workflows:
+    name: Check workflows and shell scripts
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true' && !inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - run: shellcheck scripts/*.sh
+
+  docs:
+    name: Docs
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' && !inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DavidAnson/markdownlint-cli2-action@v25
+        with:
+          config: .markdownlint.yaml
+          globs: |
+            **/*.md
+            !target/**
+            !build/**
+
+  format:
+    name: Format
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+      - run: cargo +nightly fmt --all --check
+
+  dependencies:
+    name: Dependencies
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny --locked check
+      - name: Keep GPUI out of the model on every target
+        run: |
+          cargo tree --locked -p gewu-core -p gewu-app --target all --edges normal,build --prefix none > model-dependencies.txt
+          if grep -Eq '^gpui([-_ ]|$)' model-dependencies.txt; then
+            echo "::error::Core and gewu-app must build without a GPUI dependency"
+            exit 1
+          fi
+
+  core:
+    name: Core and App
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test models and tools without desktop libraries
+        run: cargo test --locked --workspace --exclude gewu-gpui --exclude gewu-ui-capture
+      - name: Test Core with zero and single codecs
+        run: |
+          cargo test --locked -p gewu-core --no-default-features
+          for codec in csv parquet xlsx; do
+            cargo test --locked -p gewu-core --no-default-features --features "$codec"
+          done
+
+  coverage:
+    name: Coverage
+    needs: core
+    if: ${{ !inputs.release }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - name: Measure Core coverage
+        run: cargo llvm-cov --locked -p gewu-core --all-features --codecov --output-path codecov.json
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: codecov.json
+          fail_ci_if_error: false
+
+  gpui-pre:
+    name: GPUI Pre
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && !inputs.release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - &linux-dependencies
+        name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
+      - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre --all-targets -- -D warnings
+      - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre --bin gewu-gpui
+
+  desktop:
+    name: Desktop (${{ matrix.platform }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: ubuntu-latest
+          - platform: macOS
+            runner: xcode-27
+          - platform: Windows
+            runner: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Limit Windows build artifacts
+        if: runner.os == 'Windows'
+        run: |
+          {
+            echo 'CARGO_INCREMENTAL=0'
+            echo 'CARGO_PROFILE_DEV_DEBUG=0'
+            echo 'CARGO_PROFILE_TEST_DEBUG=0'
+          } >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+      - *linux-dependencies
+      - name: Lint the default backend and workspace
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Check Rust documentation
+        if: runner.os == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps
+      - name: Test the workspace and scroll example
+        if: runner.os != 'Linux'
+        run: |
+          cargo test --locked --workspace
+          cargo test --locked -p gewu-gpui --example scroll
+      - name: Test Linux desktop workflows
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked -p gewu-gpui
+          cargo test --locked -p gewu-ui-capture
+      - name: Capture Linux scenes with software Vulkan
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y mesa-vulkan-drivers fonts-dejavu-core
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${drivers[0]}"
+          export VK_DRIVER_FILES="${drivers[0]}"
+          cargo run --locked -p gewu-ui-capture -- --mode standard --group overview --group facets --group chart
+      - name: Capture Windows desktop scenes
+        if: runner.os == 'Windows' && inputs.visual_review
+        timeout-minutes: 10
+        run: cargo run --locked -p gewu-ui-capture -- --native --mode standard
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux' || (runner.os == 'Windows' && inputs.visual_review)
+        with:
+          name: Gewu-${{ runner.os == 'Linux' && 'linux' || 'windows' }}-visual-review
+          path: target/ui-capture
+          if-no-files-found: error
+          retention-days: ${{ runner.os == 'Linux' && 7 || 14 }}

@@ -1,4 +1,64 @@
-//! Text filter protocol. Parsing and physical execution belong to the column.
+//! Filter conditions as callers submit them. Parsing and physical execution belong to the column.
+
+use std::sync::Arc;
+
+use arrow::datatypes::DataType;
+
+use crate::{ExactValue, scalar::Bound};
+
+/// One inclusive endpoint. Histogram selections carry a validated, typed bound, while
+/// manual input is parsed against the destination column during compilation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RangeInput {
+    text: Arc<str>,
+    native: Option<Bound>,
+}
+
+impl RangeInput {
+    /// Lossless text for editing. Editing this side replaces its native bound.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// The original histogram edge, if selected without editing.
+    pub fn bound(&self) -> Option<&crate::RangeBound> {
+        self.native.as_ref()
+    }
+
+    pub(crate) fn bind(&self, data_type: &DataType) -> Result<Bound, crate::BoundError> {
+        match &self.native {
+            Some(bound) => Ok(bound.clone()),
+            None => Bound::parse(data_type, &self.text),
+        }
+    }
+}
+
+impl From<&str> for RangeInput {
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            native: None,
+        }
+    }
+}
+
+impl From<String> for RangeInput {
+    fn from(text: String) -> Self {
+        Self {
+            text: text.into(),
+            native: None,
+        }
+    }
+}
+
+impl From<Bound> for RangeInput {
+    fn from(bound: Bound) -> Self {
+        Self {
+            text: bound.filter_text().into(),
+            native: Some(bound),
+        }
+    }
+}
 
 /// Which rows of one column pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,8 +79,8 @@ pub enum Filter {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FilterCondition {
     Range {
-        min: Option<String>,
-        max: Option<String>,
+        min: Option<RangeInput>,
+        max: Option<RangeInput>,
     },
     /// Match text values against `text`. Case-insensitive matching uses Unicode
     /// simple case folding for every mode.
@@ -30,7 +90,7 @@ pub enum FilterCondition {
         case_sensitive: bool,
     },
     Exact {
-        values: Vec<String>,
+        values: Vec<ExactValue>,
         exclude: bool,
     },
 }
@@ -45,14 +105,14 @@ pub enum TextMatch {
 }
 
 impl Filter {
-    pub fn exact(values: Vec<String>, exclude: bool, include_nulls: bool) -> Self {
+    pub fn exact(values: Vec<ExactValue>, exclude: bool, include_nulls: bool) -> Self {
         Self::Condition {
             condition: FilterCondition::Exact { values, exclude },
             include_nulls,
         }
     }
 
-    pub fn range(min: Option<String>, max: Option<String>, include_nulls: bool) -> Self {
+    pub fn range(min: Option<RangeInput>, max: Option<RangeInput>, include_nulls: bool) -> Self {
         Self::Condition {
             condition: FilterCondition::Range { min, max },
             include_nulls,

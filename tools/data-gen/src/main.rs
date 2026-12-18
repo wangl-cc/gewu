@@ -14,8 +14,8 @@ use std::sync::Arc;
 use arrow::{
     array::{
         ArrayRef, BinaryArray, BooleanArray, Date32Array, Decimal128Array, DictionaryArray,
-        DurationMillisecondArray, Float32Array, Float64Array, Int16Array, Int32Array, Int64Array,
-        Int8Array, ListBuilder, RecordBatch, StringArray, StringBuilder, StructArray,
+        DurationMillisecondArray, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
+        Int64Array, ListBuilder, RecordBatch, StringArray, StringBuilder, StructArray,
         Time64MicrosecondArray, TimestampMicrosecondArray, UInt32Array, UInt64Array,
     },
     datatypes::{DataType, Field, Int32Type},
@@ -25,7 +25,7 @@ use parquet::{
     basic::{Compression, ZstdLevel},
     file::properties::WriterProperties,
 };
-use rand::{rngs::StdRng, RngExt, SeedableRng};
+use rand::{RngExt, SeedableRng, rngs::StdRng};
 use rand_distr::{Distribution, Exp, LogNormal, Normal, Poisson, Zipf};
 
 const LABELS: [&str; 8] = [
@@ -292,11 +292,15 @@ fn columns() -> Vec<(&'static str, Gen)> {
     ]
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let path = args.next().unwrap_or_else(|| "sample.parquet".into());
-    let n: usize = args.next().map(|s| s.parse().unwrap()).unwrap_or(1_000_000);
-    let seed: u64 = args.next().map(|s| s.parse().unwrap()).unwrap_or(42);
+    let n: usize = args
+        .next()
+        .map(|s| s.parse())
+        .transpose()?
+        .unwrap_or(1_000_000);
+    let seed: u64 = args.next().map(|s| s.parse()).transpose()?.unwrap_or(42);
 
     let columns = columns();
     // One RNG per column, so adding a column never changes the others.
@@ -307,26 +311,27 @@ fn main() {
     let props = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::default()))
         .build();
-    let file = std::fs::File::create(&path).unwrap();
-    let mut writer: Option<ArrowWriter<std::fs::File>> = None;
-    let mut file = Some(file);
-
     let batch_size = 256 * 1024;
-    for start in (0..n).step_by(batch_size) {
+    let mut batches = (0..n).step_by(batch_size).map(|start| {
         let len = batch_size.min(n - start);
         let arrays = columns
             .iter()
             .zip(rngs.iter_mut())
-            .map(|((name, gen), rng)| (*name, gen(rng, start, len)));
-        let batch = RecordBatch::try_from_iter(arrays).unwrap();
-        let w = writer.get_or_insert_with(|| {
-            ArrowWriter::try_new(file.take().unwrap(), batch.schema(), Some(props.clone())).unwrap()
-        });
-        w.write(&batch).unwrap();
+            .map(|((name, generate), rng)| (*name, generate(rng, start, len)));
+        RecordBatch::try_from_iter(arrays)
+    });
+    let first = batches.next().ok_or("row count must be positive")??;
+    let file = std::fs::File::create(&path)?;
+    let mut writer = ArrowWriter::try_new(file, first.schema(), Some(props))?;
+    writer.write(&first)?;
+    drop(first);
+    for batch in batches {
+        writer.write(&batch?)?;
     }
-    writer.unwrap().close().unwrap();
+    writer.close()?;
     println!(
         "wrote {n} rows × {} columns to {path} (seed {seed})",
         columns.len()
     );
+    Ok(())
 }

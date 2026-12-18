@@ -1,0 +1,391 @@
+//! Cell-level Find over an immutable view and ordered column scope.
+//!
+//! Find shares Arrow data with the captured view. Navigation and counting reuse
+//! predicates and bounded scratch space across display-row batches.
+
+mod error;
+
+use std::ops::Range;
+
+use arrow::array::ArrayRef;
+pub use error::FindError;
+use regex::RegexBuilder;
+
+use crate::{
+    ColumnId, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
+    row_ids::RowIds,
+};
+
+type Result<T> = std::result::Result<T, FindError>;
+
+/// Maximum number of display rows covered by one highlight request.
+pub const MAX_FIND_HIGHLIGHT_ROWS: u32 = 256;
+const FIND_BATCH_ROWS: usize = 1024;
+
+/// A cell in the captured display order and column scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CellMatch {
+    /// Zero-based row offset in the captured view, not a source row number.
+    pub display_row: ViewRow,
+    /// Source schema column ID.
+    pub column: ColumnId,
+}
+
+/// Destination of a nonempty search in the captured display order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindStep {
+    pub hit: CellMatch,
+    /// The search crossed an end of the view at least once.
+    pub wrapped: bool,
+}
+
+/// Counts in the captured display order. Each matching cell contributes once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindCounts {
+    /// Number of matches up to and including the supplied cell.
+    pub through: u64,
+    /// Number of matches across all rows and columns in the Find scope.
+    pub total: u64,
+}
+
+/// Match flags for a bounded block of display rows, one bitmap per requested column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FindHighlight {
+    pub start: ViewRow,
+    pub n_rows: u32,
+    /// One entry per requested column, in request order.
+    pub columns: Vec<ColumnHighlight>,
+}
+
+/// Match flags for one column of a [`FindHighlight`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnHighlight {
+    pub column: ColumnId,
+    /// One bit per row starting at the block's first row, low bit first.
+    pub matched: Vec<u8>,
+}
+
+impl ColumnHighlight {
+    /// Whether the row at this offset from the highlight start matched.
+    pub fn matches(&self, offset: usize) -> bool {
+        self.matched
+            .get(offset / 8)
+            .is_some_and(|byte| byte & (1 << (offset % 8)) != 0)
+    }
+}
+
+/// A literal matcher over a captured view and ordered column scope.
+/// Navigation, counting and highlights evaluate the same typed predicates.
+/// Use positions from this snapshot only.
+///
+/// The snapshot shares Arrow buffers and row IDs with its document.
+pub struct Find {
+    columns: Vec<(ColumnId, ArrayRef)>,
+    rows: RowIds,
+    query: String,
+    matcher: regex::Regex,
+}
+
+#[derive(Default)]
+struct FindScratch {
+    matched: Vec<bool>,
+    column_hits: Vec<bool>,
+}
+
+impl Find {
+    pub(crate) fn new(
+        columns: Vec<(ColumnId, ArrayRef)>,
+        rows: RowIds,
+        query: &str,
+    ) -> Result<Self> {
+        let query = query.trim();
+        if query.is_empty() {
+            return Err(crate::FindError::EmptyQuery);
+        }
+        let matcher = RegexBuilder::new(&regex::escape(query))
+            .case_insensitive(true)
+            .build()
+            .map_err(|source| crate::FindError::QueryCompilationFailed { source })?;
+        Ok(Self {
+            columns,
+            rows,
+            query: query.to_owned(),
+            matcher,
+        })
+    }
+
+    /// Bytes of source text sufficient to find every hit touching a visible UTF-8 prefix,
+    /// including hits that span its last character.
+    pub fn text_scan_bytes(&self, prefix_bytes: usize) -> usize {
+        // Simple case folding preserves scalar count. Each matching scalar takes at most four
+        // bytes.
+        prefix_bytes.saturating_add(self.query.len().saturating_mul(4))
+    }
+
+    /// Return the portions of non-overlapping literal matches inside a UTF-8 prefix.
+    /// A byte limit inside a character rounds down. A match that extends beyond
+    /// the prefix still marks its visible part. Non-text cells use typed predicates.
+    pub fn text_match_ranges<'a>(
+        &'a self,
+        text: &'a str,
+        prefix_bytes: usize,
+    ) -> impl Iterator<Item = Range<usize>> + 'a {
+        let visible = text.floor_char_boundary(prefix_bytes.min(text.len()));
+        let end = self.text_scan_bytes(visible);
+        let scan = &text[..text.floor_char_boundary(end.min(text.len()))];
+        self.matcher
+            .find_iter(scan)
+            .take_while(move |hit| hit.start() < visible)
+            .map(move |hit| hit.start()..hit.end().min(visible))
+    }
+
+    /// Move `by` matching cells, wrapping at either end. Positive steps start after
+    /// `from`, negative steps before it. Without a starting cell the first step
+    /// selects the first or last match. Zero keeps the current position.
+    ///
+    /// Returns `None` for no matches or no starting cell with zero movement.
+    /// A supplied position must be in this view and column scope. Even the largest
+    /// step takes at most two passes and never collects intermediate matches.
+    pub fn step(&self, from: Option<CellMatch>, by: i64) -> Result<Option<FindStep>> {
+        let position = from
+            .as_ref()
+            .map(|cell| self.cell_position(cell))
+            .transpose()?;
+        if by == 0 {
+            return Ok(from.map(|hit| FindStep {
+                hit,
+                wrapped: false,
+            }));
+        }
+        if self.rows.is_empty() || self.columns.is_empty() {
+            return Ok(None);
+        }
+        let len = self.rows.len() * self.columns.len();
+        // Split one full traversal at the wrap point. Include the starting cell
+        // last so a single match wraps back to itself in either direction.
+        let forward = by > 0;
+        let spans = if forward {
+            let start = position.map_or(0, |pos| pos + 1);
+            [start..len, 0..start]
+        } else {
+            let end = position.unwrap_or(len);
+            [0..end, end..len]
+        };
+        let predicates = self.predicates()?;
+        let mut scratch = FindScratch::default();
+        let mut remaining = by.unsigned_abs();
+        let mut wrapped = false;
+        loop {
+            let before = remaining;
+            for cells in spans.clone() {
+                if let Some(hit) =
+                    self.seek(cells, forward, &predicates, &mut scratch, &mut remaining)
+                {
+                    return Ok(Some(FindStep { hit, wrapped }));
+                }
+                wrapped = true;
+            }
+            let total = before - remaining;
+            if total == 0 {
+                return Ok(None);
+            }
+            remaining = (remaining - 1) % total + 1;
+        }
+    }
+
+    /// Count matches across this snapshot and through a given cell, in one pass with
+    /// bounded scratch space. The cell must be in scope but need not match.
+    /// Each matching cell contributes once, including the supplied cell if it matches.
+    /// Cancellation between batches returns `Ok(None)` without a partial count.
+    pub fn counts_at(
+        &self,
+        cell: CellMatch,
+        mut cancelled: impl FnMut() -> bool,
+    ) -> Result<Option<FindCounts>> {
+        let through_end = self.cell_position(&cell)? + 1;
+        let mut counts = FindCounts {
+            through: 0,
+            total: 0,
+        };
+        let mut scratch = FindScratch::default();
+        let predicates = self.predicates()?;
+        for start in (0..self.rows.len()).step_by(FIND_BATCH_ROWS) {
+            if cancelled() {
+                return Ok(None);
+            }
+            let end = (start + FIND_BATCH_ROWS).min(self.rows.len());
+            self.evaluate_batch(&predicates, start..end, &mut scratch);
+            let split = through_end
+                .saturating_sub(start * self.columns.len())
+                .min(scratch.matched.len());
+            let (left, right) = scratch.matched.split_at(split);
+            let before = left.iter().filter(|&&hit| hit).count() as u64;
+            counts.through += before;
+            counts.total += before + right.iter().filter(|&&hit| hit).count() as u64;
+        }
+        Ok(Some(counts))
+    }
+
+    /// Evaluate only the requested columns, such as those on screen, over a
+    /// bounded block of display rows. Every column must belong to the captured
+    /// scope. Request 1 through [`MAX_FIND_HIGHLIGHT_ROWS`] rows. The result
+    /// is clipped to the available rows after validating the requested count.
+    pub fn highlight(
+        &self,
+        columns: &[ColumnId],
+        ViewRow(start): ViewRow,
+        count: u32,
+    ) -> Result<FindHighlight> {
+        if !(1..=MAX_FIND_HIGHLIGHT_ROWS).contains(&count) {
+            return Err(crate::FindError::InvalidHighlightRows {
+                value: count,
+                min: 1,
+                max: MAX_FIND_HIGHLIGHT_ROWS,
+            });
+        }
+        let arrays = columns
+            .iter()
+            .map(|&column| {
+                self.columns
+                    .iter()
+                    .find(|(id, _)| *id == column)
+                    .map(|(_, array)| array)
+                    .ok_or(crate::FindError::InvalidHighlightColumn { column })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let len = self.rows.len() as u64;
+        let start = start.min(len);
+        let end = start.saturating_add(count as u64).min(len);
+        let window = self.rows.as_slice().window(start as usize, end as usize);
+        let n_rows = window.len();
+        let mut hits = vec![false; n_rows];
+        let mut result = Vec::with_capacity(columns.len());
+        for (&column, array) in columns.iter().zip(arrays) {
+            let predicate = compile_find(array, &self.query, Some(&self.matcher))?;
+            match predicate {
+                Some(predicate) => predicate.evaluate(window, &mut hits),
+                None => hits.fill(false),
+            }
+            let mut matched = vec![0u8; n_rows.div_ceil(8)];
+            for (row, _) in hits.iter().enumerate().filter(|(_, hit)| **hit) {
+                matched[row / 8] |= 1 << (row % 8);
+            }
+            result.push(ColumnHighlight { column, matched });
+        }
+        Ok(FindHighlight {
+            start: ViewRow(start),
+            n_rows: n_rows as u32,
+            columns: result,
+        })
+    }
+
+    /// Consume matches in a linear span until the destination or an end of the view.
+    fn seek(
+        &self,
+        mut cells: Range<usize>,
+        forward: bool,
+        predicates: &[Option<Predicate<'_>>],
+        scratch: &mut FindScratch,
+        remaining: &mut u64,
+    ) -> Option<CellMatch> {
+        let width = self.columns.len();
+        while !cells.is_empty() {
+            let mut rows = cells.start / width..cells.end.div_ceil(width);
+            if forward {
+                rows.end = rows.end.min(rows.start + FIND_BATCH_ROWS);
+            } else {
+                rows.start = rows.start.max(rows.end.saturating_sub(FIND_BATCH_ROWS));
+            }
+            let offset = rows.start * width;
+            self.evaluate_batch(predicates, rows, scratch);
+            // The cursor can split a row. Only visit cells in this part of the traversal.
+            let start = cells.start.max(offset);
+            let end = cells.end.min(offset + scratch.matched.len());
+            let mut hits = scratch.matched[start - offset..end - offset].iter();
+            let reached = |&hit: &bool| {
+                if !hit {
+                    return false;
+                }
+                *remaining -= 1;
+                *remaining == 0
+            };
+            let relative = if forward {
+                cells.start = end;
+                hits.position(reached)
+            } else {
+                cells.end = start;
+                hits.rposition(reached)
+            };
+            if let Some(relative) = relative {
+                let position = start + relative;
+                return Some(CellMatch {
+                    display_row: ViewRow((position / width) as u64),
+                    column: self.columns[position % width].0,
+                });
+            }
+        }
+        None
+    }
+
+    fn predicates(&self) -> Result<Vec<Option<Predicate<'_>>>> {
+        self.columns
+            .iter()
+            .map(|(_, array)| {
+                compile_find(array, &self.query, Some(&self.matcher)).map_err(FindError::from)
+            })
+            .collect()
+    }
+
+    /// Every predicate borrows the same window of source IDs in display order.
+    fn evaluate_batch(
+        &self,
+        predicates: &[Option<Predicate<'_>>],
+        display_rows: Range<usize>,
+        scratch: &mut FindScratch,
+    ) {
+        let window = self
+            .rows
+            .as_slice()
+            .window(display_rows.start, display_rows.end);
+        let n_rows = window.len();
+        let n_columns = self.columns.len();
+        scratch.matched.clear();
+        scratch.matched.resize(n_rows * n_columns, false);
+        scratch.column_hits.clear();
+        scratch.column_hits.resize(n_rows, false);
+        for (column, predicate) in predicates.iter().enumerate() {
+            if let Some(predicate) = predicate {
+                predicate.evaluate(window, &mut scratch.column_hits);
+            } else {
+                scratch.column_hits.fill(false);
+            }
+            for (row, hit) in scratch.column_hits.iter().copied().enumerate() {
+                scratch.matched[row * n_columns + column] = hit;
+            }
+        }
+    }
+
+    fn cell_position(&self, cursor: &CellMatch) -> Result<usize> {
+        let invalid_row = || crate::FindError::InvalidCursorRow {
+            row: cursor.display_row.0,
+            row_count: self.rows.len() as u64,
+        };
+        let row = usize::try_from(cursor.display_row.0).map_err(|_| invalid_row())?;
+        let column = self
+            .columns
+            .iter()
+            .position(|(column, _)| *column == cursor.column)
+            .ok_or_else(|| crate::FindError::InvalidCursorColumn {
+                column: cursor.column,
+            })?;
+        if row >= self.rows.len() {
+            return Err(invalid_row());
+        }
+        Ok(row * self.columns.len() + column)
+    }
+}
+
+#[cfg(test)]
+mod native_tests;
+#[cfg(test)]
+mod tests;

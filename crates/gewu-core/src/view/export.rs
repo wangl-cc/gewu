@@ -3,36 +3,30 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use super::OrderedView;
-use crate::{row_ids::RowIds, ColumnId, Export, FileType, Result};
+use crate::{ColumnId, Export, FileType, Result, file::export::ExportRows};
 
 impl OrderedView {
     /// Capture every row of this view and a column order for export without
     /// copying cells or row indices. The job stays valid when the current view
     /// changes. Nested columns are checked when writing, where
     /// [`crate::ExportOptions::nested_as_text`] decides whether they are allowed.
+    ///
+    /// Rejects a disabled format, an empty projection, and unknown or repeated columns.
     pub fn export(&self, columns: &[ColumnId], format: FileType) -> Result<Export> {
-        self.export_with_rows(self.rows.clone(), columns, format)
+        self.export_rows(
+            std::slice::from_ref(&(0..self.row_count())),
+            columns,
+            format,
+        )
     }
 
     /// Capture the display rows in `ranges`, in order, for export. Ranges are
-    /// clipped to the available rows; overlapping ranges repeat their rows.
+    /// clipped to the available rows. Overlapping ranges repeat their rows.
+    /// Shares the row order and stores only the clipped ranges. The same column and format
+    /// requirements as [`Self::export`] apply.
     pub fn export_rows(
         &self,
         ranges: &[std::ops::Range<u64>],
-        columns: &[ColumnId],
-        format: FileType,
-    ) -> Result<Export> {
-        let mut rows = Vec::new();
-        for range in ranges {
-            let count = u32::try_from(range.end.saturating_sub(range.start)).unwrap_or(u32::MAX);
-            rows.extend(self.row_window(range.start, count).iter_u32());
-        }
-        self.export_with_rows(RowIds::Selected(rows.into()), columns, format)
-    }
-
-    fn export_with_rows(
-        &self,
-        rows: RowIds,
         columns: &[ColumnId],
         format: FileType,
     ) -> Result<Export> {
@@ -57,13 +51,13 @@ impl OrderedView {
             })
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let indices = columns.iter().map(|c| c.index()).collect::<Vec<_>>();
-        let schema = Arc::new(self.dataset.schema.project(&indices)?);
+        let schema = Arc::new(self.filtered.dataset.schema().project(&indices)?);
         Ok(Export::new(
-            self.dataset.source_path.clone(),
+            self.filtered.dataset.source.clone(),
             schema,
             arrays,
             columns.to_vec(),
-            rows,
+            ExportRows::new(self.rows.clone(), ranges.iter().cloned()),
             format,
         ))
     }

@@ -13,7 +13,7 @@
 //! - Text, binary and nested arrays use Arrow's row format to discover distinct byte rows.
 //!
 //! Filter candidates are computed by the View layer. `Dictionary::matching_codes`
-//! supports filter generation without exposing the code space in the protocol.
+//! supports filter generation without exposing the code space to callers.
 //!
 //! The dictionary is a pure function of the column data and is lazily computed
 //! and cached by [`crate::column::Column`]. Columns with more than `MAX_DISTINCT_VALUES`
@@ -22,7 +22,10 @@
 use std::{collections::HashMap, sync::Arc};
 
 use arrow::{
-    array::{Array, ArrayRef, AsArray, BooleanBufferBuilder, UInt32Array},
+    array::{
+        Array, ArrayRef, AsArray, DictionaryArray, NullBufferBuilder, UInt32Array,
+        downcast_dictionary_array,
+    },
     buffer::{BooleanBuffer, NullBuffer},
     compute::take,
     datatypes::*,
@@ -30,7 +33,7 @@ use arrow::{
 };
 use rapidhash::RapidHashMap;
 
-use crate::execution::predicate::{with_nulls, Selector};
+use crate::execution::predicate::{Selector, with_nulls};
 
 type Result<T> = std::result::Result<T, crate::ColumnError>;
 
@@ -47,8 +50,6 @@ pub(crate) struct Dictionary {
     nulls: Option<NullBuffer>,
     /// Unique non-null values in sorted order.
     values: ArrayRef,
-    /// Formatted labels matching `values` 1:1, in sorted order.
-    labels: Vec<String>,
     /// Precomputed full-table counts, matching `values.len()` 1:1.
     all_counts: Vec<u64>,
 }
@@ -58,17 +59,15 @@ impl Dictionary {
         &self.values
     }
 
-    /// Select rows whose value code is matched (or, with `exclude`, unmatched);
-    /// null rows are selected by `include_nulls`.
+    /// Project matches over the distinct values back to rows, applying the null policy.
     pub(crate) fn matching_codes(
         self: &Arc<Self>,
         matched: &BooleanBuffer,
-        exclude: bool,
         include_nulls: bool,
     ) -> Selector<'static> {
         let mut allowed = [false; 256];
         for (code, hit) in matched.iter().enumerate() {
-            allowed[code] = hit != exclude;
+            allowed[code] = hit;
         }
         let dictionary = Arc::clone(self);
         Selector::new(Box::new(move |rows| {
@@ -88,7 +87,10 @@ impl Dictionary {
 
         use DataType::*;
         match array.data_type() {
-            Dictionary(..) => Self::from_dict_array(array),
+            Dictionary(..) => downcast_dictionary_array!(
+                array => Self::from_dict_array(array),
+                _ => unreachable!("matched Arrow dictionary")
+            ),
             Boolean => {
                 let array = array.as_boolean();
                 Self::from_canonical_array(array)
@@ -176,9 +178,10 @@ impl Dictionary {
         /// Rows converted to row format at a time, to bound memory.
         const CHUNK: usize = 64 * 1024;
 
-        let Ok(converter) = RowConverter::new(vec![SortField::new(array.data_type().clone())])
-        else {
-            return Ok(None);
+        let converter = match RowConverter::new(vec![SortField::new(array.data_type().clone())]) {
+            Ok(converter) => converter,
+            Err(arrow::error::ArrowError::NotYetImplemented(_)) => return Ok(None),
+            Err(error) => return Err(error.into()),
         };
         let nulls = array.nulls().cloned();
         let mut seen: HashMap<Box<[u8]>, u8> = HashMap::new();
@@ -224,90 +227,53 @@ impl Dictionary {
     /// `keys`/`values`, so no row hashing is needed: collect the referenced
     /// dictionary values, reuse [`Self::build`] on that small array, then
     /// walk the keys once to write the shared per-row code array.
-    fn from_dict_array(array: &ArrayRef) -> Result<Option<Self>> {
-        let dictionary = array.as_any_dictionary();
-        let keys = dictionary.keys();
-        let dictionary_values = dictionary.values().clone();
-        if dictionary_values.len() > MAX_DISTINCT_VALUES + 1 {
+    fn from_dict_array<K: ArrowDictionaryKeyType>(
+        array: &DictionaryArray<K>,
+    ) -> Result<Option<Self>> {
+        let values = array.values();
+        if values.len() > MAX_DISTINCT_VALUES + 1 {
             return Ok(None);
         }
 
-        let value_nulls = dictionary_values.logical_nulls();
-        let mut referenced: Vec<u32> = Vec::new();
-        let mut entry_slot = vec![u32::MAX; dictionary_values.len()];
-        if !scan_keys(keys, |key| {
-            let Some(entry) = key else {
-                return;
-            };
-            if value_nulls
-                .as_ref()
-                .is_some_and(|nulls| nulls.is_null(entry))
-            {
-                return;
-            }
-            let Some(slot) = entry_slot.get_mut(entry) else {
-                return;
-            };
-            if *slot == u32::MAX {
-                *slot = referenced.len() as u32;
-                referenced.push(entry as u32);
-            }
-        }) {
-            return Ok(None);
+        let mut used = vec![false; values.len()];
+        for entry in array.keys_iter().flatten() {
+            used[entry] = true;
         }
-
-        let referenced_values = take(
-            dictionary_values.as_ref(),
-            &UInt32Array::from(referenced),
-            None,
-        )?;
+        let referenced = UInt32Array::from_iter_values(
+            used.into_iter()
+                .enumerate()
+                .filter(|&(entry, used)| used && !crate::column::is_null_at(values.as_ref(), entry))
+                .map(|(entry, _)| entry as u32),
+        );
+        let referenced_values = take(values.as_ref(), &referenced, None)?;
         let Some(encoded) = Self::build(&referenced_values)? else {
             return Ok(None);
         };
 
-        let mut key_to_code = vec![u8::MAX; dictionary_values.len()];
-        for (entry, &slot) in entry_slot.iter().enumerate() {
-            if slot != u32::MAX {
-                key_to_code[entry] = encoded.codes[slot as usize];
-            }
+        let mut entry_codes = vec![None; values.len()];
+        for (&entry, code) in referenced.values().iter().zip(encoded.codes) {
+            entry_codes[entry as usize] = Some(code);
         }
 
-        let mut codes = Vec::with_capacity(array.len());
-        let mut buf = [0u64; 256];
-        let mut null_bits = BooleanBufferBuilder::new(array.len());
-        let mut has_null = false;
-
-        if !scan_keys(keys, |key| {
-            let code =
-                key.and_then(|entry| key_to_code.get(entry).copied().filter(|&c| c != u8::MAX));
-            match code {
-                Some(code) => {
-                    null_bits.append(true);
-                    buf[code as usize] += 1;
-                    codes.push(code);
+        let mut counts = vec![0; encoded.values.len()];
+        let mut nulls = NullBufferBuilder::new(array.len());
+        let codes = array
+            .keys_iter()
+            .map(|key| {
+                let code = key.and_then(|entry| entry_codes[entry]);
+                nulls.append(code.is_some());
+                if let Some(code) = code {
+                    counts[code as usize] += 1;
                 }
-                None => {
-                    null_bits.append(false);
-                    has_null = true;
-                    codes.push(0);
-                }
-            }
-        }) {
-            return Ok(None);
-        }
-
-        let nulls = if has_null {
-            Some(NullBuffer::new(null_bits.finish()))
-        } else {
-            None
-        };
-        let all_counts = buf[..encoded.values.len()].to_vec();
+                // Null rows carry a placeholder code; only the validity bit is read.
+                code.unwrap_or(0)
+            })
+            .collect();
         Ok(Some(Self {
             codes,
-            nulls,
+            nulls: nulls.finish(),
             values: encoded.values,
-            labels: encoded.labels,
-            all_counts,
+            all_counts: counts,
         }))
     }
 
@@ -319,13 +285,11 @@ impl Dictionary {
             codes: vec![0; len],
             nulls: (len > 0).then(|| NullBuffer::new_null(len)),
             values: array.slice(0, 0),
-            labels: Vec::new(),
             all_counts: Vec::new(),
         }
     }
 
-    /// Remap discovered codes and values into Arrow native sorted order,
-    /// generating precomputed string labels 1:1 with `values`.
+    /// Remap discovered codes and values into Arrow native sorted order.
     fn sort_and_remap(
         mut codes: Vec<u8>,
         nulls: Option<NullBuffer>,
@@ -334,17 +298,10 @@ impl Dictionary {
     ) -> Result<Option<Self>> {
         let len = values.len();
         if len <= 1 {
-            let labels = if len == 0 {
-                Vec::new()
-            } else {
-                let formatter = crate::format::formatter(values.as_ref())?;
-                vec![crate::format::cell(values.as_ref(), &formatter, 0).unwrap_or_default()]
-            };
             return Ok(Some(Self {
                 codes,
                 nulls,
                 values,
-                labels,
                 all_counts,
             }));
         }
@@ -355,15 +312,6 @@ impl Dictionary {
             return Ok(None);
         };
         let sorted_values = arrow::compute::take(&values, &sort_indices, None)?;
-        let labels = {
-            let formatter = crate::format::formatter(sorted_values.as_ref())?;
-            (0..sorted_values.len())
-                .map(|i| {
-                    crate::format::cell(sorted_values.as_ref(), &formatter, i).unwrap_or_default()
-                })
-                .collect()
-        };
-
         let mut remap = [0u8; 256];
         for (sorted_rank, &orig_code) in sort_indices.values().iter().enumerate() {
             remap[orig_code as usize] = sorted_rank as u8;
@@ -389,18 +337,12 @@ impl Dictionary {
             codes,
             nulls,
             values: sorted_values,
-            labels,
             all_counts: sorted_all_counts,
         }))
     }
 }
 
 impl Dictionary {
-    #[inline]
-    pub(crate) fn labels(&self) -> &[String] {
-        &self.labels
-    }
-
     #[inline]
     pub(crate) fn null_count(&self) -> u64 {
         self.nulls.as_ref().map_or(0, |n| n.null_count() as u64)
@@ -433,34 +375,6 @@ impl Dictionary {
     pub(crate) fn all_counts(&self) -> &[u64] {
         &self.all_counts
     }
-}
-
-/// Visit every key of a native Dictionary array; `None` for a null key.
-/// Returns false if the key type is not an Arrow dictionary index type.
-fn scan_keys(keys: &dyn Array, mut f: impl FnMut(Option<usize>)) -> bool {
-    macro_rules! visit {
-        ($array:expr) => {{
-            for row in 0..$array.len() {
-                f(if $array.is_null(row) {
-                    None
-                } else {
-                    Some($array.value(row) as usize)
-                });
-            }
-        }};
-    }
-    match keys.data_type() {
-        DataType::Int8 => visit!(keys.as_primitive::<Int8Type>()),
-        DataType::Int16 => visit!(keys.as_primitive::<Int16Type>()),
-        DataType::Int32 => visit!(keys.as_primitive::<Int32Type>()),
-        DataType::Int64 => visit!(keys.as_primitive::<Int64Type>()),
-        DataType::UInt8 => visit!(keys.as_primitive::<UInt8Type>()),
-        DataType::UInt16 => visit!(keys.as_primitive::<UInt16Type>()),
-        DataType::UInt32 => visit!(keys.as_primitive::<UInt32Type>()),
-        DataType::UInt64 => visit!(keys.as_primitive::<UInt64Type>()),
-        _ => return false,
-    }
-    true
 }
 
 #[cfg(test)]

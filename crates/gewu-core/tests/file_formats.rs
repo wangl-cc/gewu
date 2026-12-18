@@ -1,3 +1,7 @@
+#[cfg(any(feature = "csv", feature = "xlsx"))]
+#[path = "common/display.rs"]
+mod display;
+
 use std::fs;
 
 use gewu_core::{Error, FileType, OpenOptions};
@@ -37,7 +41,7 @@ fn feature_availability_matches_open_errors() {
     }
 }
 
-#[cfg(any(feature = "csv", feature = "xlsx"))]
+#[cfg(any(feature = "csv", feature = "xlsx", feature = "parquet"))]
 fn assert_disabled_exports(doc: &std::sync::Arc<gewu_core::Dataset>) {
     for format in [
         FileType::Parquet,
@@ -53,6 +57,117 @@ fn assert_disabled_exports(doc: &std::sync::Arc<gewu_core::Dataset>) {
                 Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
             ));
         }
+    }
+}
+
+#[cfg(feature = "parquet")]
+mod parquet {
+    use std::sync::Arc;
+
+    use ::parquet::arrow::ArrowWriter;
+    use arrow::array::{ArrayRef, Int32Array, RecordBatch};
+    use gewu_core::{ColumnId, Dataset, FileType, Filter, ViewRow};
+
+    fn open_batch(batch: &RecordBatch, suffix: &str) -> Arc<Dataset> {
+        let file = tempfile::Builder::new().suffix(suffix).tempfile().unwrap();
+        let mut writer =
+            ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
+        writer.write(batch).unwrap();
+        writer.close().unwrap();
+        Arc::new(Dataset::open(file.path()).unwrap())
+    }
+
+    #[test]
+    fn detects_extensionless_parquet_and_preserves_row_order() {
+        let values: ArrayRef = Arc::new(Int32Array::from_iter_values(0..140_000));
+        let batch = RecordBatch::try_from_iter([("id", values)]).unwrap();
+        let dataset = open_batch(&batch, "");
+        assert_eq!(dataset.format(), FileType::Parquet);
+        super::assert_disabled_exports(&dataset);
+        assert_eq!(dataset.n_rows(), 140_000);
+        let id = dataset.column_id("id").unwrap();
+        let view = dataset.unfiltered().unsorted();
+        let mut rows = view.reader(id).unwrap();
+        assert_eq!(rows.text(ViewRow(139_998)).unwrap(), Some("139998"));
+        assert_eq!(rows.text(ViewRow(139_999)).unwrap(), Some("139999"));
+    }
+
+    #[test]
+    fn reads_dictionary_booleans_including_nested_fields_without_losing_other_arrow_types() {
+        use arrow::{
+            array::{Array, BooleanArray, DictionaryArray, StructArray, TimestampMillisecondArray},
+            datatypes::{DataType, Field, Int32Type},
+        };
+        let flags: ArrayRef = Arc::new(DictionaryArray::<Int32Type>::new(
+            Int32Array::from(vec![Some(1), None, Some(0)]),
+            Arc::new(BooleanArray::from(vec![false, true])),
+        ));
+        let nested = StructArray::from(vec![(
+            Arc::new(Field::new("flag", flags.data_type().clone(), true)),
+            flags.clone(),
+        )]);
+        let times: ArrayRef = Arc::new(
+            TimestampMillisecondArray::from(vec![0, 1, 2]).with_timezone("America/New_York"),
+        );
+        let batch = RecordBatch::try_from_iter([
+            ("flag", flags),
+            ("nested", Arc::new(nested) as ArrayRef),
+            ("time", times.clone()),
+        ])
+        .unwrap();
+        let dataset = open_batch(&batch, ".parquet");
+        assert_eq!(dataset.schema().field(2).data_type(), times.data_type());
+        let DataType::Struct(fields) = dataset.schema().field(1).data_type() else {
+            panic!()
+        };
+        assert_eq!(fields[0].data_type(), &DataType::Boolean);
+        let view = dataset.unfiltered().unsorted();
+        let mut column = view.reader(dataset.column_id("flag").unwrap()).unwrap();
+        assert_eq!(column.text(ViewRow(0)).unwrap(), Some("true"));
+        assert_eq!(column.text(ViewRow(1)).unwrap(), None);
+        assert_eq!(column.text(ViewRow(2)).unwrap(), Some("false"));
+    }
+
+    #[test]
+    fn parquet_schema_nullability_is_independent_of_cell_values() {
+        use arrow::{
+            array::NullArray,
+            datatypes::{DataType, Field, Schema},
+        };
+
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("optional", DataType::Int32, true),
+            Field::new("missing", DataType::Null, true),
+            Field::new("required", DataType::Int32, false),
+        ]));
+        let batch = RecordBatch::try_new(schema, vec![
+            Arc::new(Int32Array::from(vec![42])),
+            Arc::new(NullArray::new(1)),
+            Arc::new(Int32Array::from(vec![42])),
+        ])
+        .unwrap();
+        let dataset = open_batch(&batch, ".parquet");
+        let columns = dataset.column_infos();
+        assert!(columns[0].nullable);
+        assert!(!columns[2].nullable);
+        let rows = dataset.unfiltered();
+        assert_eq!(rows.count_nulls(ColumnId::from_raw(0)).unwrap(), 0);
+        let missing = ColumnId::from_raw(1);
+        let choices = rows.filter_choices(missing).unwrap();
+        assert!(choices.values.is_none());
+        assert_eq!(choices.null_count, 1);
+        let view = rows.unsorted();
+        assert_eq!(
+            view.reader(missing).unwrap().text(ViewRow(0)).unwrap(),
+            None
+        );
+        assert_eq!(
+            view.exact_filter_for_cell(missing, ViewRow(0))
+                .unwrap()
+                .unwrap()
+                .filter,
+            Filter::OnlyNulls
+        );
     }
 }
 
@@ -72,7 +187,7 @@ mod delimited {
             let doc = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(doc.info().row_count, 1);
+            assert_eq!(doc.n_rows(), 1);
             assert_eq!(doc.column_id("PAR1_id"), Some(ColumnId::from_raw(0)));
         }
     }
@@ -87,15 +202,13 @@ mod delimited {
             .unwrap();
         assert_eq!(doc.schema().field(0).data_type(), &DataType::Utf8);
         assert_eq!(doc.schema().field(1).data_type(), &DataType::Float64);
-        let segment = doc
-            .unfiltered()
-            .unsorted()
-            .format_column(ColumnId::from_raw(0), 0, 2)
-            .unwrap();
-        assert_eq!([segment.cell(0), segment.cell(1)], [
-            Some("9007199254740993"),
-            Some("1.5")
-        ]);
+        let view = doc.unfiltered().unsorted();
+        let mut reader = view.reader(ColumnId::from_raw(0)).unwrap();
+        assert_eq!(
+            reader.text(gewu_core::ViewRow(0)).unwrap(),
+            Some("9007199254740993")
+        );
+        assert_eq!(reader.text(gewu_core::ViewRow(1)).unwrap(), Some("1.5"));
     }
 
     #[test]
@@ -105,7 +218,9 @@ mod delimited {
             [("csv", ',', FileType::Csv), ("tsv", '\t', FileType::Tsv)]
         {
             let path = directory.path().join(format!("source.{extension}"));
-            let text = format!("7{delimiter}true{delimiter}1.25{delimiter}\"雪{delimiter}\"\"quoted\"\"\nline\"\n8{delimiter}false{delimiter}{delimiter}plain\n");
+            let text = format!(
+                "7{delimiter}true{delimiter}1.25{delimiter}\"雪{delimiter}\"\"quoted\"\"\nline\"\n8{delimiter}false{delimiter}{delimiter}plain\n"
+            );
             fs::write(&path, text).unwrap();
             let doc = gewu_core::Dataset::open_with_options(&path, &OpenOptions {
                 has_header: false,
@@ -113,24 +228,28 @@ mod delimited {
             })
             .map(std::sync::Arc::new)
             .unwrap();
-            assert_eq!(doc.info().format, format);
-            assert_eq!(doc.info().metadata, FileMetadata::Delimited);
-            assert_eq!(doc.info().row_count, 2);
+            assert_eq!(doc.format(), format);
+            assert_eq!(doc.metadata(), &FileMetadata::Delimited);
+            assert_eq!(doc.n_rows(), 2);
             assert_eq!(doc.schema().field(0).data_type(), &DataType::Int64);
             assert_eq!(doc.schema().field(1).data_type(), &DataType::Boolean);
             assert_eq!(doc.schema().field(2).data_type(), &DataType::Float64);
             let view = doc.unfiltered().unsorted();
-            let rows: Vec<_> = (0..4)
-                .map(|c| view.format_column(ColumnId::from_raw(c), 0, 2).unwrap())
-                .collect();
-            assert_eq!(rows[0].cell(0), Some("7"));
-            assert_eq!(rows[1].cell(0), Some("true"));
-            assert_eq!(rows[2].cell(0), Some("1.25"));
+            let cell = |c, row| {
+                view.reader(ColumnId::from_raw(c))
+                    .unwrap()
+                    .text(gewu_core::ViewRow(row))
+                    .unwrap()
+                    .map(str::to_owned)
+            };
+            assert_eq!(cell(0, 0).as_deref(), Some("7"));
+            assert_eq!(cell(1, 0).as_deref(), Some("true"));
+            assert_eq!(cell(2, 0).as_deref(), Some("1.25"));
             assert_eq!(
-                rows[3].cell(0),
+                cell(3, 0).as_deref(),
                 Some(format!("雪{delimiter}\"quoted\"\nline").as_str())
             );
-            assert_eq!(rows[2].cell(1), None);
+            assert_eq!(cell(2, 1).as_deref(), None);
             assert_disabled_exports(&doc);
         }
     }
@@ -149,14 +268,14 @@ mod delimited {
             .map(std::sync::Arc::new)
             .unwrap();
         assert_eq!(doc.schema().field(0).data_type(), &DataType::Utf8);
-        assert_eq!(doc.info().row_count, 70_001);
-        let rows = doc
-            .unfiltered()
-            .unsorted()
-            .format_column(ColumnId::from_raw(0), 69_999, 2)
-            .unwrap();
-        assert_eq!(rows.cell(0), Some("1"));
-        assert_eq!(rows.cell(1), Some("late text"));
+        assert_eq!(doc.n_rows(), 70_001);
+        let view = doc.unfiltered().unsorted();
+        let mut reader = view.reader(ColumnId::from_raw(0)).unwrap();
+        assert_eq!(reader.text(gewu_core::ViewRow(69_999)).unwrap(), Some("1"));
+        assert_eq!(
+            reader.text(gewu_core::ViewRow(70_000)).unwrap(),
+            Some("late text")
+        );
     }
 
     #[test]
@@ -175,9 +294,9 @@ mod delimited {
         let doc = gewu_core::Dataset::open_with_options(&path, &options)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(doc.info().format, FileType::Tsv);
+        assert_eq!(doc.format(), FileType::Tsv);
         assert_eq!(doc.column_id("label"), Some(ColumnId::from_raw(1)));
-        assert_eq!(doc.info().row_count, 1);
+        assert_eq!(doc.n_rows(), 1);
         assert!(matches!(
             gewu_core::Dataset::open_with_options(&path, &OpenOptions {
                 sheet: Some("Sheet1".into()),
@@ -226,15 +345,12 @@ mod delimited {
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(reloaded.info().row_count, 2);
+            assert_eq!(reloaded.n_rows(), 2);
             assert_eq!(reloaded.schema().field(0).name(), "label");
             assert_eq!(reloaded.schema().field(1).name(), "id");
             let reloaded = reloaded.unfiltered().unsorted();
             for (exported, original) in [(c0, c1), (c1, c0)] {
-                assert_eq!(
-                    reloaded.format_column(exported, 0, 2).unwrap(),
-                    doc.format_column(original, 0, 2).unwrap()
-                );
+                crate::display::assert_same_column(&reloaded, exported, &doc, original);
             }
         }
         let empty = dataset
@@ -254,7 +370,7 @@ mod delimited {
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
-            assert_eq!(reloaded.info().row_count, 0);
+            assert_eq!(reloaded.n_rows(), 0);
             assert_eq!(reloaded.schema().field(0).name(), "label");
             assert_eq!(reloaded.schema().field(1).name(), "id");
         }
@@ -329,9 +445,9 @@ mod xlsx {
             .map(std::sync::Arc::new)
             .unwrap();
         let (c0, c1) = (ColumnId::from_raw(0), ColumnId::from_raw(1));
-        assert_eq!(doc.info().format, FileType::Xlsx);
-        assert_eq!(doc.info().row_count, 2);
-        assert_eq!(doc.info().metadata, FileMetadata::Xlsx {
+        assert_eq!(doc.format(), FileType::Xlsx);
+        assert_eq!(doc.n_rows(), 2);
+        assert_eq!(doc.metadata(), &FileMetadata::Xlsx {
             sheet: "数据".into(),
             sheets: vec!["数据".into(), "Raw".into()]
         });
@@ -340,9 +456,10 @@ mod xlsx {
         assert_eq!(
             doc.unfiltered()
                 .unsorted()
-                .format_column(c1, 0, 1)
+                .reader(c1)
                 .unwrap()
-                .cell(0),
+                .text(gewu_core::ViewRow(0))
+                .unwrap(),
             Some("雪\nline")
         );
         assert_disabled_exports(&doc);
@@ -354,18 +471,19 @@ mod xlsx {
         let raw = gewu_core::Dataset::open_with_options(&path, &options)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(raw.info().row_count, 2);
+        assert_eq!(raw.n_rows(), 2);
         assert_eq!(raw.schema().field(0).name(), "column_1");
         let view = raw.unfiltered().unsorted();
-        let (first, second) = (
-            view.format_column(c0, 0, 2).unwrap(),
-            view.format_column(c1, 0, 2).unwrap(),
-        );
-        assert_eq!(
-            [first.cell(0), second.cell(0), first.cell(1), second.cell(1)],
-            ["10.0", "20.0", "30.0", "40.0"].map(Some)
-        );
-        assert_eq!(raw.info().metadata, FileMetadata::Xlsx {
+        for (id, values) in [(c0, ["10.0", "30.0"]), (c1, ["20.0", "40.0"])] {
+            let mut reader = view.reader(id).unwrap();
+            for (row, value) in values.into_iter().enumerate() {
+                assert_eq!(
+                    reader.text(gewu_core::ViewRow(row as u64)).unwrap(),
+                    Some(value)
+                );
+            }
+        }
+        assert_eq!(raw.metadata(), &FileMetadata::Xlsx {
             sheet: "Raw".into(),
             sheets: vec!["数据".into(), "Raw".into()]
         });
@@ -375,7 +493,7 @@ mod xlsx {
         })
         .map(std::sync::Arc::new)
         .unwrap();
-        assert_eq!(header.info().row_count, 1);
+        assert_eq!(header.n_rows(), 1);
         assert_eq!(header.schema().field(0).name(), "10");
         assert!(matches!(
             gewu_core::Dataset::open_with_options(path, &OpenOptions {
@@ -417,10 +535,7 @@ mod xlsx {
             .unwrap();
         let reloaded = reloaded.unfiltered().unsorted();
         for (exported, original) in [(c0, c1), (c1, c2)] {
-            assert_eq!(
-                reloaded.format_column(exported, 0, 2).unwrap(),
-                doc.format_column(original, 0, 2).unwrap()
-            );
+            crate::display::assert_same_column(&reloaded, exported, &doc, original);
         }
         let empty = dataset
             .filter(&[ColumnFilter {
@@ -437,7 +552,7 @@ mod xlsx {
         let reloaded = gewu_core::Dataset::open(destination)
             .map(std::sync::Arc::new)
             .unwrap();
-        assert_eq!(reloaded.info().row_count, 0);
+        assert_eq!(reloaded.n_rows(), 0);
         assert_eq!(reloaded.schema().field(0).name(), "label");
         assert_eq!(reloaded.schema().field(1).name(), "enabled");
     }
@@ -457,21 +572,81 @@ mod xlsx {
         fs::write(&destination, "keep me").unwrap();
         let export = doc.export(&[c0], FileType::Xlsx).unwrap();
         export.cancel();
-        assert!(matches!(export.write(&destination), Err(Error::Cancelled)));
+        assert!(matches!(
+            export.write(&destination),
+            Err(Error::Export(gewu_core::ExportError::Cancelled))
+        ));
         assert_eq!(fs::read_to_string(destination).unwrap(), "keep me");
         let destination = directory.path().join("directory.xlsx");
         fs::create_dir(&destination).unwrap();
         fs::write(destination.join("keep"), "existing data").unwrap();
         let export = doc.export(&[c0], FileType::Xlsx).unwrap();
-        assert!(matches!(export.write(&destination), Err(Error::Io { .. })));
+        assert!(matches!(
+            export.write(&destination),
+            Err(Error::Export(gewu_core::ExportError::Io(_)))
+        ));
         assert_eq!(
             fs::read_to_string(destination.join("keep")).unwrap(),
             "existing data"
         );
-        assert!(fs::read_dir(directory.path()).unwrap().all(|entry| !entry
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with(".gewu-export-")));
+        assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
+            !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".gewu-export-")
+        }));
+    }
+}
+
+#[test]
+fn a_path_names_its_format_by_extension_regardless_of_case() {
+    use std::path::Path;
+    for format in [
+        FileType::Parquet,
+        FileType::Csv,
+        FileType::Tsv,
+        FileType::Xlsx,
+    ] {
+        let lower = format!("table.{}", format.extension());
+        let upper = format!("table.{}", format.extension().to_uppercase());
+        assert_eq!(FileType::from_path(Path::new(&lower)), Some(format));
+        assert_eq!(FileType::from_path(Path::new(&upper)), Some(format));
+    }
+    for unnamed in ["table", "table.txt", "csv", ".parquet"] {
+        assert_eq!(FileType::from_path(Path::new(unnamed)), None, "{unnamed}");
+    }
+    let header: Vec<_> = [
+        FileType::Parquet,
+        FileType::Csv,
+        FileType::Tsv,
+        FileType::Xlsx,
+    ]
+    .map(|format| (format.has_header_choice(), format.has_worksheets()))
+    .into();
+    assert_eq!(header, [
+        (false, false),
+        (true, false),
+        (true, false),
+        (true, true)
+    ]);
+}
+
+#[test]
+fn unreadable_contents_are_decode_failures_of_their_format() {
+    let directory = tempfile::tempdir().unwrap();
+    for format in [FileType::Parquet, FileType::Xlsx]
+        .into_iter()
+        .filter(|f| f.is_enabled())
+    {
+        let path = directory
+            .path()
+            .join(format!("damaged.{}", format.extension()));
+        fs::write(&path, "not a table").unwrap();
+        let decode = |result: Result<_, Error>| matches!(result, Err(Error::File(gewu_core::FileError::Decode { format: f, .. })) if f == format);
+        assert!(decode(gewu_core::Dataset::open(&path).map(|_| ())));
+        if format == FileType::Xlsx {
+            assert!(decode(gewu_core::xlsx_sheet_names(&path).map(|_| ())));
+        }
     }
 }

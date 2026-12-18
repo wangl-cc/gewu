@@ -1,8 +1,8 @@
 //! Integer queries and prepared endpoints over native integer arrays.
 
-use arrow::array::{downcast_integer_array, ArrayRef};
+use arrow::array::{ArrayRef, downcast_integer_array};
 
-use super::decimal::{native_range, Endpoint, Literal};
+use super::decimal::{Endpoint, Literal, native_range};
 use crate::execution::predicate::Predicate;
 
 pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a>> {
