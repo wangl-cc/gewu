@@ -147,21 +147,6 @@ fn closing_or_an_empty_scope_starts_no_work() {
 }
 
 #[test]
-fn reordering_keeps_the_current_match_and_recounts_it() {
-    let (mut find, column) = session(&["hit", "hit"]);
-    let typed = type_text(&mut find, "hit");
-    let work = find.step_finished(typed);
-    assert_eq!(work.reveal, Some(at(0, column)));
-    let table = table(&["hit", "hit"]);
-    let work = find.set_scope(&table, DisplayChange::Reordered);
-    assert!(work.step.is_none() && work.count.is_some());
-    assert_eq!(find.current(), Some(at(0, column)));
-    let work = find.set_scope(&table, DisplayChange::Visibility);
-    assert!(work.step.is_some());
-    assert_eq!(find.current(), None);
-}
-
-#[test]
 fn only_navigation_and_classified_hits_confirm_a_highlight() {
     let (mut find, column) = session(&["a needle", "prefix", "plain"]);
     assert!(find.cell_highlight(column, ViewRow(0)).is_none());

@@ -1,4 +1,4 @@
-use gewu_app::{AppliedView, ColumnEdit, SortEdit, TableSession, TableTransition};
+use gewu_app::ColumnEdit;
 
 use super::*;
 use crate::table::{
@@ -9,31 +9,21 @@ use crate::table::{
 
 #[test]
 fn complete_reads_follow_the_current_order_even_before_paint() {
-    let mut session = TableSession::new(AppliedView::new(Arc::new(workflow_dataset())));
-    let ids = session.snapshot().columns().ids();
+    let data = Arc::new(workflow_dataset());
+    let rows = data.unfiltered();
+    let group = data.column_id("group").unwrap();
     let cache = DisplayCache::default();
-    let read = |s: &TableSession, row| {
-        cache.complete(
-            s.snapshot().applied().view(),
-            ids[0],
-            gewu_core::ViewRow(row),
-        )
-    };
-    assert_eq!(read(&session, 1).unwrap(), CellValue::Text("drop".into()));
-    assert!(read(&session, 200).is_err());
-    let sort = gewu_core::ColumnSort {
-        column: ids[1],
-        descending: true,
-    };
-    let TableTransition::Start(job) = session.edit_sort(SortEdit::SetDirection(sort)) else {
-        panic!()
-    };
-    assert!(matches!(
-        session.finish(job.run()),
-        TableTransition::Publish(_)
-    ));
-    assert_eq!(session.snapshot().applied().query().sorts(), [sort]);
-    assert_eq!(read(&session, 0).unwrap(), CellValue::Text("drop".into()));
+    let read = |view: &OrderedView, row| cache.complete(view, group, gewu_core::ViewRow(row));
+    let original = rows.unsorted();
+    assert_eq!(read(&original, 1).unwrap(), CellValue::Text("drop".into()));
+    assert!(read(&original, 200).is_err());
+    let sorted = rows
+        .sort(&[gewu_core::ColumnSort {
+            column: data.column_id("score").unwrap(),
+            descending: true,
+        }])
+        .unwrap();
+    assert_eq!(read(&sorted, 0).unwrap(), CellValue::Text("drop".into()));
 }
 
 #[test]

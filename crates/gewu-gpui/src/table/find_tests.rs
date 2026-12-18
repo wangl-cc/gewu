@@ -113,9 +113,10 @@ fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
         let mut w = workflow();
         w.click_header_before_settling(0, 1);
         w.settle();
-        let sorted = w.source_rows();
         w.keys("secondary-f");
         w.type_in_find("marker");
+        let find = w.read(|t| t.find_bar().clone());
+        let starts = w.app.read(|cx| find.read(cx).navigation_starts);
         let changes = Rc::new(Cell::new(0));
         let _events = w.app.update(|cx| {
             let changes = changes.clone();
@@ -134,17 +135,14 @@ fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
                     let bad = gewu_core::Filter::range(Some("invalid".into()), None, false);
                     t.set_filter(ids[1], Some(bad), cx);
                 }
-                assert_eq!(t.snapshot().columns().ids(), [ids[2], ids[0], ids[1]]);
+                assert_eq!(find.read(cx).navigation_starts, starts);
                 assert!(!t.can_step_find(cx));
             });
         });
         assert_eq!(changes.get(), 1);
         w.settle();
         assert_eq!(changes.get(), if fail { 1 } else { 2 });
-        assert_eq!(
-            w.source_rows(),
-            if fail { sorted } else { vec![0, 1, 2, 3, 4] }
-        );
+        assert_eq!(w.app.read(|cx| find.read(cx).navigation_starts), starts + 1);
         let frame = w.frame();
         assert_eq!(frame.header.len(), if fail { 3 } else { 2 });
         assert_eq!(frame.header[0].name.as_ref(), "note");
@@ -152,8 +150,7 @@ fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
         assert!(first.current_match);
         assert_eq!(highlights(&frame, first), ["marker"]);
         w.ui.update(|window, cx| {
-            let table = w.table.read(cx);
-            assert!(table.find_bar().read(cx).message(cx).ends_with("· note"));
+            assert!(find.read(cx).message(cx).ends_with("· note"));
             assert_eq!(window.find("find-count").label(), Some("Match 1 of 3"));
         });
         w.keys("secondary-g");

@@ -114,7 +114,7 @@ fn open_filter_editor(
 
 #[test]
 fn pending_panel_reads_do_not_retain_a_replaced_sort_order() {
-    use gewu_app::{SortEdit, TableSession, TableTransition};
+    use gewu_app::{SortEdit, TableQuery, TableSession};
     use gewu_core::ColumnSort;
 
     use super::Inspector;
@@ -126,31 +126,21 @@ fn pending_panel_reads_do_not_retain_a_replaced_sort_order() {
     });
     let mut ui = VisualTestContext::from_window(handle, &app);
     let panels = ui.update(|window, cx| {
-        let mut table = TableSession::new(dataset());
-        let score = table.snapshot().columns().schema()[1].clone();
-        let TableTransition::Start(sort) = table.edit_sort(SortEdit::SetDirection(ColumnSort {
+        let table = TableSession::new(dataset());
+        let current = table.snapshot();
+        let score = current.columns().schema()[1].clone();
+        let mut query = TableQuery::default();
+        query.edit_sort(SortEdit::SetDirection(ColumnSort {
             column: score.id,
             descending: true,
-        })) else {
-            panic!()
-        };
-        assert!(matches!(
-            table.finish(sort.run()),
-            TableTransition::Publish(_)
-        ));
-        let snapshot = table.snapshot();
+        }));
+        let sorted = TableSession::new(current.applied().applying(Arc::new(query)).unwrap());
+        let snapshot = sorted.snapshot();
         let old = Arc::downgrade(snapshot.applied().view());
         let inspector = cx.new(|cx| Inspector::new(snapshot, cx));
         let editor = cx.new(|cx| FilterEditor::new(snapshot.applied(), score, None, window, cx));
         // Deliver a sort-only update before either panel's queued task can run.
-        let TableTransition::Start(clear) = table.edit_sort(SortEdit::Clear) else {
-            panic!()
-        };
-        assert!(matches!(
-            table.finish(clear.run()),
-            TableTransition::Publish(_)
-        ));
-        let current = table.snapshot();
+        drop(sorted);
         inspector.update(cx, |p, cx| p.set_context(current, cx));
         editor.update(cx, |p, cx| p.set_snapshot(current.applied(), cx));
         assert!(

@@ -27,6 +27,8 @@ pub(crate) struct FindController {
     _subscription: Subscription,
     session: FindSession,
     navigation: Option<Task<()>>,
+    #[cfg(test)]
+    navigation_starts: usize,
     count: Option<Task<()>>,
     reading: Option<Task<()>>,
 }
@@ -67,6 +69,8 @@ impl FindController {
             _subscription: subscription,
             session: FindSession::new(snapshot),
             navigation: None,
+            #[cfg(test)]
+            navigation_starts: 0,
             count: None,
             reading: None,
         }
@@ -147,6 +151,10 @@ impl FindController {
             cx.emit(FindEvent::Reveal(hit));
         }
         if let Some(job) = work.step {
+            #[cfg(test)]
+            {
+                self.navigation_starts += 1;
+            }
             self.navigation = Some(cx.spawn(async move |this, cx| {
                 if job.debounce {
                     cx.background_executor().timer(TYPING_DELAY).await;
