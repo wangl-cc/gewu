@@ -39,7 +39,7 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
                 .collect();
             assert!(matches!(
                 table.edit_columns(ColumnEdit::Hide(scatter)),
-                TableTransition::Columns(_)
+                TableTransition::Publish(_)
             ));
             p.set_context(table.snapshot(), cx)
         });

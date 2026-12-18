@@ -3,7 +3,7 @@ use std::{io::Write, sync::Arc};
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
 use super::{CellHighlight, FindSession, FindStatus, Highlights, MatchCount};
-use crate::{AppliedView, ColumnChange, ColumnEdit, DisplayChange, TableSession, TableTransition};
+use crate::{AppliedView, ColumnEdit, DisplayChange, TableSession, TableTransition};
 
 fn table(values: &[&str]) -> TableSession {
     let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
@@ -138,15 +138,11 @@ fn closing_or_an_empty_scope_starts_no_work() {
     find.open();
     let mut table = table(&["hit"]);
     let column = table.snapshot().columns().schema()[0].id;
-    let TableTransition::Columns(change) = table.edit_columns(ColumnEdit::Hide([column].into()))
+    let TableTransition::Publish(change) = table.edit_columns(ColumnEdit::Hide([column].into()))
     else {
         panic!()
     };
-    assert!(
-        find.set_scope(&table, DisplayChange::Columns(change))
-            .step
-            .is_none()
-    );
+    assert!(find.set_scope(&table, change).step.is_none());
     assert!(!find.can_navigate());
 }
 
@@ -157,10 +153,10 @@ fn reordering_keeps_the_current_match_and_recounts_it() {
     let work = find.step_finished(typed);
     assert_eq!(work.reveal, Some(at(0, column)));
     let table = table(&["hit", "hit"]);
-    let work = find.set_scope(&table, DisplayChange::Columns(ColumnChange::Reordered));
+    let work = find.set_scope(&table, DisplayChange::Reordered);
     assert!(work.step.is_none() && work.count.is_some());
     assert_eq!(find.current(), Some(at(0, column)));
-    let work = find.set_scope(&table, DisplayChange::Columns(ColumnChange::Visibility));
+    let work = find.set_scope(&table, DisplayChange::Visibility);
     assert!(work.step.is_some());
     assert_eq!(find.current(), None);
 }
@@ -211,11 +207,9 @@ fn highlights_stop_at_a_shorter_view_before_the_next_viewport_arrives() {
     find.set_text("hit");
     find.set_viewport(128..150, vec![column]);
     assert!(
-        find.set_scope(&shorter, DisplayChange::Rows {
-            columns_hidden: false
-        })
-        .highlight
-        .is_none()
+        find.set_scope(&shorter, DisplayChange::Rows)
+            .highlight
+            .is_none()
     );
 
     let job = find.set_viewport(0..150, vec![column]).highlight.unwrap();

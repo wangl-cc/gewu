@@ -30,7 +30,7 @@ fn complete_reads_follow_the_current_order_even_before_paint() {
     };
     assert!(matches!(
         session.finish(job.run()),
-        TableTransition::Settled(_)
+        TableTransition::Publish(_)
     ));
     assert_eq!(session.snapshot().applied().query().sorts(), [sort]);
     assert_eq!(read(&session, 0).unwrap(), CellValue::Text("drop".into()));

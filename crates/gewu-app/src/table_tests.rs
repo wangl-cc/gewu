@@ -13,13 +13,6 @@ fn setup() -> (TableSession, ColumnId) {
     (TableSession::new(AppliedView::new(dataset)), score)
 }
 
-const ROWS: DisplayChange = DisplayChange::Rows {
-    columns_hidden: false,
-};
-const ROWS_AND_HIDE: DisplayChange = DisplayChange::Rows {
-    columns_hidden: true,
-};
-
 fn start(change: TableTransition) -> QueryJob {
     let TableTransition::Start(job) = change else {
         panic!("expected a query to start")
@@ -58,7 +51,7 @@ fn filter_order_does_not_schedule_work_or_replace_the_displayed_view() {
     ));
     assert!(matches!(
         session.finish(first),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     let displayed = session.snapshot().applied().view().clone();
     assert!(matches!(
@@ -89,7 +82,7 @@ fn obsolete_failure_runs_only_the_latest_edit() {
     assert!(session.error().is_none());
     assert!(matches!(
         session.finish(latest.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(
         session
@@ -115,7 +108,7 @@ fn reverting_an_active_sort_discards_its_result_without_another_job() {
     ));
     assert!(matches!(
         session.finish(first),
-        TableTransition::Settled(DisplayChange::Unchanged)
+        TableTransition::Publish(DisplayChange::Unchanged)
     ));
     assert!(Arc::ptr_eq(session.snapshot().applied().view(), &original));
     assert!(session.requested().sorts().is_empty());
@@ -128,13 +121,13 @@ fn a_failed_edit_restores_the_last_successful_query_and_allows_retry() {
     let first = start(session.edit(sort(score, false)));
     assert!(matches!(
         session.finish(first.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     let original = session.snapshot().applied().view().clone();
     let invalid = start(session.edit(sort(ColumnId::from_raw(99), false)));
     assert!(matches!(
         session.finish(invalid.run()),
-        TableTransition::Settled(DisplayChange::Unchanged)
+        TableTransition::Publish(DisplayChange::Unchanged)
     ));
     assert!(session.error().is_some());
     assert!(Arc::ptr_eq(session.snapshot().applied().view(), &original));
@@ -143,7 +136,7 @@ fn a_failed_edit_restores_the_last_successful_query_and_allows_retry() {
     assert!(session.error().is_none());
     assert!(matches!(
         session.finish(retry.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(
         session
@@ -170,7 +163,7 @@ fn another_sessions_result_leaves_the_active_job_running() {
     assert!(session.is_running());
     assert!(matches!(
         session.finish(job.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
 }
 
@@ -184,7 +177,7 @@ fn queued_work_reads_the_latest_request_when_the_worker_starts() {
     ));
     assert!(matches!(
         session.finish(queued.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert!(session.snapshot().applied().query().sorts()[0].descending);
 }
@@ -205,7 +198,7 @@ fn a_sort_during_filtering_keeps_the_finished_filter_without_publishing_it() {
     assert!(Arc::ptr_eq(&original, session.snapshot().applied().view()));
     assert!(matches!(
         session.finish(next.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert!(Arc::ptr_eq(&rows, session.snapshot().applied().filtered()));
 }
@@ -227,7 +220,7 @@ fn returning_to_displayed_filters_keeps_their_analyses() {
     };
     assert!(matches!(
         session.finish(next.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert!(Arc::ptr_eq(&rows, session.snapshot().applied().filtered()));
 }
@@ -250,7 +243,7 @@ fn stale_commands_cannot_install_hidden_rules_or_replace_valid_ones() {
     let job = start(table.edit_sort(ascending(score)));
     assert!(matches!(
         table.edit_columns(ColumnEdit::Hide([group].into())),
-        TableTransition::Columns(ColumnChange::Visibility)
+        TableTransition::Publish(DisplayChange::Visibility)
     ));
     let before = table.requested().clone();
     for edit in [
@@ -273,7 +266,7 @@ fn stale_commands_cannot_install_hidden_rules_or_replace_valid_ones() {
     assert_eq!(table.requested(), &before);
     assert!(matches!(
         table.finish(job.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(table.snapshot().applied().query().as_ref(), &before);
 }
@@ -301,7 +294,7 @@ fn obsolete_success_waits_for_the_remaining_sort_before_hiding() {
     assert_eq!(table.requested().sorts()[0].column, original[1]);
     assert!(matches!(
         table.finish(next.run()),
-        TableTransition::Settled(ROWS_AND_HIDE)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(ids(&table), original[1..]);
     assert_eq!(
@@ -318,13 +311,13 @@ fn a_failed_batch_hide_retains_the_latest_order_and_abandons_hides_before_retry(
     let job = start(table.edit_sort(ascending(group)));
     assert!(matches!(
         table.finish(job.run()),
-        TableTransition::Settled(_)
+        TableTransition::Publish(_)
     ));
     let sorted = table.snapshot().clone();
     let hide = start(table.edit_columns(ColumnEdit::Hide([group, note].into())));
     assert!(matches!(
         table.edit_columns(ColumnEdit::Move { from: 2, to: 0 }),
-        TableTransition::Columns(ColumnChange::Reordered)
+        TableTransition::Publish(DisplayChange::Reordered)
     ));
     let invalid = Filter::range(Some("invalid".into()), None, false);
     assert!(matches!(
@@ -334,7 +327,7 @@ fn a_failed_batch_hide_retains_the_latest_order_and_abandons_hides_before_retry(
     assert_eq!(ids(&table), [note, score, group]);
     assert!(matches!(
         table.finish(hide.run()),
-        TableTransition::Settled(DisplayChange::Unchanged)
+        TableTransition::Publish(DisplayChange::Unchanged)
     ));
     assert!(table.error().is_some());
     assert_eq!(ids(&table), [note, score, group]);
@@ -346,7 +339,7 @@ fn a_failed_batch_hide_retains_the_latest_order_and_abandons_hides_before_retry(
     let retry = start(table.edit_sort(SortEdit::Clear));
     assert!(matches!(
         table.finish(retry.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(ids(&table), [note, score, group]);
 }
@@ -377,7 +370,7 @@ fn a_show_and_a_restored_rule_each_withdraw_only_their_own_hide() {
     ));
     assert!(matches!(
         table.finish(job.run()),
-        TableTransition::Settled(ROWS_AND_HIDE)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(ids(&table), all[..2]);
     let next = start(table.edit_columns(ColumnEdit::Hide([score].into())));
@@ -388,7 +381,7 @@ fn a_show_and_a_restored_rule_each_withdraw_only_their_own_hide() {
     assert!(table.requested().sorts().is_empty());
     assert!(matches!(
         table.finish(next.run()),
-        TableTransition::Settled(ROWS)
+        TableTransition::Publish(DisplayChange::Rows)
     ));
     assert_eq!(ids(&table), all[..2]);
 }
@@ -413,23 +406,23 @@ fn a_reverted_query_settles_hides_against_the_final_rules_and_order() {
     ));
     assert!(matches!(
         table.edit_columns(ColumnEdit::Move { from: 2, to: 0 }),
-        TableTransition::Columns(ColumnChange::Reordered)
+        TableTransition::Publish(DisplayChange::Reordered)
     ));
     assert!(table.is_running());
     assert_eq!(ids(&table), [all[2], score, all[1]]);
     assert!(matches!(
         table.finish(result),
-        TableTransition::Settled(DisplayChange::Columns(ColumnChange::Visibility))
+        TableTransition::Publish(DisplayChange::Visibility)
     ));
     assert_eq!(ids(&table), [all[2], all[1]]);
     assert!(!table.is_running());
     assert!(matches!(
         table.edit_columns(ColumnEdit::Show([score].into())),
-        TableTransition::Columns(_)
+        TableTransition::Publish(_)
     ));
     assert!(matches!(
         table.edit_columns(ColumnEdit::RestoreOrder),
-        TableTransition::Columns(ColumnChange::Reordered)
+        TableTransition::Publish(DisplayChange::Reordered)
     ));
     assert_eq!(ids(&table), all);
     assert!(Arc::ptr_eq(
@@ -450,7 +443,7 @@ fn find_resumes_once_on_the_settled_rows_and_columns() {
     let first = start(table.edit_sort(ascending(score)));
     assert!(matches!(
         table.finish(first.run()),
-        TableTransition::Settled(_)
+        TableTransition::Publish(_)
     ));
     let mut find = find::FindSession::new(table.snapshot());
     find.open();
@@ -461,20 +454,16 @@ fn find_resumes_once_on_the_settled_rows_and_columns() {
             .step
             .is_none()
     );
-    let TableTransition::Columns(change) = table.edit_columns(ColumnEdit::Move { from: 2, to: 0 })
+    let TableTransition::Publish(change) = table.edit_columns(ColumnEdit::Move { from: 2, to: 0 })
     else {
         panic!()
     };
-    assert!(
-        find.set_scope(&table, DisplayChange::Columns(change))
-            .step
-            .is_none()
-    );
+    assert!(find.set_scope(&table, change).step.is_none());
     assert!(find.set_viewport(0..3, vec![note]).highlight.is_none());
-    let TableTransition::Settled(change) = table.finish(job.run()) else {
+    let TableTransition::Publish(change) = table.finish(job.run()) else {
         panic!()
     };
-    assert_eq!(change, ROWS_AND_HIDE);
+    assert_eq!(change, DisplayChange::Rows);
     let work = find.set_scope(&table, change);
     assert!(work.highlight.is_none() && work.count.is_none());
     assert!(find.step_finished(old.run()).reveal.is_none());

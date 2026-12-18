@@ -20,7 +20,7 @@ use gewu_core::{
     FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
 };
 
-use crate::{ColumnChange, DisplayChange, TableSession, TableSnapshot, VisibleColumns};
+use crate::{DisplayChange, TableSession, TableSnapshot, VisibleColumns};
 
 /// Rows per highlight cache block. Reads cover whole blocks so that scrolling within a block
 /// needs no new read.
@@ -345,7 +345,7 @@ impl FindSession {
         let snapshot = table.snapshot();
         let hit = self
             .current()
-            .filter(|_| change == DisplayChange::Columns(ColumnChange::Reordered));
+            .filter(|_| change == DisplayChange::Reordered);
         if change != DisplayChange::Unchanged {
             self.viewport_columns.clear();
         }

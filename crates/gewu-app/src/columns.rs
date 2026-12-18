@@ -12,12 +12,6 @@ pub enum ColumnEdit {
     Hide(HashSet<ColumnId>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ColumnChange {
-    Reordered,
-    Visibility,
-}
-
 /// A read-only projection. Clones share the schema and retain their own display order.
 #[derive(Clone)]
 pub struct VisibleColumns {

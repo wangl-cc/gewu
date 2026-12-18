@@ -6,7 +6,7 @@ use std::{
 
 use gewu_core::{ColumnId, Error, Filter, Result};
 
-use crate::{AppliedView, ColumnChange, ColumnEdit, SortEdit, TableQuery, VisibleColumns};
+use crate::{AppliedView, ColumnEdit, SortEdit, TableQuery, VisibleColumns};
 
 enum Phase {
     Idle,
@@ -84,17 +84,18 @@ pub enum TableTransition {
     Requested,
     Start(QueryJob),
     Continue(QueryJob),
-    /// An immediate edit, independent of any running query.
-    Columns(ColumnChange),
-    /// End the active dispatch and resume Find, including after failure or withdrawal.
-    Settled(DisplayChange),
+    /// An immediate column edit or the final result of a query.
+    Publish(DisplayChange),
 }
 
+/// What the grid must update. A new row order supersedes any simultaneous column change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DisplayChange {
+    /// Suspend or resume Find without invalidating the grid.
     Unchanged,
-    Columns(ColumnChange),
-    Rows { columns_hidden: bool },
+    Reordered,
+    Visibility,
+    Rows,
 }
 
 impl QueryJob {
@@ -191,62 +192,54 @@ impl TableSession {
     }
 
     pub fn edit_columns(&mut self, edit: ColumnEdit) -> TableTransition {
+        use DisplayChange::{Reordered, Visibility};
+
         let change = match edit {
             ColumnEdit::Hide(ids) => {
-                // A single hide waits as a batch if any member has a condition.
+                // If any member has a condition, the whole batch waits for the query.
                 if !ids.is_disjoint(&self.pending_hides) || self.conditions_on(&ids).any() {
                     self.pending_hides.extend(&ids);
                     return self.edit(|query| query.remove_conditions(&ids));
                 }
-                self.displayed
-                    .columns
-                    .hide(&ids)
-                    .then_some(ColumnChange::Visibility)
+                self.displayed.columns.hide(&ids).then_some(Visibility)
             }
             ColumnEdit::Show(ids) => {
                 // Showing a still-visible column withdraws its pending hide.
                 self.pending_hides.retain(|id| !ids.contains(id));
-                self.displayed
-                    .columns
-                    .show(ids)
-                    .then_some(ColumnChange::Visibility)
+                self.displayed.columns.show(ids).then_some(Visibility)
             }
             ColumnEdit::Move { from, to } => self
                 .displayed
                 .columns
                 .move_to(from, to)
-                .then_some(ColumnChange::Reordered),
+                .then_some(Reordered),
             ColumnEdit::RestoreOrder => self
                 .displayed
                 .columns
                 .restore_source_order()
-                .then_some(ColumnChange::Reordered),
+                .then_some(Reordered),
         };
-        change.map_or(TableTransition::Ignored, TableTransition::Columns)
+        change.map_or(TableTransition::Ignored, TableTransition::Publish)
     }
 
-    /// Resolve pending hides against the final rules and the latest visible order.
+    /// A restored condition keeps its column visible. Resolve against the latest column order.
     fn settle(&mut self, rows_changed: bool) -> TableTransition {
         self.phase = Phase::Idle;
-        let columns_hidden = if self.pending_hides.is_empty() {
-            false
-        } else {
-            let mut ids = std::mem::take(&mut self.pending_hides);
+        let mut hides = std::mem::take(&mut self.pending_hides);
+        if !hides.is_empty() {
             let query = self.displayed.applied.query();
-            for id in query
-                .filters()
-                .iter()
-                .map(|f| f.column)
-                .chain(query.sorts().iter().map(|s| s.column))
-            {
-                ids.remove(&id);
+            for filter in query.filters() {
+                hides.remove(&filter.column);
             }
-            !ids.is_empty() && self.displayed.columns.hide(&ids)
-        };
-        TableTransition::Settled(if rows_changed {
-            DisplayChange::Rows { columns_hidden }
-        } else if columns_hidden {
-            DisplayChange::Columns(ColumnChange::Visibility)
+            for sort in query.sorts() {
+                hides.remove(&sort.column);
+            }
+        }
+        let hidden = !hides.is_empty() && self.displayed.columns.hide(&hides);
+        TableTransition::Publish(if rows_changed {
+            DisplayChange::Rows
+        } else if hidden {
+            DisplayChange::Visibility
         } else {
             DisplayChange::Unchanged
         })
@@ -303,7 +296,7 @@ impl TableSession {
                 self.requested = self.displayed.applied.query().clone();
                 self.pending_hides.clear();
                 self.phase = Phase::Failed(error);
-                TableTransition::Settled(DisplayChange::Unchanged)
+                TableTransition::Publish(DisplayChange::Unchanged)
             }
         }
     }

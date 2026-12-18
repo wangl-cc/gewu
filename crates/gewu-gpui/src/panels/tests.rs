@@ -136,7 +136,7 @@ fn pending_panel_reads_do_not_retain_a_replaced_sort_order() {
         };
         assert!(matches!(
             table.finish(sort.run()),
-            TableTransition::Settled(_)
+            TableTransition::Publish(_)
         ));
         let snapshot = table.snapshot();
         let old = Arc::downgrade(snapshot.applied().view());
@@ -148,7 +148,7 @@ fn pending_panel_reads_do_not_retain_a_replaced_sort_order() {
         };
         assert!(matches!(
             table.finish(clear.run()),
-            TableTransition::Settled(_)
+            TableTransition::Publish(_)
         ));
         let current = table.snapshot();
         inspector.update(cx, |p, cx| p.set_context(current, cx));

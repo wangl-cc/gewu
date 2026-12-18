@@ -79,7 +79,7 @@ impl TableView {
     pub(super) fn edit_columns(&mut self, edit: ColumnEdit, cx: &mut Context<Self>) -> bool {
         let selected = self.selected_columns();
         let transition = self.session.edit_columns(edit);
-        let changed = matches!(transition, TableTransition::Columns(_));
+        let changed = matches!(transition, TableTransition::Publish(_));
         self.apply_transition(transition, selected, cx);
         changed
     }
@@ -119,14 +119,15 @@ impl TableView {
                 DisplayChange::Unchanged
             }
             TableTransition::Continue(job) => return Some(job),
-            TableTransition::Columns(change) => DisplayChange::Columns(change),
-            TableTransition::Settled(change) => {
-                self.query_task = None;
+            TableTransition::Publish(change) => {
+                if !self.session.is_running() {
+                    self.query_task = None;
+                }
                 change
             }
         };
         if change != DisplayChange::Unchanged {
-            let rows_changed = matches!(change, DisplayChange::Rows { .. });
+            let rows_changed = change == DisplayChange::Rows;
             let selection = if rows_changed {
                 self.grid.set_rows(self.row_count());
                 None

@@ -14,7 +14,7 @@ mod sort;
 mod table;
 mod table_query;
 pub use analysis::Analyses;
-pub use columns::{ColumnChange, ColumnEdit, VisibleColumns};
+pub use columns::{ColumnEdit, VisibleColumns};
 pub use sort::SortEdit;
 pub use table::{
     Conditions, DisplayChange, QueryJob, QueryResult, TableSession, TableSnapshot, TableTransition,
