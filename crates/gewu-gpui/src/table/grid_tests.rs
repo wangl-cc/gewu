@@ -170,7 +170,7 @@ fn presses_select_cells_shift_extends_from_the_anchor_and_blank_areas_change_not
 
     let mut narrow = Grid::new(680., 420., false);
     narrow.columns = columns(2, WIDTH);
-    narrow.model.set_rows(3);
+    narrow.model.replace_rows(3);
     narrow.draw();
     narrow.press(narrow.cell(0, 0), false, 1);
     narrow.model.pointer_up(Point::default(), &narrow.layout);

@@ -2,7 +2,7 @@
 use gewu_app::{ColumnEdit, DisplayChange, QueryJob, SortEdit, TableTransition};
 use gewu_core::{ColumnId, Filter};
 
-use super::{columns::SelectedColumns, *};
+use super::*;
 
 /// The status bar's report of the last table operation. One slot: a newer report replaces
 /// an older one, and an operation that succeeds clears its own kind of failure.
@@ -26,8 +26,7 @@ impl TableView {
     }
 
     pub(super) fn edit_sort(&mut self, edit: SortEdit, cx: &mut Context<Self>) {
-        let transition = self.session.edit_sort(edit);
-        self.apply_transition(transition, None, cx);
+        self.update_session(cx, |session| session.edit_sort(edit));
     }
 
     pub(crate) fn filter_selected(&mut self, cx: &mut Context<Self>) {
@@ -60,65 +59,49 @@ impl TableView {
         filter: Option<Filter>,
         cx: &mut Context<Self>,
     ) {
-        let transition = self.session.set_filter(id, filter);
-        self.apply_transition(transition, None, cx);
+        self.update_session(cx, |session| session.set_filter(id, filter));
     }
 
     pub(crate) fn clear_filters(&mut self, cx: &mut Context<Self>) {
-        let transition = self.session.clear_filters();
-        self.apply_transition(transition, None, cx);
-    }
-
-    fn selected_columns(&self) -> Option<SelectedColumns> {
-        self.grid
-            .selection()
-            .map(|s| SelectedColumns::capture(s, &self.columns()))
+        self.update_session(cx, TableSession::clear_filters);
     }
 
     /// Returns true when the visible order changed immediately.
     pub(super) fn edit_columns(&mut self, edit: ColumnEdit, cx: &mut Context<Self>) -> bool {
-        let selected = self.selected_columns();
-        let transition = self.session.edit_columns(edit);
-        let changed = matches!(transition, TableTransition::Publish(_));
-        self.apply_transition(transition, selected, cx);
-        changed
+        self.update_session(cx, |session| session.edit_columns(edit))
     }
 
-    fn run_query(&mut self, mut job: QueryJob, cx: &mut Context<Self>) {
+    fn run_query(&mut self, job: QueryJob, cx: &mut Context<Self>) {
         self.query_task = Some(cx.spawn(async move |this, cx| {
-            loop {
-                let result = cx.background_spawn(async move { job.run() }).await;
-                let next = this.update(cx, |table, cx| {
-                    let selected = table.selected_columns();
-                    let transition = table.session.finish(result);
-                    table.apply_transition(transition, selected, cx)
-                });
-                match next {
-                    Ok(Some(next)) => job = next,
-                    _ => break,
-                }
-            }
+            let result = cx.background_spawn(async move { job.run() }).await;
+            let _ = this.update(cx, |table, cx| {
+                table.update_session(cx, |session| session.finish(result))
+            });
         }));
     }
 
-    /// Publish the committed grid once, after its selection and hit targets agree with it.
-    fn apply_transition(
+    /// Resolve the grid against the projection immediately before this edit or completion.
+    /// Return whether the displayed table changed.
+    fn update_session(
         &mut self,
-        transition: TableTransition,
-        selected: Option<SelectedColumns>,
         cx: &mut Context<Self>,
-    ) -> Option<QueryJob> {
-        let change = match transition {
-            TableTransition::Ignored => return None,
+        update: impl FnOnce(&mut TableSession) -> TableTransition,
+    ) -> bool {
+        let previous = self.session.snapshot().columns().clone();
+        let change = match update(&mut self.session) {
+            TableTransition::Ignored => return false,
             TableTransition::Requested => {
                 cx.notify();
-                return None;
+                return false;
             }
             TableTransition::Start(job) => {
                 self.run_query(job, cx);
                 DisplayChange::Unchanged
             }
-            TableTransition::Continue(job) => return Some(job),
+            TableTransition::Continue(job) => {
+                self.run_query(job, cx);
+                return false;
+            }
             TableTransition::Publish(change) => {
                 if !self.session.is_running() {
                     self.query_task = None;
@@ -126,27 +109,28 @@ impl TableView {
                 change
             }
         };
-        if change != DisplayChange::Unchanged {
-            let rows_changed = change == DisplayChange::Rows;
-            let selection = if rows_changed {
-                self.grid.set_rows(self.row_count());
-                None
+        let changed = change != DisplayChange::Unchanged;
+        if changed {
+            if change == DisplayChange::Rows {
+                self.grid.replace_rows(self.row_count());
             } else {
-                selected.and_then(|s| s.remap(&self.columns()))
-            };
-            self.grid.reset_interaction(selection);
+                self.grid.remap_columns(
+                    &self.presentation.columns(&previous),
+                    &self.presentation.columns(self.session.snapshot().columns()),
+                );
+            }
             self.layouts = layout::GridLayouts::unpainted(self.grid.scroll());
             self.dismiss_stale_overlays(cx);
-            if rows_changed {
+            if change == DisplayChange::Rows {
                 self.refresh_query_panel(cx);
             }
         }
         self.find
             .update(cx, |find, cx| find.set_scope(&self.session, change, cx));
-        if change != DisplayChange::Unchanged {
+        if changed {
             cx.emit(TableEvent::ContextChanged);
         }
         cx.notify();
-        None
+        changed
     }
 }

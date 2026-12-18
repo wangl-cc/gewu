@@ -213,18 +213,31 @@ impl GridModel {
         changed
     }
 
-    /// End drags and hovers and install the selection in the new row and column order.
-    /// Positions in the previous order cannot be compared with the new ones.
-    pub(super) fn reset_interaction(&mut self, selection: Option<Selection>) {
-        self.selection = selection;
+    /// A new row order invalidates every selected display row.
+    pub(super) fn replace_rows(&mut self, rows: u64) {
+        self.scroll.set_rows(rows);
+        self.selection = None;
+        self.reset_interaction();
+    }
+
+    /// Keep the same cells through a column edit. A hidden endpoint falls back
+    /// to the first remaining column.
+    pub(super) fn remap_columns(&mut self, old: &TableColumns, new: &TableColumns) {
+        if new.is_empty() {
+            self.selection = None;
+        } else if let Some(selection) = &mut self.selection {
+            let remap = |col| new.position(old[col].id).unwrap_or(VisibleCol::FIRST);
+            selection.anchor.column = remap(selection.anchor.column);
+            selection.head.column = remap(selection.head.column);
+        }
+        self.reset_interaction();
+    }
+
+    fn reset_interaction(&mut self) {
         self.drag = Drag::None;
         self.header_hover = None;
         self.thumb_hover = None;
         self.body_pointer = None;
-    }
-
-    pub(super) fn set_rows(&mut self, rows: u64) {
-        self.scroll.set_rows(rows);
     }
 
     pub(super) fn set_row_height(&mut self, height: f64) {

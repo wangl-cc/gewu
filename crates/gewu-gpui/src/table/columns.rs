@@ -6,8 +6,6 @@ use gewu_app::VisibleColumns;
 use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::SharedString;
 
-use super::selection::Selection;
-
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ColumnWidth {
     Unmeasured,
@@ -180,32 +178,6 @@ impl Index<VisibleCol> for TableColumns<'_> {
 
     fn index(&self, column: VisibleCol) -> &Self::Output {
         &self.visible.schema()[self.visible.slots()[column.0]]
-    }
-}
-
-/// Resolve display positions before a column edit invalidates them.
-pub(super) struct SelectedColumns {
-    selection: Selection,
-    anchor: ColumnId,
-    head: ColumnId,
-}
-
-impl SelectedColumns {
-    pub(super) fn capture(selection: &Selection, columns: &TableColumns) -> Self {
-        Self {
-            selection: selection.clone(),
-            anchor: columns[selection.anchor.column].id,
-            head: columns[selection.head.column].id,
-        }
-    }
-
-    pub(super) fn remap(mut self, columns: &TableColumns) -> Option<Selection> {
-        if columns.is_empty() {
-            return None;
-        }
-        self.selection.anchor.column = columns.position(self.anchor).unwrap_or(VisibleCol::FIRST);
-        self.selection.head.column = columns.position(self.head).unwrap_or(VisibleCol::FIRST);
-        Some(self.selection)
     }
 }
 
