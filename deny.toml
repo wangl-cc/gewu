@@ -29,6 +29,8 @@ allow = [
   "Zlib",
 ]
 exceptions = [
+  # The Mozilla trust store data ships with its agreement in every package.
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
   # gpui-component uses notify, which hashes file contents with xxhash-rust.
   { crate = "xxhash-rust", allow = ["BSL-1.0"] },
 ]

@@ -1,58 +1,48 @@
-# macOS packaging and updates
+# Distribution and updates
 
-Local builds use an ad-hoc signature. Use the [development guide](../../DEVELOPMENT.md#package-and-verify) to package one. Release builds use a single macOS code-signing layer: a persistent self-signed code-signing certificate by default, or an Apple Developer ID Application certificate with Apple notarization when configured. The application identifier is `cc.loongw.Gewu`.
+[Release](../../.github/workflows/release.yml) builds native macOS ZIPs, a portable Windows ZIP, Linux tarballs and an x86-64 Flatpak. GitHub Releases stores versioned packages and signed records. A dedicated Cloudflare Pages project serves `install.sh`, `stable.json` and `nightly.json`. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
 
-## Release configuration
+## Release identity
 
-The release workflow uses the following GitHub Actions configuration. Installed bundles verify updates against their own code-signing designated requirement via macOS `Security.framework`, so keeping the signing certificate consistent across releases preserves automatic updates.
+The [release tool](../../scripts/release.py) reads the workspace version and the creation time of the original Actions run. Stable uses a matching `vX.Y.Z` tag. Nightly uses the fixed `nightly` prerelease tag and versioned assets such as `Gewu-v1.2.0-nightly-20261218021700-macos-arm64.zip`. The timestamp is UTC. Unix seconds from the same instant supply the build number. Reruns keep the same identity. Both version and build must advance within a channel.
 
-| Setting | Kind | Purpose |
+Each native binary embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU_CHANNEL` and `GEWU_COMMIT`. macOS uses the numeric base version and build in Info.plist. Windows retains the full version in its string resources. The internal `--gewu-build-info` probe reports the build without opening a window.
+
+## First publication
+
+Use a dedicated Pages Direct Upload project whose production branch matches the GitHub default branch. Protect that branch, release tags and the workflow. A site deployment replaces the project contents. The installer is trusted on first use, so restrict write access to the site as carefully as access to release signing.
+
+| Actions setting | Kind | Purpose |
 | --- | --- | --- |
-| `SIGNING_IDENTITY` | Variable | Common name or signing identity of the code-signing certificate in the `.p12` bundle |
-| `SIGNING_CERTIFICATE`, `SIGNING_CERTIFICATE_PASSWORD` | Secrets | Base64 PKCS#12 code-signing certificate with private key and its import password |
-| `APPLE_TEAM_ID` | Variable (optional) | Set to enable Apple notarization, stapling, and Gatekeeper checks during release |
-| `NOTARY_APPLE_ID`, `NOTARY_APP_PASSWORD` | Secrets (optional) | Apple ID and app-specific password when `APPLE_TEAM_ID` is set |
+| `GEWU_UPDATE_BASE` | Variable | Public HTTPS origin of that Pages project, without a trailing slash |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_PROJECT` | Variables | Account and project for Pages Direct Upload |
+| `CLOUDFLARE_API_TOKEN` | Secret | Deployment credential for the Pages account |
+| `STABLE_UPDATE_KEYS`, `NIGHTLY_UPDATE_KEYS` | Variables | Distinct per-channel lists of base64 raw Ed25519 public keys, comma-separated |
+| `STABLE_UPDATE_SIGNING_KEY`, `NIGHTLY_UPDATE_SIGNING_KEY` | Secrets | The active base64 32-byte Ed25519 private seed for each channel |
 
-To create a persistent self-signed macOS code-signing `.p12` certificate locally without an Apple Developer account:
+Generate key pairs independently in a protected environment. Retain a separate backup. The build only receives public information. The signing step receives the active channel’s private seed and verifies its own output against the configured public keys. To rotate a key, first publish an application that includes both public keys and sign it with the existing key. Clients that skip that release need a manual install when the signing key changes.
 
-```sh
-cat > codesign.cnf <<'EOF'
-[req]
-distinguished_name = dn
-prompt = no
-x509_extensions = codesign
-[dn]
-CN = Gewu Self-Signed Code Signing
-[codesign]
-basicConstraints = critical, CA:false
-keyUsage = critical, digitalSignature
-extendedKeyUsage = critical, codeSigning
-subjectKeyIdentifier = hash
-EOF
+macOS builds use ad-hoc signing by default. To sign Stable builds with Developer ID, set `APPLE_TEAM_ID` and `SIGNING_IDENTITY` as variables and provide `SIGNING_CERTIFICATE` (base64 PKCS#12), `SIGNING_CERTIFICATE_PASSWORD`, `NOTARY_APPLE_ID` and `NOTARY_APP_PASSWORD` as secrets. The workflow signs, notarizes, staples and checks the application. Platform code signing and update authentication are independent.
 
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
-  -keyout gewu-signing.key -out gewu-signing.crt -config codesign.cnf
-openssl pkcs12 -export -legacy -inkey gewu-signing.key -in gewu-signing.crt \
-  -out gewu-signing.p12 -name "Gewu Self-Signed Code Signing"
-base64 -i gewu-signing.p12 | pbcopy
-```
+## Installation
 
-Back up `gewu-signing.p12` in a password manager before discarding the temporary key files.
+The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download it from the configured site, review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../scripts/install.sh) has no download locations until Release fills them in.
 
-The [Release workflow](../../.github/workflows/release.yml) builds `gewu-gpui` and `gewu-update` per architecture, signs the helper and the application bundle with Hardened Runtime, and notarizes and staples when `APPLE_TEAM_ID` is configured. It extracts each ZIP, verifies the signature, resources and executable architectures, and compares the two sets of update metadata. The manual `macos-signed` rehearsal uses the release credentials and stops after verification.
+macOS installs Gewu.app in Applications or the user’s Applications directory. Linux installs the executable at `~/.local/bin/gewu` and puts the desktop entry, icon and licenses under `XDG_DATA_HOME` (default `~/.local/share`). Rerun the script to refresh desktop integration. On Windows, extract the portable ZIP and run Gewu.exe. None of these installers elevates privileges.
 
-Only a stable `vX.Y.Z` tag matching the workspace version publishes the signed ZIPs and `update.json` with `version`, `build`, and `minimum_macos`. The [nightly builds](../../DEVELOPMENT.md#package-and-verify) use a separate prerelease. Nightly and local macOS bundles omit `gewu-update`.
+## Update transaction
 
-## Update authentication
+The [library](../../crates/gewu-update/src/lib.rs) verifies each selected record’s Ed25519 signature over the exact decoded payload bytes before reading the offer. The payload binds the version, build, commit, channel, OS, architecture, minimum OS where applicable, HTTPS URL, size and SHA-256 digest. The client rejects mismatched channels or targets and checks both version and build. Authentication does not guarantee that a server has offered the latest release.
 
-The application ships the [Rust helper](../../crates/gewu-update/src/main.rs) at `Contents/Helpers/gewu-update`. It queries `update.json` and downloads the matching `Gewu-v<version>-macos-<arch>.zip` over HTTPS via `NSURLSession`, extracts it with `/usr/bin/ditto`, reads `Info.plist` and the running macOS version via Foundation APIs, checks 64-bit Mach-O architectures directly, and validates the staged bundle against the installed application's designated signing requirement via `Security.framework`. It rejects ad-hoc signed installations, checks `version`, `build`, and `minimum_macos`, and atomically exchanges the bundles in the installation directory. The installer locks the enclosing directory before reading the installed identity and version, then keeps it locked through exchange and staging cleanup. Installation requires write access beside the bundle; reopen Gewu to run the update.
+The shell schedules blocking work off the UI thread. It checks every 24 hours when enabled and retries a failed check after one hour while running. Downloads stream into private temporary storage. Only an archive matching the signed length and digest reaches the installer. The installation must be writable and still refer to the executable captured at startup.
 
-When migrating later from a self-signed certificate to an Apple Developer ID certificate, publish a bridge release signed with the existing self-signed certificate whose `EXTRA_TRUSTED_REQUIREMENTS` in [security.rs](../../crates/gewu-update/src/security.rs) includes the Apple Team requirement (`identifier "cc.loongw.Gewu" and anchor apple generic and certificate leaf[subject.OU] = "<TEAM_ID>"`), then cut subsequent releases with the Developer ID certificate.
+- macOS stages and validates the bundle beside the installation and atomically exchanges directories.
+- Linux stages the executable on the destination filesystem and replaces it with a rename. Both Unix installers run the staged build probe before replacement.
+- Windows starts a temporary copy of the running executable, transfers the verified executable over a private pipe and waits for the application to exit before replacement. The UI reports the pending installation separately. Close other instances if the executable is locked.
+- Flatpak and local development builds have no update service. Manage package installations through their distributor.
 
-The Updates menu stores `automatic_update_checks` and `automatic_update_install` in `settings.json`, and `last_update_check` in `state.json`. Automatic checks run at most once every 24 hours after a successful check, and retry after one hour if a check fails while Gewu is running. Manual checks are available immediately. The app calls `gewu-update check APP` to find the available version and passes that version to `gewu-update install APP EXPECTED_VERSION`. An empty successful response means there is no compatible update. Installation prints the confirmed version only after the bundle exchange succeeds. A changed offer requires another check.
+## Publication and recovery
 
-Helper failures use process exit codes. Code 2 means the installation directory is busy, 3 indicates a transfer failure, 4 an invalid or changed offer, 5 a rejected candidate and 6 a local installation failure. Code 1, unknown codes and signals are unclassified. Standard error carries diagnostic text. The app ignores standard output on failure.
+Release rehearses replacement on temporary installations, signs records and verifies a signed archive using the Rust client. It uploads packages before their signed record and verifies the GitHub asset digests before generating the site. Both channels share one deployment. Only after verifying the public site does it retire Nightly packages older than the previous batch.
 
-Stable releases run serially. The workflow selects the latest published stable release with update metadata, checks that the new version is higher and chooses the larger of the workflow run number and the previous build plus one. Each architecture rehearses an offline upgrade of a temporary installation from the previous signed ZIP using the current installer, including signature verification and atomic exchange. The first release uses a signed fixture with an older version. The rehearsal never launches the downloaded application.
-
-Before shipping, test the running app’s download, restart and update prompts on a clean installation.
+Rerun a failed workflow to resume deployment of an already published batch. A new scheduled run can rebuild a Nightly with missing assets. If a published Stable asset is damaged, restore the exact signed bytes or publish a higher Stable version. A damaged channel must be repaired before deploying a site that points to it. Never replace a published Stable package with different bytes under the same version.

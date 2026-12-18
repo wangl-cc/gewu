@@ -6,8 +6,7 @@
 //!   and the table's panels.
 //! - `panels`: the Inspector and the filter editor.
 //! - `preferences`, `theme`, `ui`: settings, palettes and shared widgets and wording.
-//! - `platform`: storage, the clipboard, the update helper and, in `platform::macos`, every
-//!   Objective-C call.
+//! - `platform`: storage, the clipboard and, in `platform::macos`, every Objective-C call.
 //! - `actions`: commands; `keymap`: their key bindings on each platform.
 #![deny(unsafe_code, clippy::undocumented_unsafe_blocks)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]

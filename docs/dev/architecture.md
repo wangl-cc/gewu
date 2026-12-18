@@ -44,6 +44,6 @@ GPUI applies one transition per edit or completion. Requested changes update con
 
 ## Desktop boundaries
 
-Window conventions and shortcuts follow the session’s platform. The application installs system services at startup. Tools and tests use portable prompts and clipboard with session-local preferences and recent files. Native calls stay in the platform layer. The [macOS update helper](app-updates.md) verifies and installs signed bundles.
+Window conventions and shortcuts follow the session’s platform. The application installs system services at startup. Tools and tests use portable prompts and clipboard with session-local preferences and recent files. Native calls stay in the platform layer. The [update library](app-updates.md) authenticates and installs native releases. The shell owns preferences, scheduling, progress and restart prompts.
 
 Settings and application state have separate nonblocking locks. A writer reads the latest file under its lock, applies only the intended change and atomically replaces the file. This preserves unrelated edits from other instances and fields written by newer versions. A failed save keeps the previous file and working settings intact. Malformed settings must survive a failed write so the user can recover them.

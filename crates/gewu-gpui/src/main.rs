@@ -2,6 +2,20 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-fn main() {
-    gewu_gpui::run(std::env::args_os().skip(1).map(std::path::PathBuf::from));
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(result) = gewu_update::finish_pending() {
+        return result;
+    }
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.len() == 1 && args.peek().is_some_and(|s| s == "--gewu-build-info") {
+        return match serde_json::to_writer(std::io::stdout(), &gewu_update::BuildInfo::current()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
+    gewu_gpui::run(args.map(std::path::PathBuf::from));
+    ExitCode::SUCCESS
 }

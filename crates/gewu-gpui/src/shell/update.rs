@@ -1,18 +1,15 @@
 //! The update feature: its menu and actions, periodic checks, and the window that reports a
-//! check or installation. The packaged helper does the work (see [`platform::update`]).
+//! check or installation. The updater library owns authentication and replacement.
 use std::{
     path::PathBuf,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use gewu_update::{AvailableUpdate, Error, InstallOutcome, Updater as Client};
 use gpui_kit::*;
-use semver::Version;
 
 use crate::{
-    platform::{
-        self, storage,
-        update::{HelperError, Release},
-    },
+    platform::{self, storage},
     preferences::Preferences,
     ui::button,
 };
@@ -33,14 +30,14 @@ enum Status {
     Idle,
     Checking,
     Current,
-    Available(Version),
-    Installing,
-    Installed(Version),
-    Failed(HelperError),
+    Available(AvailableUpdate),
+    Installing(u8),
+    Installed(InstallOutcome),
+    Failed(Error),
 }
 
 struct Updater {
-    release: Release,
+    client: Client,
     history: CheckHistory,
     status: Status,
     interactive: bool,
@@ -49,11 +46,11 @@ struct Updater {
 }
 
 pub(super) fn init(cx: &mut App) {
-    let Some(release) = Release::current() else {
+    let Some(client) = Client::current() else {
         return;
     };
     let updater = cx.new(|_| Updater {
-        release,
+        client,
         history: CheckHistory::new(storage::state_path()),
         status: Status::Idle,
         interactive: false,
@@ -104,7 +101,7 @@ impl Updater {
         if !Preferences::get(cx).automatic_update_checks
             || matches!(
                 self.status,
-                Status::Checking | Status::Installing | Status::Installed(_)
+                Status::Checking | Status::Installing(_) | Status::Installed(_)
             )
         {
             return;
@@ -150,7 +147,7 @@ impl Updater {
         }
         if matches!(
             self.status,
-            Status::Checking | Status::Installing | Status::Installed(_)
+            Status::Checking | Status::Installing(_) | Status::Installed(_)
         ) {
             self.interactive |= manual;
             return;
@@ -166,15 +163,15 @@ impl Updater {
                 actions: Vec::new(),
             });
         }
-        let release = self.release.clone();
+        let client = self.client.clone();
         self.task = Some(cx.spawn(async move |this, cx| {
-            let result = cx.background_spawn(async move { release.run(None) }).await;
+            let result = blocking::unblock(move || client.check()).await;
             let _ = this.update(cx, |this, cx| {
                 this.task = None;
                 match result {
                     Ok(None) => this.status = Status::Current,
-                    Ok(Some(version)) => {
-                        this.status = Status::Available(version);
+                    Ok(Some(offer)) => {
+                        this.status = Status::Available(offer);
                         let prefs = Preferences::get(cx);
                         if !this.interactive
                             && prefs.automatic_update_checks
@@ -195,21 +192,34 @@ impl Updater {
     }
 
     fn install(&mut self, cx: &mut Context<Self>) {
-        let Status::Available(version) = &self.status else {
+        let Status::Available(offer) = &self.status else {
             return;
         };
-        let expected = version.clone();
-        self.status = Status::Installing;
+        let offer = offer.clone();
+        self.status = Status::Installing(0);
         self.timer = None;
-        let release = self.release.clone();
+        let (send, updates) = async_channel::unbounded();
+        let progress = cx.spawn(async move |this, cx| {
+            while let Ok(percent) = updates.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    this.status = Status::Installing(percent);
+                    cx.notify();
+                });
+            }
+        });
         self.task = Some(cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move { release.run(Some(&expected)) })
-                .await;
+            let result = blocking::unblock(move || {
+                let download = offer.download(|percent| {
+                    let _ = send.try_send(percent);
+                });
+                drop(send);
+                download?.install()
+            })
+            .await;
+            progress.await;
             let _ = this.update(cx, |this, cx| {
                 this.status = match result {
-                    Ok(Some(version)) => Status::Installed(version),
-                    Ok(None) => Status::Current,
+                    Ok(outcome) => Status::Installed(outcome),
                     Err(error) => Status::Failed(error),
                 };
                 this.task = None;
@@ -228,9 +238,13 @@ impl Render for Updater {
         let message = match &self.status {
             Status::Idle | Status::Checking => "Checking for updates…".into(),
             Status::Current => "Gewu is up to date.".into(),
-            Status::Available(version) => format!("Gewu {version} is available."),
-            Status::Installing => "Verifying and installing the update…".into(),
-            Status::Installed(version) => {
+            Status::Available(offer) => format!("Gewu {} is available.", offer.version()),
+            Status::Installing(100) => "Verifying and installing the update…".into(),
+            Status::Installing(percent) => format!("Downloading Gewu… {percent}%"),
+            Status::Installed(InstallOutcome::OnExit(version)) => {
+                format!("Gewu {version} is ready. Quit Gewu to finish the update.")
+            }
+            Status::Installed(InstallOutcome::Installed(version)) => {
                 format!("Gewu {version} is installed. Quit and reopen Gewu to use the new version.")
             }
             Status::Failed(error) => {
@@ -302,6 +316,6 @@ impl CheckHistory {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "update_tests.rs"]
 mod tests;

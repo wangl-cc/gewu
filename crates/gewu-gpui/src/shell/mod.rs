@@ -96,6 +96,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             initial.extend(paths);
         }
         crate::preferences::init(cx);
+        update::init(cx);
         install_file_actions(platform::RecentDocuments::system(), receive, cx);
         cx.activate(true);
         if initial.is_empty() {
@@ -152,7 +153,6 @@ pub(crate) fn install_file_actions(
         _events: events,
     });
     clipboard::init(cx);
-    update::init(cx);
     cx.on_action(|_: &OpenFiles, cx| choose_files(cx));
     cx.on_action(|_: &ClearRecent, cx| {
         let result = cx.global_mut::<Documents>().recent.clear();

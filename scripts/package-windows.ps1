@@ -1,14 +1,14 @@
 #Requires -Version 7.4
-# Build an unsigned, portable preview from the repository root.
+# Build a portable Windows ZIP from the repository root.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (!$IsWindows) {
-    throw 'Build the portable preview on Windows with the MSVC toolchain and Windows SDK.'
+    throw 'Build the portable ZIP on Windows with the MSVC toolchain and Windows SDK.'
 }
 
 $target = 'x86_64-pc-windows-msvc'
 $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-$version = ($metadata.packages | Where-Object name -eq 'gewu-gpui').version
+$version = $env:GEWU_VERSION ?? ($metadata.packages | Where-Object name -eq 'gewu-gpui').version
 # Link the MSVC runtime into the portable executable. Leave host build tools unchanged.
 $runtime = 'target.x86_64-pc-windows-msvc.rustflags=["-Ctarget-feature=+crt-static"]'
 cargo build --config $runtime --locked --release --target $target -p gewu-gpui --bin gewu-gpui
@@ -32,7 +32,9 @@ try {
 }
 
 $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($binary)
-if ($info.ProductName -ne 'Gewu' -or $info.ProductVersion -ne $version -or $info.FileVersion -ne $version) {
+$numeric = [version]($version.Split('-')[0] + '.0')
+if ($info.ProductName -ne 'Gewu' -or $info.ProductVersion -ne $version -or $info.FileVersion -ne $version -or
+    $info.ProductVersionRaw -ne $numeric -or $info.FileVersionRaw -ne $numeric) {
     throw "Expected Gewu $version in the executable's version resource."
 }
 # A negative ID selects the native resource by number, as GPUI does when opening a window.
@@ -52,7 +54,7 @@ Compress-Archive -LiteralPath $files -DestinationPath $archive -Force
 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
     if ($zip.Entries.Count -ne $files.Count) {
-        throw 'Unexpected files in the portable preview.'
+        throw 'Unexpected files in the portable ZIP.'
     }
     foreach ($file in $files) {
         $entry = $zip.GetEntry([IO.Path]::GetFileName($file))

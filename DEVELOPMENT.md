@@ -50,9 +50,13 @@ cargo run --locked -p gewu-gpui -- "tools/ui-capture/fixtures/Harbor observation
 pwsh -File scripts/package-windows.ps1
 ```
 
-The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. It has no installer, signature, file associations or update service.
+The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. Published builds authenticate updates with Ed25519. Run `scripts/rehearse-windows.ps1 build/windows/Gewu-windows-x86_64.zip` to exercise the temporary worker and verify the installed executable after the parent exits.
 
 Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture). Select `windows-x64` in Release to build just the portable ZIP.
+
+## Native Linux
+
+On x86-64 or ARM64, install the [desktop dependencies](.github/workflows/release.yml), Rust, a C compiler, CMake and jq. Run `scripts/package-linux.sh` on the target architecture. It builds with LTO, extracts the resulting archive and checks the executable’s embedded build information without starting a window. The archive under `build/linux` includes the binary, desktop entry, icon and license.
 
 ## Linux Flatpak
 
@@ -80,9 +84,9 @@ The `linux-flatpak` target in Release checks an installed x86-64 build under Xvf
 
 CI checks manifests, desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pyyaml --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
 
-The [Release workflow](.github/workflows/release.yml) owns LTO builds and packaging. At 02:17 UTC it checks the default branch against the published `nightly` tag. A complete prerelease for the same commit skips all three builds. A draft or missing package allows a retry.
+The [Release workflow](.github/workflows/release.yml) owns LTO builds, packages, upgrade rehearsals and publication. The default branch is checked at 02:17 UTC. A complete Nightly for the same commit skips compilation. An incomplete static deployment can retry independently.
 
-Run Release manually with `nightly` to build all packages or choose `macos-arm64`, `windows-x64` or `linux-flatpak` for one platform. Manual builds upload Actions artifacts. Select `publish` with `nightly` on the default branch to update the public prerelease. Only a stable version tag publishes a release for automatic updates.
+Run Release manually with `nightly` for the full matrix or select a single platform. Manual runs upload Actions artifacts. To publish, select `nightly` and `publish` on the default branch. Push a `vX.Y.Z` tag matching the workspace version for Stable. Configure the [signing keys and Pages project](docs/dev/app-updates.md) before enabling public builds.
 
 Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 
@@ -91,7 +95,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-maco
 open build/native/Gewu.app
 ```
 
-Use `macos-signed` to rehearse both signed architectures without publishing. See the [signing and update guide](docs/dev/app-updates.md).
+With Developer ID configured, use `macos-signed` on the default branch to rehearse both signed architectures without publishing. See the [signing and update guide](docs/dev/app-updates.md).
 
 ## Measure scrolling
 

@@ -10,7 +10,6 @@ pub(crate) mod dialogs;
 mod macos;
 mod recent;
 pub(crate) mod storage;
-pub(crate) mod update;
 #[cfg(windows)]
 mod windows;
 

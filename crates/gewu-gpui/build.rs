@@ -4,6 +4,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let assets = std::path::Path::new("../../assets/windows");
         println!("cargo:rerun-if-changed={}", assets.display());
+        println!("cargo:rerun-if-env-changed=GEWU_VERSION");
+        let text =
+            std::env::var("GEWU_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").into());
+        // The numeric resource uses the workspace version. Its text carries the nightly suffix.
         let version = [
             format!(
                 "GEWU_VERSION={},{},{},0",
@@ -11,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 env!("CARGO_PKG_VERSION_MINOR"),
                 env!("CARGO_PKG_VERSION_PATCH")
             ),
-            format!("GEWU_VERSION_TEXT=\"{}\"", env!("CARGO_PKG_VERSION")),
+            format!("GEWU_VERSION_TEXT=\"{text}\""),
         ];
         // GPUI supplies the DPI manifest. Only the application needs our icon and version.
         embed_resource::compile_for(

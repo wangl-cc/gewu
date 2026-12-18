@@ -27,28 +27,23 @@ pub(crate) fn inline_warning(text: impl Into<gpui_kit::SharedString>) -> gpui_ki
         .child(div().min_w_0().child(text.into()))
 }
 
-pub(crate) fn update_message(error: &crate::platform::update::HelperError) -> String {
-    use crate::platform::update::HelperError;
+pub(crate) fn update_message(error: &gewu_update::Error) -> String {
+    use gewu_update::Error;
     match error {
-        HelperError::Launch(error) => format!("The update helper could not start: {error}"),
-        HelperError::Busy => "Another update is in progress. Try again when it finishes.".into(),
-        HelperError::Transfer(detail) => format!("Could not download the update. {detail}"),
-        HelperError::Offer(detail) => format!("Check for updates again. {detail}"),
-        HelperError::Rejected(detail) => {
-            format!("Gewu could not verify the new app. The installed app is unchanged. {detail}")
+        Error::Transfer(_) | Error::Download(_) => {
+            format!("Check your connection and try again. {error}")
         }
-        HelperError::Install(detail) => format!(
-            "Could not install the update. Check that the Applications folder is writable. {detail}"
-        ),
-        HelperError::Failed { status, message } if message.is_empty() => {
-            format!("Update helper exited with {status}")
+        Error::Record(_) | Error::Rejected(_) => {
+            format!("Gewu could not verify the update. {error}")
         }
-        HelperError::Failed { message, .. } => message.clone(),
-        HelperError::Output(error) => {
-            format!("The update helper reported unreadable output: {error}")
+        Error::Install(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            "The installation folder is not writable. Download and install the update manually."
+                .into()
         }
-        HelperError::Version(error) => format!("Invalid update version: {error}"),
-        HelperError::Unexpected(version) => format!("Unexpected update version: {version}"),
+        Error::Install(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+            "Another update is in progress. Try again when it finishes.".into()
+        }
+        Error::Install(_) => error.to_string(),
     }
 }
 

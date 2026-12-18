@@ -60,6 +60,7 @@ pub(super) fn update_menus(cx: &App) {
         file.extend([
             MenuItem::separator(),
             MenuItem::action("Settings…", Preferences),
+            MenuItem::submenu(update::menu(cx)),
             MenuItem::action("Quit Gewu", Quit),
         ]);
     }

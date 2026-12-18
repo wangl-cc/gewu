@@ -13,7 +13,7 @@ Open downloaded data, explore its values and distributions, and find the rows th
 
 ## Features
 
-- Browse, sort, find and filter your data in a native desktop interface on macOS, with previews for Linux and Windows.
+- Browse, sort, find and filter your data in a native desktop interface on macOS, Linux and Windows.
 - Keep a column's statistics and distribution in view while filtering other columns, or explore a sampled scatter plot.
 - Switch between XLSX worksheets in the same window.
 - Read Parquet, CSV, TSV and XLSX files, including nested Parquet data.
@@ -31,15 +31,21 @@ Use **Gewu → Settings…** (`⌘,`) for display and copy preferences. Adjust h
 
 For files without column headers, use **File → Import Options…**. Save the current results with **File → Export…** (`⇧⌘E`); the initial default is Parquet with Zstd compression. See [file formats](docs/spec/file-formats.md) for import and export details.
 
-The [nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly) includes an ad-hoc signed Apple Silicon build without automatic updates. To build from source, follow the [development guide](DEVELOPMENT.md#build-and-run).
+## Install and update
 
-## Linux Flatpak preview
+Choose a package from the [stable releases](https://github.com/wangl-cc/gewu/releases/latest) or the [Nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly). The Nightly page can include two builds. Match the version in the release title.
 
-Download the [nightly x86-64 Flatpak](https://github.com/wangl-cc/gewu/releases/download/nightly/Gewu-linux-x86_64.flatpak) or follow the [Flatpak build and install guide](DEVELOPMENT.md#linux-flatpak). Open a file from your file manager or press **Ctrl+O** in Gewu. Use **Ctrl+F** to search, **Ctrl+C** to copy and **Ctrl+Shift+E** to export. Choose the export format by entering a supported filename extension.
+| Platform | Package |
+| --- | --- |
+| macOS 15 or later | Extract the `macos-arm64.zip` or `macos-x86_64.zip` package and move **Gewu.app** to Applications. Builds without Developer ID notarization may be blocked by macOS. |
+| Windows x64 | Extract the `windows-x86_64.zip` package to a writable folder and launch **Gewu.exe**. Keep the executable name when moving the folder. |
+| Linux | Extract the `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` package and run `gewu`. An [x86-64 Flatpak](DEVELOPMENT.md#linux-flatpak) is also available from Release. |
 
-## Windows x64 portable preview
+Native builds check their own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and installation are opt-in. On Windows, quit Gewu to finish installation. Reopen the application to use the new version. Use Flatpak to manage Flatpak updates.
 
-[Build the portable ZIP](DEVELOPMENT.md#windows-x64) or download the [nightly Windows ZIP](https://github.com/wangl-cc/gewu/releases/download/nightly/Gewu-windows-x86_64.zip). Extract the archive and run `Gewu.exe`. This preview is unsigned and has no installer or automatic updates.
+See the [installation and signing guide](docs/dev/app-updates.md) for the macOS and Linux installer and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
+
+## Windows and Linux shortcuts
 
 Open files with **Ctrl+O** or drag them onto a document window. Use **File > Import Options** to change the header row and **Ctrl+Shift+E** to export. The filename extension selects the export format. In narrow windows, open **Menu** to reach the same commands.
 

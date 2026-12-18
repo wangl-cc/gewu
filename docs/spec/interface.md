@@ -4,7 +4,7 @@ This page describes how to operate the document window. See [Find and filtering]
 
 ## Workspace
 
-The table stays visible alongside the optional Inspector. On macOS, the title bar keeps the document name, Find and the Inspector toggle in one centered row, with the window controls reachable even at narrow widths. On Windows and Linux the title bar shows the document name. The toolbar adds File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** at narrow widths. File includes Settings and Quit.
+The table stays visible alongside the optional Inspector. On macOS, the title bar keeps the document name, Find and the Inspector toggle in one centered row, with the window controls reachable even at narrow widths. On Windows and Linux the title bar shows the document name. The toolbar adds File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** at narrow widths. File includes Settings, Updates and Quit. On macOS, Updates appears in the Gewu menu. Native builds can check and install updates within their release channel. Automatic checks and installation are off by default. Flatpak and development builds have no built-in update service.
 
 Windows uses system file dialogs. The Linux Flatpak accepts files shared through the desktop and uses the file chooser portal for Open and Export. Cancelling the initial picker on either platform exits Gewu if no window is open. On Linux a failure to open the picker or first document window stays visible in a separate window. If that window also fails, Gewu writes the error to standard error and requests a system notification.
 

@@ -58,7 +58,7 @@ def check_macos(app_id):
     with (folder / "Info.plist").open("rb") as file:
         info = plistlib.load(file)
     require(info["CFBundleIdentifier"] == app_id and info["CFBundleExecutable"] == "Gewu",
-            "The macOS bundle must match the update helper")
+            "Unexpected macOS application identifier or executable")
     for key in ["CFBundleVersion", "CFBundleShortVersionString", "LSMinimumSystemVersion"]:
         require(isinstance(info[key], str), f"Invalid Info.plist key {key}")
 
@@ -72,6 +72,8 @@ def check_macos(app_id):
 
 
 if __name__ == "__main__":
+    for name in ("lucide", "webpki-roots"):
+        require((Path("assets/licenses") / f"{name}.txt").read_text().strip(), f"Empty {name} license")
     check_flatpak("cc.loongw.Gewu")
     check_macos("cc.loongw.Gewu")
     for appearance in ["dark", "light"]:

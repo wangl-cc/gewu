@@ -7,18 +7,21 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Build target (macos-signed rehearses the stable release)
+        description: Build target
         type: choice
         required: true
         default: nightly
         options:
           - nightly
           - macos-arm64
+          - macos-x86_64
           - windows-x64
+          - linux-x86_64
+          - linux-aarch64
           - linux-flatpak
           - macos-signed
       publish:
-        description: Publish the full nightly build from the default branch as a prerelease
+        description: Publish a complete Nightly from the default branch
         type: boolean
         default: false
   push:
@@ -27,240 +30,59 @@ on:
 permissions:
   contents: read
 
+# Both channels deploy the same site.
 concurrency:
-  group: release-${{ github.event_name == 'push' && 'stable' || (github.event_name == 'schedule' || inputs.publish) && 'nightly' || github.run_id }}
+  group: release-${{ github.event_name == 'workflow_dispatch' && !inputs.publish && github.run_id || 'public' }}
   cancel-in-progress: false
 
 defaults:
   run:
     shell: bash
 
+env:
+  GEWU_CHANNEL: ${{ (github.event_name == 'push' || inputs.target == 'macos-signed') && 'stable' || 'nightly' }}
+  GEWU_COMMIT: ${{ github.sha }}
+  GEWU_UPDATE_BASE: ${{ vars.GEWU_UPDATE_BASE }}
+  STABLE_UPDATE_KEYS: ${{ vars.STABLE_UPDATE_KEYS }}
+  NIGHTLY_UPDATE_KEYS: ${{ vars.NIGHTLY_UPDATE_KEYS }}
+  GH_REPO: ${{ github.repository }}
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+
 jobs:
-  nightly:
-    name: Select nightly builds
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.target != 'macos-signed')
-    runs-on: ubuntu-latest
-    outputs:
-      target: ${{ steps.select.outputs.target }}
-      publish: ${{ steps.select.outputs.publish }}
-    steps:
-      - name: Check the last published nightly
-        id: select
-        env:
-          TARGET: ${{ inputs.target || 'nightly' }}
-          PUBLISH: ${{ github.event_name == 'schedule' || inputs.publish }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$PUBLISH" == true ]]; then
-            if [[ "$TARGET" != nightly || "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-              echo '::error::Publish requires the nightly target on the default branch.'
-              exit 1
-            fi
-            ref=$(gh api "repos/$GH_REPO/git/matching-refs/tags/nightly" \
-              --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
-            if [[ "$ref" == "$GITHUB_SHA" ]]; then
-              # A partial upload or draft must remain retryable, even if the tag exists.
-              published=$(gh api --paginate "repos/$GH_REPO/releases" --jq '
-                .[] | select(.tag_name == "nightly" and .prerelease and (.draft | not))
-                | (["Gewu-macos-arm64.zip", "Gewu-windows-x86_64.zip", "Gewu-linux-x86_64.flatpak"]
-                  - [.assets[] | select(.state == "uploaded" and .size > 0) | .name]) == []')
-              if [[ "$published" == true ]]; then
-                echo "Nightly already contains $GITHUB_SHA. Skipping all builds." >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-            fi
-          fi
-          {
-            echo "target=$TARGET"
-            echo "publish=$PUBLISH"
-          } >> "$GITHUB_OUTPUT"
-
-  macos:
-    name: macOS ARM64
-    needs: nightly
-    if: needs.nightly.outputs.target == 'nightly' || needs.nightly.outputs.target == 'macos-arm64'
-    runs-on: xcode-27
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
-      RUSTFLAGS: -Ctarget-cpu=apple-m1
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Build and verify local bundle
-        run: |
-          scripts/build-macos.sh release "$GITHUB_RUN_NUMBER" build/native
-          scripts/archive-macos.sh build/native/Gewu.app arm64 build/Gewu-macos-arm64.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: build/Gewu-macos-arm64.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  windows:
-    name: Windows
-    needs: nightly
-    if: needs.nightly.outputs.target == 'nightly' || needs.nightly.outputs.target == 'windows-x64'
-    env:
-      CARGO_INCREMENTAL: '0'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Build and verify the x64 portable ZIP
-        shell: pwsh
-        run: ./scripts/package-windows.ps1
-      - uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: build/windows/Gewu-windows-x86_64.zip
-          if-no-files-found: error
-          retention-days: 14
-
-  flatpak:
-    name: Flatpak
-    needs: nightly
-    if: needs.nightly.outputs.target == 'nightly' || needs.nightly.outputs.target == 'linux-flatpak'
+  plan:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      keys: ${{ steps.plan.outputs.keys }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Install Flatpak build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils dbus-daemon xvfb xauth xdotool imagemagick
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - name: Build the bundle
-        run: dbus-run-session -- scripts/package-flatpak.sh
-      - name: Install the bundle and capture a loaded CSV on Xvfb
-        shell: dbus-run-session -- bash -e {0}
-        run: |
-          flatpak install --user --noninteractive --bundle build/flatpak/cc.loongw.Gewu.flatpak
-          scripts/capture-flatpak.sh build/flatpak/gewu-x11.png
-          mv build/flatpak/cc.loongw.Gewu.flatpak build/flatpak/Gewu-linux-x86_64.flatpak
-      - uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: build/flatpak/Gewu-linux-x86_64.flatpak
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Gewu-flatpak-x11
-          path: build/flatpak/gewu-x11.png
-          if-no-files-found: error
-          retention-days: 14
-
-  publish-nightly:
-    name: Publish nightly prerelease
-    needs: [nightly, macos, windows, flatpak]
-    if: needs.nightly.outputs.publish == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: 'Gewu-*.{zip,flatpak}'
-          merge-multiple: true
-          skip-decompress: true
-          path: dist
-      - name: Check downloads
-        working-directory: dist
-        run: |
-          unzip -tq Gewu-macos-arm64.zip
-          unzip -tq Gewu-windows-x86_64.zip
-          test -s Gewu-linux-x86_64.flatpak
-      - name: Update only the nightly prerelease
-        working-directory: dist
+      - &crypto
+        name: Install Ed25519 tooling
+        run: sudo apt-get update && sudo apt-get install -y python3-cryptography
+      - name: Select build identity and check the last complete release
+        id: plan
         env:
-          GH_REPO: ${{ github.repository }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          TARGET: ${{ inputs.target || 'nightly' }}
+          PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Never let a rerun of an older workflow roll the nightly back.
-          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
-          if [[ "$head" != "$GITHUB_SHA" ]]; then
-            echo "Branch advanced to $head. Skipping stale nightly." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          existing=$(gh api --paginate "repos/$GH_REPO/releases" \
-            --jq '.[] | select(.tag_name == "nightly") | (.prerelease and (.immutable | not))')
-          case "$existing" in
-            '') gh release create nightly --draft --prerelease --target "$GITHUB_SHA" --title Nightly --notes "Built from $GITHUB_SHA." ;;
-            true) gh release edit nightly --draft=true --prerelease ;;
-            *) echo '::error::Expected a single mutable nightly prerelease.'; exit 1 ;;
-          esac
-          # Keep partial uploads in a draft so that a retry can replace them safely.
-          gh release upload nightly --clobber Gewu-macos-arm64.zip Gewu-windows-x86_64.zip Gewu-linux-x86_64.flatpak
-          # An existing tag does not move when the release target changes.
-          ref=$(gh api "repos/$GH_REPO/git/matching-refs/tags/nightly" \
-            --jq '.[] | select(.ref == "refs/tags/nightly") | .object.sha')
-          if [[ -n "$ref" && "$ref" != "$GITHUB_SHA" ]]; then
-            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true
-          fi
-          gh release edit nightly --target "$GITHUB_SHA" --prerelease --latest=false --draft=false \
-            --title Nightly --notes "Built from $GITHUB_SHA. These builds do not install automatic updates."
-
-  version:
-    name: Check version
-    if: (github.event_name == 'push' && !github.event.deleted) || (github.event_name == 'workflow_dispatch' && inputs.target == 'macos-signed')
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      build: ${{ steps.number.outputs.build }}
-      previous: ${{ steps.number.outputs.previous }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Reject publication from a signing rehearsal
-        if: inputs.publish
-        run: |
-          echo '::error::Only nightly builds can be published manually.'
-          exit 1
-      - name: Check signing configuration
-        env:
-          SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
-          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
-          SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
-        run: |
-          if [[ -z "$SIGNING_IDENTITY" || -z "$SIGNING_CERTIFICATE" || -z "$SIGNING_CERTIFICATE_PASSWORD" ]]; then
-            echo '::error::Configure SIGNING_IDENTITY (variable), SIGNING_CERTIFICATE, and SIGNING_CERTIFICATE_PASSWORD (secrets) before releasing.'
+          if [[ "$TARGET" == macos-signed && ("$PUBLISH" == true || "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" || -z "$APPLE_TEAM_ID") ]]; then
+            echo 'Use macos-signed on the default branch with Developer ID configured and publishing disabled.' >&2
             exit 1
           fi
-      - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-      - name: Derive the release tag and check any pushed tag
-        id: version
-        env:
-          PUSHED_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
-        run: |
-          tag="v$(scripts/app-version.sh)"
-          if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo '::error::Expected a stable version tag: vX.Y.Z'
-            exit 1
-          fi
-          if [[ -n "$PUSHED_TAG" && "$PUSHED_TAG" != "$tag" ]]; then
-            echo "::error::Expected tag $tag for the workspace version"
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      - name: Select a build newer than the published update
-        id: number
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: scripts/release-build.sh "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          /usr/bin/python3 scripts/release.py prepare >> "$GITHUB_OUTPUT"
 
   checks:
-    name: Check release commit
-    needs: version
-    # The reusable workflow declares OIDC for Coverage. That job skips releases.
+    needs: plan
+    if: needs.plan.outputs.action == 'build' && (github.event_name == 'push' || inputs.target == 'macos-signed')
     permissions:
       contents: read
       id-token: write
@@ -269,47 +91,80 @@ jobs:
       release: true
 
   build:
-    name: Build (${{ matrix.arch }})
-    needs: version
+    needs: plan
+    if: needs.plan.outputs.action == 'build'
+    name: Package (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
-    env:
-      CARGO_BUILD_TARGET: ${{ matrix.rust-target }}
-      RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu }}
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
-      RELEASE_TAG: ${{ needs.version.outputs.tag }}
-      BUILD_NUMBER: ${{ needs.version.outputs.build }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: arm64
-            cpu: apple-m1
-            runner: xcode-27
-            rust-target: aarch64-apple-darwin
-          - arch: x86_64
-            cpu: x86-64
-            runner: macos-26-intel
-            rust-target: x86_64-apple-darwin
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      GEWU_VERSION: ${{ needs.plan.outputs.version }}
+      GEWU_BUILD: ${{ needs.plan.outputs.build }}
+      GEWU_UPDATE_KEYS: ${{ needs.plan.outputs.keys }}
+      PLATFORM: ${{ matrix.platform }}
+      ASSET: Gewu-v${{ needs.plan.outputs.version }}-${{ matrix.platform }}.${{ matrix.ext }}
+      CARGO_INCREMENTAL: '0'
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux build dependencies
+        if: startsWith(matrix.platform, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
+      - name: Package and check the native Linux application
+        if: startsWith(matrix.platform, 'linux-')
+        run: |
+          scripts/package-linux.sh
+          mv "build/linux/Gewu-$PLATFORM.tar.gz" "$ASSET"
+      - name: Build Flatpak without embedded updates
+        if: matrix.platform == 'flatpak-x86_64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils dbus-daemon xvfb xauth xdotool imagemagick
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          dbus-run-session -- scripts/package-flatpak.sh
+      - name: Install Flatpak and open the CSV fixture
+        if: matrix.platform == 'flatpak-x86_64'
+        shell: dbus-run-session -- bash -e {0}
+        run: |
+          flatpak install --user --noninteractive --bundle build/flatpak/cc.loongw.Gewu.flatpak
+          flatpak run --user cc.loongw.Gewu --gewu-build-info |
+            jq -e '.version == env.GEWU_VERSION and .build == (env.GEWU_BUILD | tonumber) and
+                   .channel == env.GEWU_CHANNEL and .commit == env.GEWU_COMMIT'
+          scripts/capture-flatpak.sh build/flatpak/gewu-x11.png
+          mv build/flatpak/cc.loongw.Gewu.flatpak "$ASSET"
+      - uses: actions/upload-artifact@v7
+        if: matrix.platform == 'flatpak-x86_64'
         with:
-          targets: ${{ matrix.rust-target }}
-      - name: Configure Rust cache
-        uses: Swatinem/rust-cache@v2
-      - name: Import code signing certificate
+          name: Gewu-flatpak-x11
+          path: build/flatpak/gewu-x11.png
+          if-no-files-found: error
+      - name: Package Windows and exercise the exit handoff
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1
+          ./scripts/rehearse-windows.ps1 build/windows/Gewu-windows-x86_64.zip
+          Move-Item build/windows/Gewu-windows-x86_64.zip $env:ASSET
+      - name: Import Developer ID certificate
+        if: runner.os == 'macOS' && env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
         uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.SIGNING_CERTIFICATE }}
           p12-password: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
-      - name: Build and sign native bundle
+      - name: Build macOS application
+        if: runner.os == 'macOS'
         env:
-          SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
-        run: scripts/build-macos.sh distribution "$BUILD_NUMBER" build/native
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+          RUSTFLAGS: ${{ matrix.platform == 'macos-arm64' && '-Ctarget-cpu=apple-m1' || '-Ctarget-cpu=x86-64' }}
+          SIGNING_IDENTITY: ${{ env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != '' && vars.SIGNING_IDENTITY || '' }}
+        run: scripts/build-macos.sh release "$GEWU_BUILD" build/native
       - name: Notarize and staple app
-        if: ${{ vars.APPLE_TEAM_ID != '' }}
+        if: runner.os == 'macOS' && env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
         env:
           APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -323,101 +178,72 @@ jobs:
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute "$app"
-      - name: Verify the archived application and generate update metadata
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir -p build/updates
-          scripts/archive-macos.sh build/native/Gewu.app "$ARCH" \
-            "build/updates/Gewu-$RELEASE_TAG-macos-$ARCH.zip" "build/updates/update-$ARCH.json"
-      - name: Rehearse the signed upgrade in a temporary installation
-        env:
-          ARCH: ${{ matrix.arch }}
-          PREVIOUS: ${{ needs.version.outputs.previous }}
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-          SIGNING_IDENTITY: ${{ vars.SIGNING_IDENTITY }}
-        run: |
-          export GEWU_PREVIOUS_ARCHIVE="$PWD/build/previous.zip"
-          export GEWU_NEXT_ARCHIVE="$PWD/build/updates/Gewu-$RELEASE_TAG-macos-$ARCH.zip"
-          export GEWU_UPDATE_METADATA="$PWD/build/updates/update-$ARCH.json"
-          if [[ -n "$PREVIOUS" ]]; then
-            gh release download "$PREVIOUS" --pattern "Gewu-$PREVIOUS-macos-$ARCH.zip" --output "$GEWU_PREVIOUS_ARCHIVE"
-          else
-            # Bootstrap the first updater-enabled release with an older signed fixture.
-            mkdir -p build/previous
-            app=build/previous/Gewu.app
-            ditto build/native/Gewu.app "$app"
-            plutil -replace CFBundleShortVersionString -string 0.0.0 "$app/Contents/Info.plist"
-            plutil -replace CFBundleVersion -string 0 "$app/Contents/Info.plist"
-            codesign --force --options runtime --timestamp=none --sign "$SIGNING_IDENTITY" "$app"
-            ditto -c -k --sequesterRsrc --keepParent "$app" "$GEWU_PREVIOUS_ARCHIVE"
-          fi
-          cargo test --locked -p gewu-update -- --include-ignored
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@v7
+      - name: Verify macOS archive
+        if: runner.os == 'macOS'
+        run: scripts/archive-macos.sh build/native/Gewu.app "${PLATFORM#macos-}" "$ASSET"
+      - name: Exercise native replacement on a disposable installation
+        if: runner.os == 'macOS' || startsWith(matrix.platform, 'linux-')
+        run: GEWU_ARCHIVE="$PWD/$ASSET" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::install_package
+      - uses: actions/upload-artifact@v7
         with:
-          name: release-${{ matrix.arch }}
-          path: |
-            build/updates/Gewu-*.zip
-            build/updates/update*.json
+          name: package-${{ matrix.platform }}
+          path: ${{ env.ASSET }}
           if-no-files-found: error
           retention-days: 14
 
-  verify:
-    name: Verify release assets
-    needs: [version, checks, build]
-    runs-on: ubuntu-latest
-    steps:
-      - &download
-        name: Download release artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: release-*
-          merge-multiple: true
-          path: dist
-      - name: Check both ZIPs against the shared update metadata
-        working-directory: dist
-        env:
-          RELEASE_TAG: ${{ needs.version.outputs.tag }}
-          BUILD_NUMBER: ${{ needs.version.outputs.build }}
-        run: |
-          for arch in arm64 x86_64; do
-            unzip -tq "Gewu-$RELEASE_TAG-macos-$arch.zip"
-          done
-          cmp update-arm64.json update-x86_64.json
-          jq -e --arg tag "$RELEASE_TAG" --argjson build "$BUILD_NUMBER" \
-            '("v" + .version) == $tag and .build == $build' update-arm64.json
-
   publish:
-    name: Publish
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
-    needs: [verify]
-    runs-on: ubuntu-latest
+    needs: [plan, build, checks]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (github.event_name != 'workflow_dispatch' || inputs.publish) &&
+      (needs.plan.outputs.action == 'deploy' ||
+       (needs.build.result == 'success' &&
+        (needs.checks.result == 'success' || (needs.checks.result == 'skipped' && github.event_name != 'push'))))
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ github.ref_name }}
+      GEWU_VERSION: ${{ needs.plan.outputs.version }}
+      GEWU_BUILD: ${{ needs.plan.outputs.build }}
     steps:
-      - *download
-      - run: mv dist/update-arm64.json dist/update.json
-      - name: Create or reuse draft release
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - *crypto
+      - uses: actions/download-artifact@v8
+        if: needs.plan.outputs.action == 'build'
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Sign the verified release records
+        if: needs.plan.outputs.action == 'build'
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets[format('{0}_UPDATE_SIGNING_KEY', env.GEWU_CHANNEL)] }}
+        run: /usr/bin/python3 scripts/release.py sign
+      - name: Read the signed Linux package with the native updater
+        if: needs.plan.outputs.action == 'build'
+        env:
+          GEWU_UPDATE_KEYS: ${{ needs.plan.outputs.keys }}
+        run: GEWU_DIST="$PWD/dist" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::verify_release
+      - name: Publish versioned packages before the manifest
+        if: needs.plan.outputs.action == 'build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 scripts/release.py publish
+      - name: Verify published packages and render the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          draft="$(gh api --paginate "repos/$GH_REPO/releases" \
-            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .draft')"
-          case "$draft" in
-            '') gh release create "$RELEASE_TAG" --verify-tag --draft --title "$RELEASE_TAG" --generate-notes ;;
-            true) ;;
-            false) echo '::error::This version is already published; its assets will not be replaced.'; exit 1 ;;
-            *) echo '::error::Unexpected release state'; exit 1 ;;
-          esac
-      - name: Upload assets
-        working-directory: dist
-        run: |
-          gh release upload "$RELEASE_TAG" --clobber \
-            "Gewu-$RELEASE_TAG-macos-arm64.zip" "Gewu-$RELEASE_TAG-macos-x86_64.zip" \
-            update.json
-      - name: Publish release
-        run: gh release edit "$RELEASE_TAG" --draft=false
+          /usr/bin/python3 scripts/release.py site
+          sh -n site/install.sh
+      - name: Deploy both channels to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: npx --yes wrangler@4 pages deploy site --project-name "$PROJECT" --branch "$DEFAULT_BRANCH"
+      - name: Verify the public site before retiring older Nightlies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 scripts/release.py confirm

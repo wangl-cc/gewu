@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Verify the app as extracted by the updater. Signed builds also need a matching helper.
+# Verify the app as extracted by the updater.
 set -euo pipefail
 
-if [[ $# -lt 3 || $# -gt 4 ]]; then
-  echo "Usage: $0 Gewu.app ARCH ARCHIVE.zip [UPDATE_JSON]" >&2
+if [[ $# -ne 3 ]]; then
+  echo "Usage: $0 Gewu.app ARCH ARCHIVE.zip" >&2
   exit 2
 fi
 app=$1
@@ -22,16 +22,16 @@ test "$(plutil -extract CFBundleIdentifier raw "$plist")" = cc.loongw.Gewu
 test -s "$contents/Resources/Gewu.icns"
 test -s "$contents/Resources/Assets.car"
 test -x "$contents/MacOS/Gewu"
-lipo "$contents/MacOS/Gewu" -verify_arch "$arch"
+test "$(lipo -archs "$contents/MacOS/Gewu")" = "$arch"
 
-if [[ $# -eq 4 ]]; then
-  test -x "$contents/Helpers/gewu-update"
-  lipo "$contents/Helpers/gewu-update" -verify_arch "$arch"
-  version=$(plutil -extract CFBundleShortVersionString raw "$plist")
-  build=$(plutil -extract CFBundleVersion raw "$plist")
-  minimum=$(plutil -extract LSMinimumSystemVersion raw "$plist")
-  while [[ "$minimum" != *.*.* ]]; do minimum=$minimum.0; done
-  jq -n --arg version "$version" --argjson build "$build" --arg minimum "$minimum" \
-    '{version: $version, build: $build, minimum_macos: $minimum}' > "$4"
+# Both release jobs run on a native runner. Cross-builds can still check the bundle.
+if [[ "$(uname -m)" == "$arch" ]]; then
+  "$contents/MacOS/Gewu" --gewu-build-info > "$work/build.json"
+  plutil -convert json -o - "$plist" | jq -e --slurpfile app "$work/build.json" '
+    .GewuVersion == $app[0].version and
+    .CFBundleShortVersionString == ($app[0].version | split("-")[0]) and
+    .CFBundleVersion == ($app[0].build | tostring) and
+    .GewuChannel == $app[0].channel and .GewuCommit == $app[0].commit
+  ' > /dev/null
 fi
 mv "$work/Gewu.zip" "$archive"
