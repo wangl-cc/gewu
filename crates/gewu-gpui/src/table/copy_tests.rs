@@ -13,7 +13,7 @@ fn copy_uses_core_tsv_export() {
         &Default::default(),
         data.view(),
         std::slice::from_ref(&(1..3)),
-        &data.columns.ids()[..2],
+        &data.columns().ids()[..2],
         true,
     )
     .unwrap();

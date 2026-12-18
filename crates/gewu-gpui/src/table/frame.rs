@@ -34,9 +34,10 @@ impl TableView {
             .collect();
         let mut text_matches = Vec::new();
         let mut current_match = None;
+        let grid_columns = self.data.presentation.columns(&self.data.visible);
         let mut columns = Vec::with_capacity(layout.columns.len());
         for &LaidColumn { column, x, width } in &layout.columns {
-            let info = &self.data.columns[column];
+            let info = &grid_columns[column];
             let mut reader = match view.reader(info.id) {
                 Ok(reader) => reader,
                 Err(error) => {
@@ -97,8 +98,8 @@ impl TableView {
             .columns
             .iter()
             .map(|&LaidColumn { column, .. }| {
-                let id = self.data.columns[column].id;
-                let name = &self.data.columns.entry(column).label;
+                let id = grid_columns[column].id;
+                let name = &grid_columns.entry(column).label;
                 let name = if super::cache::grid_prefix(name).len() == name.len() {
                     name.clone()
                 } else {
@@ -116,7 +117,7 @@ impl TableView {
                     || selected;
                 PaintHeader {
                     name,
-                    kind: self.data.columns[column].display_type.clone().into(),
+                    kind: grid_columns[column].display_type.clone().into(),
                     sort,
                     funnel: show.then_some(filtered),
                     selected,

@@ -92,7 +92,7 @@ impl TableView {
         if matches!(self.controls.panel(), Some(Panel::Cell { .. }))
             || self
                 .filter_panel_column()
-                .is_some_and(|id| self.data.columns.position(id).is_none())
+                .is_some_and(|id| self.data.columns().position(id).is_none())
         {
             self.dismiss_panels(cx);
         } else {

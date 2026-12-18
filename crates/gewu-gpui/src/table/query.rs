@@ -25,7 +25,7 @@ impl TableView {
         multiple: bool,
         cx: &mut Context<Self>,
     ) {
-        let column = self.data.columns[column].id;
+        let column = self.data.columns()[column].id;
         self.edit_sort(SortEdit::Cycle { column, multiple }, cx);
     }
 
@@ -46,7 +46,7 @@ impl TableView {
             self.notice = None;
             cx.notify();
         }
-        let id = self.data.columns[cell.column].id;
+        let id = self.data.columns()[cell.column].id;
         match self.data.view().exact_filter_for_cell(id, cell.row) {
             Ok(Some(filter)) => self.set_filter(filter.column, Some(filter.filter), cx),
             Ok(None) => (),

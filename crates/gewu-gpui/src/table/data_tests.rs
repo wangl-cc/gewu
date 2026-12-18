@@ -15,7 +15,7 @@ fn complete_reads_follow_the_current_order_even_before_paint() {
     );
     assert!(data.cell(cell(200, 0)).is_err());
     let sort = gewu_core::ColumnSort {
-        column: data.columns[col(1)].id,
+        column: data.columns()[col(1)].id,
         descending: true,
     };
     let job = data
@@ -38,14 +38,13 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
     use crate::table::columns::{ColumnEdit, ColumnWidth};
 
     let mut table = sample();
-    let first = table.columns[col(0)].id;
-    let second = table.columns[col(1)].id;
-    table.columns.set_width(col(0), ColumnWidth::Manual(179.));
-    table.columns.set_width(col(1), ColumnWidth::Measured(84.));
+    let first = table.columns()[col(0)].id;
+    let second = table.columns()[col(1)].id;
+    table.set_width(col(0), ColumnWidth::Manual(179.));
+    table.set_width(col(1), ColumnWidth::Measured(84.));
     assert!(
         table
-            .columns
-            .edit(
+            .apply_edit(
                 ColumnEdit::Move {
                     from: col(0),
                     to: col(1)
@@ -63,23 +62,21 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
     );
     assert!(
         table
-            .columns
-            .edit(ColumnEdit::Hide([first, second].into()), None)
+            .apply_edit(ColumnEdit::Hide([first, second].into()), None)
             .is_some()
     );
     assert!(table.display_cell(row, first).is_none());
-    table.columns.invalidate_measurements();
+    table.presentation.invalidate_measurements();
     assert!(
         table
-            .columns
-            .edit(ColumnEdit::Show([first, second].into()), None)
+            .apply_edit(ColumnEdit::Show([first, second].into()), None)
             .is_some()
     );
-    let manual = table.columns.position(first).unwrap();
-    let automatic = table.columns.position(second).unwrap();
-    assert_eq!(table.columns.width(manual), 179.);
+    let manual = table.columns().position(first).unwrap();
+    let automatic = table.columns().position(second).unwrap();
+    assert_eq!(table.columns().width(manual), 179.);
     assert!(matches!(
-        table.columns.entry(automatic).width,
+        table.columns().entry(automatic).width,
         ColumnWidth::Unmeasured
     ));
 }
@@ -87,7 +84,7 @@ fn hidden_and_reordered_columns_keep_their_identity_and_manual_width() {
 #[test]
 fn a_reverted_query_still_hides_the_column_and_remaps_both_selection_endpoints() {
     let mut data = sample();
-    let first = data.columns[col(0)].id;
+    let first = data.columns()[col(0)].id;
     let sort = gewu_core::ColumnSort {
         column: first,
         descending: false,
@@ -100,11 +97,11 @@ fn a_reverted_query_still_hides_the_column_and_remaps_both_selection_endpoints()
         data.edit_columns(ColumnEdit::Hide([first].into()), Some(&selection)),
         ColumnOutcome::Waiting(None)
     ));
-    assert!(data.columns.position(first).is_some());
+    assert!(data.columns().position(first).is_some());
     let TableUpdate::Columns(update) = data.finish_query(job.run(), Some(&selection)) else {
         panic!()
     };
-    assert_eq!(data.columns.position(first), None);
+    assert_eq!(data.columns().position(first), None);
     assert_eq!(
         update.selection,
         Some(Selection::single(cell(0, 0)).extended(cell(2, 1)))
@@ -114,7 +111,7 @@ fn a_reverted_query_still_hides_the_column_and_remaps_both_selection_endpoints()
 #[test]
 fn a_superseded_query_leaves_the_hide_for_the_next_result() {
     let mut data = sample();
-    let ids = data.columns.ids();
+    let ids = data.columns().ids();
     let sort = |column| gewu_core::ColumnSort {
         column,
         descending: false,
@@ -134,7 +131,7 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
     let TableUpdate::Run(next) = data.finish_query(completed, None) else {
         panic!("the remaining sort should run before any column disappears");
     };
-    assert_eq!(data.columns.ids(), ids);
+    assert_eq!(data.columns().ids(), ids);
     assert!(data.applied_query().sorts().is_empty());
     assert_eq!(data.requested_query().sorts(), [sort(ids[1])]);
 
@@ -142,14 +139,14 @@ fn a_superseded_query_leaves_the_hide_for_the_next_result() {
         data.finish_query(next.run(), None),
         TableUpdate::Rows(Some(_))
     ));
-    assert_eq!(data.columns.ids(), ids[1..]);
+    assert_eq!(data.columns().ids(), ids[1..]);
     assert_eq!(data.applied_query().sorts(), [sort(ids[1])]);
 }
 
 #[test]
 fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
     let mut data = sample();
-    let ids = data.columns.ids();
+    let ids = data.columns().ids();
     let sort = gewu_core::ColumnSort {
         column: ids[0],
         descending: false,
@@ -176,7 +173,7 @@ fn a_later_show_or_restored_sort_withdraws_only_its_own_pending_hide() {
         panic!()
     };
     assert_eq!(update.selection, None);
-    assert_eq!(data.columns.ids(), ids[..2]);
+    assert_eq!(data.columns().ids(), ids[..2]);
 }
 
 #[test]

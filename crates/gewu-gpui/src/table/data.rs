@@ -8,7 +8,10 @@ use gewu_core::{ColumnId, Dataset, OrderedView, ValueCategory};
 
 use super::{
     cache::{CellValue, DisplayCache},
-    columns::{ColumnEdit, ColumnUpdate, VisibleCol},
+    columns::{
+        ColumnChange, ColumnEdit, ColumnPresentation, ColumnUpdate, ColumnWidth, SelectedColumns,
+        TableColumns, VisibleCol,
+    },
     selection::{Cell, Selection},
 };
 
@@ -30,23 +33,34 @@ pub(super) enum TableUpdate {
 
 pub(super) struct TableData {
     queries: QuerySession,
-    pub(super) columns: crate::table::columns::TableColumns,
+    pub(super) visible: crate::columns::VisibleColumns,
+    pub(super) presentation: ColumnPresentation,
     pub(super) cache: DisplayCache,
 }
 
 impl TableData {
     pub(super) fn from_dataset(dataset: Arc<Dataset>) -> Self {
-        let columns = crate::table::columns::TableColumns::new(dataset.column_infos());
+        let visible = dataset.column_infos().into();
         let displayed = AppliedView::new(dataset);
         Self {
             cache: DisplayCache::default(),
             queries: QuerySession::new(displayed),
-            columns,
+            presentation: ColumnPresentation::new(&visible),
+            visible,
         }
     }
 
+    pub(super) fn columns(&self) -> TableColumns<'_> {
+        self.presentation.columns(&self.visible)
+    }
+
+    pub(super) fn set_width(&mut self, column: VisibleCol, width: ColumnWidth) {
+        self.presentation
+            .set_width(self.visible.slots()[column.index()], width);
+    }
+
     pub(super) fn display_cell(&self, row: gewu_core::ViewRow, id: ColumnId) -> Option<Cell> {
-        let column = self.columns.position(id)?;
+        let column = self.columns().position(id)?;
         (row.0 < self.row_count()).then_some(Cell { row, column })
     }
 
@@ -59,7 +73,7 @@ impl TableData {
     }
 
     pub(super) fn is_number(&self, column: VisibleCol) -> bool {
-        self.columns[column].value_category == ValueCategory::Number
+        self.columns()[column].value_category == ValueCategory::Number
     }
 
     pub(super) fn snapshot(&self) -> AppliedView {
@@ -102,8 +116,7 @@ impl TableData {
             }
             _ => {}
         }
-        self.columns
-            .edit(edit, selection)
+        self.apply_edit(edit, selection)
             .map_or(ColumnOutcome::Unchanged, ColumnOutcome::Changed)
     }
 
@@ -134,13 +147,38 @@ impl TableData {
         if hide.is_empty() {
             return None;
         }
-        self.columns.edit(ColumnEdit::Hide(hide), selection)
+        self.apply_edit(ColumnEdit::Hide(hide), selection)
+    }
+
+    fn apply_edit(
+        &mut self,
+        edit: ColumnEdit,
+        selection: Option<&Selection>,
+    ) -> Option<ColumnUpdate> {
+        let selected = selection.map(|s| SelectedColumns::capture(s, &self.columns()));
+        let change = match edit {
+            ColumnEdit::Move { from, to } => self
+                .visible
+                .move_to(from.index(), to.index())
+                .then_some(ColumnChange::Reordered)?,
+            ColumnEdit::RestoreOrder => self
+                .visible
+                .restore_source_order()
+                .then_some(ColumnChange::Reordered)?,
+            ColumnEdit::Show(ids) => self.visible.show(ids).then_some(ColumnChange::Visibility)?,
+            ColumnEdit::Hide(ids) => self
+                .visible
+                .hide(&ids)
+                .then_some(ColumnChange::Visibility)?,
+        };
+        let selection = selected.and_then(|s| s.remap(&self.columns()));
+        Some(ColumnUpdate { change, selection })
     }
 
     /// Read a complete cell, even before its first paint or after eviction.
     pub(super) fn cell(&self, cell: Cell) -> gewu_core::Result<CellValue> {
         self.cache
-            .complete(self.view(), self.columns[cell.column].id, cell.row)
+            .complete(self.view(), self.columns()[cell.column].id, cell.row)
     }
 }
 

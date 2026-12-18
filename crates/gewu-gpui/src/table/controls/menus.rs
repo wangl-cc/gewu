@@ -43,7 +43,7 @@ impl TableView {
         {
             self.set_selection(Some(Selection::single(cell)), cx);
         }
-        let column_id = self.data.columns[column].id;
+        let column_id = self.data.columns()[column].id;
         let target = cell.map(|cell| (cell.row, column_id));
         let focus = self.focus.clone();
         // Which commands apply to this column, decided once from the requested query.

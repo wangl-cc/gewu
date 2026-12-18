@@ -40,7 +40,7 @@ fn columns_backdrop_blocks_scrolling_the_grid() {
 fn a_backdrop_press_dismisses_one_dialog_without_opening_find_underneath() {
     let mut w = window();
     w.filter_by_cell(0, 0);
-    let group = w.read(|t| t.data.columns[col(0)].id.into_raw() as usize);
+    let group = w.read(|t| t.data.columns()[col(0)].id.into_raw() as usize);
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", group));
     let at = w.ui.update(|window, _| {
@@ -91,7 +91,7 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     let mut w = window();
     w.ui.simulate_resize(size(px(960.), px(840.)));
     w.settle();
-    let group = w.read(|t| t.data.columns[col(0)].id);
+    let group = w.read(|t| t.data.columns()[col(0)].id);
     w.filter_by_cell(0, 0);
     assert_eq!(w.source_rows(), [0, 2, 4]);
     w.click(w.cell(0, 1), Modifiers::default());
@@ -106,10 +106,12 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     w.ui.update(|window, cx| window.dispatch_action(Box::new(ManageColumns), cx));
     w.ui.update(|window, cx| window.click(("toggle-column", group.into_raw() as usize), cx));
     w.ui.update(|window, cx| window.click("confirm-hide", cx));
-    assert!(w.read(|t| t.data.queries().is_running() && t.data.columns.position(group).is_some()));
+    assert!(
+        w.read(|t| t.data.queries().is_running() && t.data.columns().position(group).is_some())
+    );
     w.settle();
     assert!(w.read(|t| t.data.queries().error().is_some()));
-    assert!(w.read(|t| t.data.columns.position(group).is_some()));
+    assert!(w.read(|t| t.data.columns().position(group).is_some()));
     assert_eq!(w.source_rows(), [0, 2, 4]);
     click(&mut w, "close-dialog");
     click(&mut w, "filter-count");
@@ -123,10 +125,46 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
 }
 
 #[test]
+fn a_deferred_hide_uses_the_selection_and_widths_at_completion() {
+    use crate::table::{
+        columns::{ColumnEdit, ColumnWidth, fixture::cell},
+        selection::Selection,
+    };
+    let mut w = window();
+    w.click_header_before_settling(0, 1);
+    w.app.update(|cx| {
+        w.table.update(cx, |t, cx| {
+            let group = t.data.columns()[col(0)].id;
+            t.edit_columns(ColumnEdit::Hide([group].into()), cx);
+            assert!(t.data.queries().is_running());
+            t.edit_columns(
+                ColumnEdit::Move {
+                    from: col(2),
+                    to: col(1),
+                },
+                cx,
+            );
+            t.data.set_width(col(2), ColumnWidth::Manual(197.));
+            t.grid
+                .select(Some(Selection::single(cell(0, 1)).extended(cell(2, 2))));
+        })
+    });
+    w.settle();
+    assert_eq!(
+        w.selection(),
+        Some(Selection::single(cell(0, 0)).extended(cell(2, 1)))
+    );
+    w.read(|t| {
+        assert_eq!(t.data.columns()[col(1)].name, "score");
+        assert_eq!(t.data.columns().width(col(1)), 197.);
+    });
+}
+
+#[test]
 fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
     for sort_already_displayed in [false, true] {
         let mut w = window();
-        let group = w.read(|t| t.data.columns[col(0)].id);
+        let group = w.read(|t| t.data.columns()[col(0)].id);
         w.click_header_before_settling(0, 1);
         if sort_already_displayed {
             w.settle();
@@ -144,7 +182,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
             w.read(|t| t.data.queries().is_running() && t.filter_panel_column() == Some(group))
         );
         w.settle();
-        assert!(w.read(|t| t.data.columns.position(group).is_none()));
+        assert!(w.read(|t| t.data.columns().position(group).is_none()));
         assert_eq!(w.read(|t| t.filter_panel_column()), None);
         w.keys("down");
         assert!(w.selection().is_some());
@@ -154,7 +192,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
 #[test]
 fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     let group = ids[0].into_raw() as usize;
     w.filter_by_cell(0, 0);
     assert_eq!(w.source_rows(), [0, 2, 4]);
@@ -179,7 +217,7 @@ fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     });
     click(&mut w, "all-columns");
     assert!(w.read(|t| Arc::ptr_eq(&view, t.data.view())));
-    assert_eq!(w.read(|t| t.data.columns.ids()[..3].to_vec()), [
+    assert_eq!(w.read(|t| t.data.columns().ids()[..3].to_vec()), [
         ids[2], ids[1], ids[0]
     ]);
     click(&mut w, "close-dialog");
@@ -234,7 +272,7 @@ fn batch_hide_counts_all_columns_but_names_only_those_losing_conditions() {
 fn column_checkboxes_align_and_only_visible_columns_have_grips() {
     use gpui_kit::{Role, test::TestQueryExt};
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     let group = ids[0].into_raw() as usize;
     let score = ids[1].into_raw() as usize;
     let note = ids[2].into_raw() as usize;
@@ -277,7 +315,7 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     use gpui_kit::{point, px};
 
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     let note = ids[2].into_raw() as usize;
     w.filter_by_cell(0, 0);
     w.click(w.header(1), Modifiers::default());
@@ -288,10 +326,10 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     w.settle();
     w.click(w.cell(0, 1), Modifiers::default());
     let view = w.read(|t| t.data.view().clone());
-    let width = w.read(|t| t.data.columns.width(col(1)));
+    let width = w.read(|t| t.data.columns().width(col(1)));
     assert!(w.read(|t| {
         matches!(
-            t.data.columns.entry(col(1)).width,
+            t.data.columns().entry(col(1)).width,
             crate::table::columns::ColumnWidth::Manual(_)
         )
     }));
@@ -299,18 +337,18 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", note));
     move_column(&mut w, ids[1], "Move Up");
-    assert_eq!(w.read(|t| t.data.columns.ids()[..2].to_vec()), [
+    assert_eq!(w.read(|t| t.data.columns().ids()[..2].to_vec()), [
         ids[1], ids[0]
     ]);
     click(&mut w, "restore-column-order");
-    assert_eq!(w.read(|t| t.data.columns.ids()[..2].to_vec()), ids[..2]);
+    assert_eq!(w.read(|t| t.data.columns().ids()[..2].to_vec()), ids[..2]);
     w.ui.update(|window, _| {
         assert_eq!(window.find("restore-column-order").disabled(), Some(true));
     });
     assert!(w.read(|t| {
         Arc::ptr_eq(&view, t.data.view())
-            && t.data.columns.len() == 2
-            && t.data.columns.width(col(1)) == width
+            && t.data.columns().len() == 2
+            && t.data.columns().width(col(1)) == width
             && t.grid
                 .selection()
                 .is_some_and(|s| s.head.column == col(1) && s.head.row.0 == 0)
@@ -336,7 +374,7 @@ fn dragging_the_last_of_28_columns_to_the_top_scrolls_and_reorders_it() {
     let mut w = TableWindow::open(&path);
     w.ui.simulate_resize(size(px(320.), px(300.)));
     action(&mut w, ManageColumns);
-    let ids = w.read(|table| table.data.columns.ids()[..28].to_vec());
+    let ids = w.read(|table| table.data.columns().ids()[..28].to_vec());
     w.ui.update(|window, cx| {
         window.scroll(
             "column-list",
@@ -393,7 +431,7 @@ fn dragging_the_last_of_28_columns_to_the_top_scrolls_and_reorders_it() {
         click_count: 1,
     });
     w.settle();
-    assert_eq!(w.read(|table| table.data.columns.ids()[..2].to_vec()), [
+    assert_eq!(w.read(|table| table.data.columns().ids()[..2].to_vec()), [
         ids[27], ids[0]
     ]);
 }
@@ -416,7 +454,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
     )
     .unwrap();
     let mut w = TableWindow::open(&path);
-    let id = w.read(|t| t.data.columns.ids()[12]);
+    let id = w.read(|t| t.data.columns().ids()[12]);
     let checkbox = ("toggle-column", id.into_raw() as usize);
     action(&mut w, ManageColumns);
     click(&mut w, "find-column");
@@ -427,7 +465,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
         for _ in 0..12 {
             w.keys(key);
         }
-        assert_eq!(w.read(|t| t.data.columns.ids()[position]), id);
+        assert_eq!(w.read(|t| t.data.columns().ids()[position]), id);
         w.ui.update(|window, _| {
             let list = window.find("column-list").bounds();
             let row = window.find(checkbox);
@@ -444,8 +482,8 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
 #[test]
 fn column_rows_reorder_from_the_keyboard_and_their_menu() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
-    let order = |w: &TableWindow| w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
+    let order = |w: &TableWindow| w.read(|t| t.data.columns().ids()[..3].to_vec());
     let group = ("toggle-column", ids[0].into_raw() as usize);
     action(&mut w, ManageColumns);
     tab_to(&mut w.ui, group);
@@ -467,7 +505,7 @@ fn column_rows_reorder_from_the_keyboard_and_their_menu() {
 #[test]
 fn all_matching_columns_toggles_only_the_search_results() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     action(&mut w, ManageColumns);
     click(&mut w, "find-column");
     w.ui.update(|window, cx| window.input("sc", cx));
@@ -478,6 +516,8 @@ fn all_matching_columns_toggles_only_the_search_results() {
         assert_eq!(all.checked(), Some(true));
     });
     click(&mut w, "all-columns");
-    assert_eq!(w.read(|t| t.data.columns.ids().to_vec()), [ids[0], ids[2]]);
+    assert_eq!(w.read(|t| t.data.columns().ids().to_vec()), [
+        ids[0], ids[2]
+    ]);
     w.ui.update(|window, _| assert_eq!(window.find("all-columns").checked(), Some(false)));
 }

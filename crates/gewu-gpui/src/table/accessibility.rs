@@ -19,11 +19,11 @@ pub(super) fn grid(table: &TableView, window: &Window) -> Stateful<Div> {
 
     let row_count = table.data.row_count();
     let mut grid = grid
-        .aria_column_count(table.data.columns.len())
+        .aria_column_count(table.data.columns().len())
         .aria_description(format!(
             "{}, {}",
             crate::counted(row_count, "row"),
-            crate::counted(table.data.columns.len() as u64, "column")
+            crate::counted(table.data.columns().len() as u64, "column")
         ));
     // AccessKit indices are zero-based. The column-header row occupies index zero.
     if let Some(count) = usize::try_from(row_count)
@@ -52,21 +52,21 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
         width,
     } in layout.clipped_columns()
     {
-        let column = &table.data.columns[index];
+        let column = &table.data.columns()[index];
         let id = column.id;
         let entity = cx.weak_entity();
         let mut header = div()
             .id(("column", id.into_raw()))
             .role(Role::ColumnHeader)
             .aria_column_index(index.index())
-            .aria_label(table.data.columns.entry(index).label.clone())
+            .aria_label(table.data.columns().entry(index).label.clone())
             .absolute()
             .left(px(left))
             .w(px(width))
             .h_full()
             .on_a11y_action(AccessibleAction::Click, move |_, window, cx| {
                 _ = entity.update(cx, |table, cx| {
-                    if table.data.columns.get(index).is_some_and(|c| c.id == id) {
+                    if table.data.columns().get(index).is_some_and(|c| c.id == id) {
                         window.focus(&table.focus, cx);
                         table.cycle_sort(index, false, cx);
                     }
@@ -123,7 +123,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
                 }
                 Ok(CellValue::Text(text)) => text,
             };
-            let id = table.data.columns[column].id;
+            let id = table.data.columns()[column].id;
             let selected = table
                 .grid
                 .selection()
@@ -134,7 +134,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
                 .aria_column_index(column.index())
                 .aria_label(format!(
                     "{}, row {}",
-                    table.data.columns.entry(column).label,
+                    table.data.columns().entry(column).label,
                     frame_row.label
                 ))
                 .aria_value(text)
@@ -157,7 +157,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
                 node = node.on_a11y_action(action, move |_, window, cx| {
                     _ = entity.update(cx, |table, cx| {
                         if table.data.view().source_row_at(row) == Some(source)
-                            && table.data.columns.get(column).is_some_and(|c| c.id == id)
+                            && table.data.columns().get(column).is_some_and(|c| c.id == id)
                         {
                             let layout = table.layout(cx);
                             table.set_selection(Some(Selection::single(cell)), cx);

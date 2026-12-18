@@ -145,7 +145,7 @@ impl TableView {
         let style_changes = cx.observe_global::<Preferences>(|table, cx| {
             let prefs = Preferences::get(cx);
             if table.prefs.font_size != prefs.font_size {
-                table.data.columns.invalidate_measurements();
+                table.data.presentation.invalidate_measurements();
             }
             table.prefs = prefs;
             table.grid.set_row_height(f64::from(table.prefs.row_height));
@@ -157,7 +157,7 @@ impl TableView {
             800.0 - f64::from(HEADER_HEIGHT),
         );
         let scope = data
-            .columns
+            .columns()
             .iter()
             .map(|c| (c.id, c.name.clone().into()))
             .collect();
@@ -209,7 +209,7 @@ impl TableView {
         let columns = layout
             .columns
             .iter()
-            .map(|laid| self.data.columns[laid.column].id)
+            .map(|laid| self.data.columns()[laid.column].id)
             .collect();
         self.find.update(cx, |find, cx| {
             find.set_viewport(layout.vertical.visible_rows(), columns, cx)
@@ -219,7 +219,7 @@ impl TableView {
     fn sync_find_columns(&mut self, change: columns::ColumnChange, cx: &mut Context<Self>) {
         let columns = self
             .data
-            .columns
+            .columns()
             .iter()
             .map(|c| (c.id, c.name.clone().into()))
             .collect();
@@ -273,7 +273,7 @@ impl TableView {
 
     /// Visible columns in display order.
     pub(crate) fn visible_columns(&self) -> crate::columns::VisibleColumns {
-        self.data.columns.snapshot()
+        self.data.columns().snapshot()
     }
 
     /// Whether the applied or the requested query filters or sorts any column.
@@ -304,7 +304,7 @@ impl TableView {
         Layout::new(
             bounds,
             gutter,
-            &self.data.columns,
+            &self.data.columns(),
             self.grid.scroll(),
             self.grid.horizontal(),
             auto_hide_scrollbars,
@@ -335,7 +335,7 @@ impl TableView {
         let index = self.capture_column(column)?;
         let layout = self.layouts.drawn();
         let left = layout.column_left(index)?;
-        let width = self.data.columns.width(index);
+        let width = self.data.columns().width(index);
         Some(Bounds::new(
             layout.bounds.origin + point(px(left), px(0.)),
             size(px(width), px(HEADER_HEIGHT)),
@@ -344,7 +344,7 @@ impl TableView {
 
     #[cfg(feature = "ui-capture")]
     fn capture_column(&self, name: &str) -> Option<columns::VisibleCol> {
-        let columns = &self.data.columns;
+        let columns = &self.data.columns();
         columns
             .positions()
             .find(|&column| columns.entry(column).label == name)
@@ -352,15 +352,16 @@ impl TableView {
 
     #[cfg(feature = "ui-capture")]
     pub(crate) fn capture_dimensions(&self) -> (u64, usize) {
-        (self.data.row_count(), self.data.columns.len())
+        (self.data.row_count(), self.data.columns().len())
     }
 
     fn reveal(&mut self, cell: Cell, layout: &Layout) {
-        self.grid.reveal(cell, &self.data.columns, layout);
+        self.grid.reveal(cell, &self.data.columns(), layout);
     }
 
     fn reveal_column(&mut self, column: columns::VisibleCol, layout: &Layout) {
-        self.grid.reveal_column(column, &self.data.columns, layout);
+        self.grid
+            .reveal_column(column, &self.data.columns(), layout);
     }
 }
 

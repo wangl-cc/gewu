@@ -204,7 +204,7 @@ impl TableView {
             let Some(column) = table
                 .read(cx)
                 .data
-                .columns
+                .columns()
                 .iter()
                 .find(|c| c.id == id)
                 .cloned()
@@ -345,7 +345,7 @@ impl TableView {
 
     fn sort_choices(&self) -> SortChoices {
         SortChoices {
-            columns: column_labels(self.data.columns.iter(), None)
+            columns: column_labels(self.data.columns().iter(), None)
                 .map(|(value, label)| Choice { value, label })
                 .collect(),
             used: self

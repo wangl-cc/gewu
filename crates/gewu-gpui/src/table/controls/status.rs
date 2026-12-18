@@ -28,7 +28,7 @@ impl TableView {
     pub(crate) fn status_items(&self, cx: &App) -> Vec<AnyElement> {
         let colors = crate::theme::GewuPalette::get(cx);
         let rows = self.data.row_count();
-        let columns = crate::counted(self.data.columns.len() as u64, "column");
+        let columns = crate::counted(self.data.columns().len() as u64, "column");
         let row_count = if self.data.applied_query().filters().is_empty() {
             crate::counted(rows, "row")
         } else {
@@ -190,7 +190,7 @@ impl TableView {
             container::list_popover("filter-summary", "Active filters", focus, window, cx);
         for entry in self.data.applied_query().filters() {
             let id = entry.column;
-            let Some(column) = self.data.columns.iter().find(|c| c.id == id) else {
+            let Some(column) = self.data.columns().iter().find(|c| c.id == id) else {
                 continue;
             };
             let raw = id.into_raw() as usize;
@@ -266,7 +266,7 @@ impl TableView {
     ) {
         self.close_panel(window, cx);
         let layout = self.layout(cx);
-        if let Some(column) = self.data.columns.position(id) {
+        if let Some(column) = self.data.columns().position(id) {
             self.reveal_column(column, &layout);
         }
         self.filter_column(id, window, cx);

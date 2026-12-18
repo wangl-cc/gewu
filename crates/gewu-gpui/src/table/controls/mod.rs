@@ -126,7 +126,7 @@ impl TableView {
     /// The column and source row of a single selected cell, independent of column order.
     pub(crate) fn selected_source_cell(&self) -> Option<(ColumnId, SourceRow)> {
         let selection = self.grid.selection().filter(|s| s.is_single())?;
-        let column = self.data.columns.get(selection.head.column)?.id;
+        let column = self.data.columns().get(selection.head.column)?.id;
         let row = self.data.view().source_row_at(selection.head.row)?;
         Some((column, row))
     }
@@ -136,7 +136,7 @@ impl TableView {
             .grid
             .selection()
             .map_or(VisibleCol::FIRST, |s| s.head.column);
-        self.data.columns.get(column).map(|column| column.id)
+        self.data.columns().get(column).map(|column| column.id)
     }
 
     pub(crate) fn filter_column(
@@ -145,7 +145,7 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(column) = self.data.columns.iter().find(|c| c.id == id).cloned() else {
+        let Some(column) = self.data.columns().iter().find(|c| c.id == id).cloned() else {
             return;
         };
         let snapshot = self.data.snapshot();
@@ -184,17 +184,17 @@ impl TableView {
             .clipped_columns()
             .find(|laid| {
                 self.data
-                    .columns
+                    .columns()
                     .get(laid.column)
                     .is_some_and(|c| c.id == column)
             })
             .map(|laid| laid.x + laid.width / 2.)
-            .unwrap_or_else(
-                || match (layout.columns.last(), self.data.columns.position(column)) {
+            .unwrap_or_else(|| {
+                match (layout.columns.last(), self.data.columns().position(column)) {
                     (Some(last), Some(position)) if position > last.column => layout.body_right(),
                     _ => layout.gutter,
-                },
-            );
+                }
+            });
         layout.bounds.origin + point(px(center), px(super::HEADER_HEIGHT))
     }
 

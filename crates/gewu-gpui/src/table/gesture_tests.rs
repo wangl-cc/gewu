@@ -116,7 +116,7 @@ fn jumped_frames_show_the_ordered_values_and_source_row_numbers_immediately() {
                 }
                 for (laid, painted) in frame.layout.columns.iter().zip(frame.columns) {
                     let column = &laid.column;
-                    let mut reader = view.reader(t.data.columns[*column].id).unwrap();
+                    let mut reader = view.reader(t.data.columns()[*column].id).unwrap();
                     assert_eq!(painted.cells.len(), count as usize);
                     for (offset, cell) in painted.cells.iter().enumerate() {
                         let value = reader
@@ -159,7 +159,7 @@ fn a_hidden_header_cannot_receive_a_context_click_before_repaint() {
     let position = w.header(2);
     w.ui.update(|window, cx| {
         w.table.update(cx, |table, cx| {
-            let last = table.data.columns[col(2)].id;
+            let last = table.data.columns()[col(2)].id;
             assert!(table.edit_columns(ColumnEdit::Hide([last].into()), cx));
         });
         window.dispatch_event(press(MouseButton::Right, position), cx);
@@ -225,7 +225,7 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
             let table = w.table.read(cx);
             assert_eq!(table.layouts.drawn().vertical.anchor().row, 0);
             assert!(table.layouts.drawn().laid(last).is_none());
-            assert!(table.data.columns.entry(last).width == ColumnWidth::Unmeasured);
+            assert!(table.data.columns().entry(last).width == ColumnWidth::Unmeasured);
         }
         // Dispatch within the same app update, before GPUI can flush the deferred commit.
         window.dispatch_event(press(MouseButton::Left, click), cx);
@@ -233,12 +233,12 @@ fn grid_geometry_is_committed_after_drawing_and_used_for_the_next_click() {
     w.read(|table| {
         assert_eq!(table.layouts.drawn().vertical.anchor().row, 128);
         assert!(matches!(
-            table.data.columns.entry(last).width,
+            table.data.columns().entry(last).width,
             ColumnWidth::Measured(_)
         ));
         assert_eq!(
             table.layouts.drawn().laid(last).unwrap().width,
-            table.data.columns.width(last)
+            table.data.columns().width(last)
         );
     });
     assert_eq!(
@@ -370,7 +370,7 @@ fn resizing_autofit_wheel_scrollbars_and_sorting_reach_the_table() {
     w.click(header, normal);
     assert_eq!(
         w.read(|t| t.data.applied_query().sorts()[0].column),
-        w.read(|t| t.data.columns[col(COLUMNS - 1)].id)
+        w.read(|t| t.data.columns()[col(COLUMNS - 1)].id)
     );
     w.click(header, normal);
     assert_eq!(
@@ -384,18 +384,18 @@ fn dragging_a_header_moves_the_column_without_sorting_or_losing_selection() {
     let (_files, mut w) = open();
     w.click(w.header(1), Modifiers::default());
     w.click(w.cell(3, 0), Modifiers::default());
-    let ids = w.read(|t| t.data.columns.ids());
+    let ids = w.read(|t| t.data.columns().ids());
     let view = w.read(|t| t.data.view().clone());
     let (from, to) = (w.header(0), w.header(2));
     drag(&mut w, from, to);
-    assert_eq!(w.read(|t| t.data.columns.ids()[..3].to_vec()), [
+    assert_eq!(w.read(|t| t.data.columns().ids()[..3].to_vec()), [
         ids[1], ids[2], ids[0]
     ]);
     assert_eq!(w.selection().unwrap().head, cell(3, 2));
     assert!(w.read(|t| std::sync::Arc::ptr_eq(&view, t.data.view())));
     let (from, to) = (w.header(2), w.header(0));
     drag(&mut w, from, to);
-    assert_eq!(w.read(|t| t.data.columns.ids()), ids);
+    assert_eq!(w.read(|t| t.data.columns().ids()), ids);
     assert_eq!(w.selection().unwrap().head, cell(3, 0));
 }
 

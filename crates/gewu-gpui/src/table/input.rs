@@ -21,7 +21,7 @@ impl TableView {
         let layout = self.layout(cx);
         let geometry = Geometry {
             layout: &layout,
-            columns: &self.data.columns,
+            columns: &self.data.columns(),
             auto_hide_scrollbars: cx.should_auto_hide_scrollbars(),
         };
         let result = operation(&mut self.grid, &geometry);
@@ -50,7 +50,7 @@ impl TableView {
         });
         match effect {
             Some(GridEffect::EditFilter(column)) => {
-                self.filter_column(self.data.columns[column].id, window, cx)
+                self.filter_column(self.data.columns()[column].id, window, cx)
             }
             Some(GridEffect::Autofit(column)) => {
                 self.autofit(column, layout.vertical.anchor().row, window)
@@ -90,9 +90,7 @@ impl TableView {
             None => return,
             Some(DragUpdate::Moved) => {}
             Some(DragUpdate::Resize { column, width }) => {
-                self.data
-                    .columns
-                    .set_width(column, ColumnWidth::Manual(width));
+                self.data.set_width(column, ColumnWidth::Manual(width));
             }
             Some(DragUpdate::EdgeScrolling) if !self.edge_frame_pending => {
                 // Keep scrolling on every frame while the pointer rests there.
@@ -144,7 +142,7 @@ impl TableView {
         let (dx, dy) = (f64::from(delta.x.as_f32()), f64::from(delta.y.as_f32()));
         self.flash_scrollbars(cx);
         self.grid
-            .wheel(dx, dy, ev.modifiers.shift, &self.data.columns, &layout);
+            .wheel(dx, dy, ev.modifiers.shift, &self.data.columns(), &layout);
         cx.notify();
         cx.stop_propagation();
     }

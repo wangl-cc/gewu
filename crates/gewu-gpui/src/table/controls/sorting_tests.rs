@@ -112,7 +112,7 @@ fn dismissing_a_sort_menu_returns_key_input_to_the_summary() {
 #[test]
 fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     action(&mut w, EditSort);
     add_sort(&mut w, "group");
     add_sort(&mut w, "score");
@@ -158,7 +158,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
 #[test]
 fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     let grid = w.read(|t| t.focus.clone());
     action(&mut w, EditSort);
     add_sort(&mut w, "note");
@@ -215,7 +215,7 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
     let mut w = window();
     w.click(w.header(1), Modifiers::default());
     action(&mut w, EditSort);
-    let id = w.read(|t| t.data.columns.ids()[1].into_raw() as usize);
+    let id = w.read(|t| t.data.columns().ids()[1].into_raw() as usize);
     w.ui.update(|win, cx| {
         assert!(win.try_find("pending-sorts").is_none());
         win.click(("sort-direction", id), cx);

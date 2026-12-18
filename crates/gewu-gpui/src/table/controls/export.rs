@@ -16,14 +16,14 @@ pub(crate) struct ExportSource {
 impl TableView {
     /// A settled query with at least one visible column can be exported.
     pub(crate) fn can_export(&self) -> bool {
-        !self.data.queries().is_running() && !self.data.columns.is_empty()
+        !self.data.queries().is_running() && !self.data.columns().is_empty()
     }
 
     /// Capture the displayed rows and visible columns for an export starting now.
     pub(crate) fn export_source(&self) -> Option<ExportSource> {
         self.can_export().then(|| ExportSource {
             view: self.data.view().clone(),
-            columns: self.data.columns.ids(),
+            columns: self.data.columns().ids(),
             path: self.data.snapshot().dataset().path().to_owned(),
         })
     }

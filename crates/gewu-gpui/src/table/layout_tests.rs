@@ -107,7 +107,7 @@ fn scrollbar_lanes_appear_only_for_overflow_including_overflow_induced_by_the_ot
             Layout::new(
                 bounds,
                 GUTTER,
-                &columns,
+                &columns.view(),
                 &scroll,
                 HorizontalScroll::Offset(0.),
                 auto_hide,

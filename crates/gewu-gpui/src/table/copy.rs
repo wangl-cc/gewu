@@ -37,7 +37,7 @@ impl TableView {
             return;
         };
         let view = self.data.view().clone();
-        let columns = self.data.columns.ids();
+        let columns = self.data.columns().ids();
         let rows = selection.row_ranges();
         let header = self.prefs.copy_includes_headers;
         let request = CopyRequest::begin(cx);

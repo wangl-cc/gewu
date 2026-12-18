@@ -51,7 +51,7 @@ impl Render for TableView {
             .on_action(cx.listener(Self::navigate))
             .on_action(cx.listener(|t, _: &base::input::SelectAll, _, cx| {
                 t.set_selection(
-                    Selection::all(t.data.row_count(), t.data.columns.last()),
+                    Selection::all(t.data.row_count(), t.data.columns().last()),
                     cx,
                 );
                 cx.notify();

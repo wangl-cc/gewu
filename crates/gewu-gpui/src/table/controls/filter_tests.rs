@@ -62,7 +62,7 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
 #[test]
 fn filter_summary_edits_and_clears_applied_conditions() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns.ids()[..3].to_vec());
+    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
     action(&mut w, EditFilter);
     click(&mut w, "all-values");
     click(&mut w, ("facet", 0usize));
@@ -380,7 +380,7 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     let mut w = window();
     let base_footer_height =
         w.ui.update(|window, _| window.find("document-footer").bounds().size.height);
-    let score = w.read(|t| t.data.columns[col(1)].id);
+    let score = w.read(|t| t.data.columns()[col(1)].id);
     let raw = score.into_raw() as usize;
     apply_score_range(&mut w, "0", None);
     assert_eq!(w.source_rows().len(), 5);

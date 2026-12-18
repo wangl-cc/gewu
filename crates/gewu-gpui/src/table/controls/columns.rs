@@ -92,7 +92,7 @@ impl TableView {
     ) -> AnyElement {
         let query = list.search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
-        for (position, column) in self.data.columns.visible_then_hidden() {
+        for (position, column) in self.data.columns().visible_then_hidden() {
             if matches_search(column, &query) {
                 matches.push((position, column));
             }
@@ -163,7 +163,7 @@ impl TableView {
                 container::footer()
                     .child(
                         crate::ui::text_button("restore-column-order", "Restore Default Order", cx)
-                            .disabled(self.data.columns.is_in_source_order())
+                            .disabled(self.data.columns().is_in_source_order())
                             .mr_auto()
                             .on_click(cx.listener(|t, _, _, cx| {
                                 t.edit_columns(ColumnEdit::RestoreOrder, cx);
@@ -198,7 +198,7 @@ impl TableView {
             position.is_some(),
             cx,
             cx.listener(move |t, _, w, cx| {
-                if t.data.columns.position(id).is_some() {
+                if t.data.columns().position(id).is_some() {
                     t.request_hide(&[id], w, cx);
                 } else {
                     t.edit_columns(ColumnEdit::Show([id].into()), cx);
@@ -220,7 +220,7 @@ impl TableView {
         let Some(position) = position else {
             return rule_row(Some(raw), checkbox_row(toggle, cx));
         };
-        let count = self.data.columns.len();
+        let count = self.data.columns().len();
         let mut handle = div()
             .id(("column-grip", raw))
             .role(Role::Slider)
@@ -273,8 +273,8 @@ impl TableView {
                     return;
                 }
                 t.stop_column_scroll();
-                if let Some(from) = t.data.columns.position(drag.id)
-                    && let Some(to) = t.data.columns.position(id)
+                if let Some(from) = t.data.columns().position(drag.id)
+                    && let Some(to) = t.data.columns().position(id)
                 {
                     t.reorder_column(from, to, cx);
                 }
@@ -292,11 +292,11 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         let (Some(position), Some(last)) =
-            (self.data.columns.position(id), self.data.columns.last())
+            (self.data.columns().position(id), self.data.columns().last())
         else {
             return;
         };
-        let count = self.data.columns.len();
+        let count = self.data.columns().len();
         let targets = [
             ("Move Up", position.step(-1, count)),
             ("Move Down", position.step(1, count)),
@@ -328,7 +328,7 @@ impl TableView {
     fn hide_warning(&self, ids: &HashSet<ColumnId>) -> (String, String) {
         let names = |columns: &HashSet<ColumnId>| {
             self.data
-                .columns
+                .columns()
                 .iter()
                 .filter(|c| columns.contains(&c.id))
                 .map(|c| format!("“{}”", c.name))
@@ -494,10 +494,10 @@ impl TableView {
     }
 
     fn move_column(&mut self, id: ColumnId, by: isize, cx: &mut Context<Self>) {
-        let Some(index) = self.data.columns.position(id) else {
+        let Some(index) = self.data.columns().position(id) else {
             return;
         };
-        let Some(target) = index.step(by, self.data.columns.len()) else {
+        let Some(target) = index.step(by, self.data.columns().len()) else {
             return;
         };
         self.reorder_column(index, target, cx);
@@ -519,7 +519,7 @@ impl TableView {
                 to.index()
             } else {
                 self.data
-                    .columns
+                    .columns()
                     .iter()
                     .take(to.index())
                     .filter(|column| matches_search(column, &query))

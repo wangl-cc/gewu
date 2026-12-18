@@ -84,26 +84,49 @@ impl VisibleCol {
     }
 }
 
-pub(crate) struct TableColumns {
-    visible: VisibleColumns,
-    // Widths and shared GPUI labels stay with their schema slots.
-    presentation: Vec<GridColumn>,
-}
+/// Kept in source order so that widths follow column identity across edits.
+pub(super) struct ColumnPresentation(Vec<GridColumn>);
 
-impl TableColumns {
-    pub(super) fn new(columns: Vec<ColumnInfo>) -> Self {
-        Self {
-            presentation: columns
+impl ColumnPresentation {
+    pub(super) fn new(columns: &VisibleColumns) -> Self {
+        Self(
+            columns
+                .schema()
                 .iter()
                 .map(|info| GridColumn {
                     label: info.name.clone().into(),
                     width: ColumnWidth::Unmeasured,
                 })
                 .collect(),
-            visible: columns.into(),
+        )
+    }
+
+    pub(super) fn columns<'a>(&'a self, visible: &'a VisibleColumns) -> TableColumns<'a> {
+        TableColumns {
+            visible,
+            presentation: &self.0,
         }
     }
 
+    pub(super) fn set_width(&mut self, slot: usize, width: ColumnWidth) {
+        self.0[slot].width = width;
+    }
+
+    pub(super) fn invalidate_measurements(&mut self) {
+        for column in &mut self.0 {
+            if matches!(column.width, ColumnWidth::Measured(_)) {
+                column.width = ColumnWidth::Unmeasured;
+            }
+        }
+    }
+}
+
+pub(super) struct TableColumns<'a> {
+    visible: &'a VisibleColumns,
+    presentation: &'a [GridColumn],
+}
+
+impl<'a> TableColumns<'a> {
     pub(super) fn snapshot(&self) -> VisibleColumns {
         self.visible.clone()
     }
@@ -125,15 +148,11 @@ impl TableColumns {
         self.len().checked_sub(1).map(VisibleCol)
     }
 
-    pub(super) fn entry(&self, column: VisibleCol) -> &GridColumn {
+    pub(super) fn entry(&self, column: VisibleCol) -> &'a GridColumn {
         &self.presentation[self.visible.slots()[column.0]]
     }
 
-    pub(super) fn set_width(&mut self, column: VisibleCol, width: ColumnWidth) {
-        self.presentation[self.visible.slots()[column.0]].width = width;
-    }
-
-    pub(super) fn get(&self, column: VisibleCol) -> Option<&ColumnInfo> {
+    pub(super) fn get(&self, column: VisibleCol) -> Option<&'a ColumnInfo> {
         self.visible
             .slots()
             .get(column.0)
@@ -145,14 +164,14 @@ impl TableColumns {
         self.iter().map(|column| column.id).collect()
     }
 
-    pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = &ColumnInfo> + Clone {
+    pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = &'a ColumnInfo> + Clone + use<'a> {
         self.visible.iter()
     }
 
     /// Visible columns in display order, then hidden columns in source order.
     pub(super) fn visible_then_hidden(
         &self,
-    ) -> impl Iterator<Item = (Option<VisibleCol>, &ColumnInfo)> {
+    ) -> impl Iterator<Item = (Option<VisibleCol>, &'a ColumnInfo)> + use<'a> {
         let mut visible = vec![false; self.visible.schema().len()];
         for &slot in self.visible.slots() {
             visible[slot] = true;
@@ -179,58 +198,42 @@ impl TableColumns {
         self.entry(column).width.points()
     }
 
-    pub(super) fn invalidate_measurements(&mut self) {
-        for column in &mut self.presentation {
-            if matches!(column.width, ColumnWidth::Measured(_)) {
-                column.width = ColumnWidth::Unmeasured;
-            }
-        }
-    }
-
-    /// Resolve both endpoints by stable ID across a change in visible coordinates.
-    /// A hidden endpoint falls back to the first column; an empty grid loses selection.
-    pub(super) fn edit(
-        &mut self,
-        edit: ColumnEdit,
-        selection: Option<&Selection>,
-    ) -> Option<ColumnUpdate> {
-        let endpoints = selection.map(|s| (s, self[s.anchor.column].id, self[s.head.column].id));
-        let change = match edit {
-            ColumnEdit::Move { from, to } => self
-                .visible
-                .move_to(from.0, to.0)
-                .then_some(ColumnChange::Reordered)?,
-            ColumnEdit::RestoreOrder => self
-                .visible
-                .restore_source_order()
-                .then_some(ColumnChange::Reordered)?,
-            ColumnEdit::Show(ids) => self.visible.show(ids).then_some(ColumnChange::Visibility)?,
-            ColumnEdit::Hide(ids) => self
-                .visible
-                .hide(&ids)
-                .then_some(ColumnChange::Visibility)?,
-        };
-        let selection = endpoints
-            .filter(|_| !self.is_empty())
-            .map(|(original, anchor, head)| {
-                let mut selection = original.clone();
-                selection.anchor.column = self.position(anchor).unwrap_or(VisibleCol::FIRST);
-                selection.head.column = self.position(head).unwrap_or(VisibleCol::FIRST);
-                selection
-            });
-        Some(ColumnUpdate { change, selection })
-    }
-
     pub(super) fn is_in_source_order(&self) -> bool {
         self.visible.slots().is_sorted()
     }
 }
 
-impl Index<VisibleCol> for TableColumns {
+impl Index<VisibleCol> for TableColumns<'_> {
     type Output = ColumnInfo;
 
     fn index(&self, column: VisibleCol) -> &Self::Output {
         &self.visible.schema()[self.visible.slots()[column.0]]
+    }
+}
+
+/// Resolve display positions before a column edit invalidates them.
+pub(super) struct SelectedColumns {
+    selection: Selection,
+    anchor: ColumnId,
+    head: ColumnId,
+}
+
+impl SelectedColumns {
+    pub(super) fn capture(selection: &Selection, columns: &TableColumns) -> Self {
+        Self {
+            selection: selection.clone(),
+            anchor: columns[selection.anchor.column].id,
+            head: columns[selection.head.column].id,
+        }
+    }
+
+    pub(super) fn remap(mut self, columns: &TableColumns) -> Option<Selection> {
+        if columns.is_empty() {
+            return None;
+        }
+        self.selection.anchor.column = columns.position(self.anchor).unwrap_or(VisibleCol::FIRST);
+        self.selection.head.column = columns.position(self.head).unwrap_or(VisibleCol::FIRST);
+        Some(self.selection)
     }
 }
 

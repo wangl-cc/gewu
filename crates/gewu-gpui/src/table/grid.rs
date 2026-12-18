@@ -142,7 +142,7 @@ pub(super) enum DragUpdate {
 /// scrollbar policy, to lay out the grid again after it scrolls.
 pub(super) struct Geometry<'a> {
     pub layout: &'a Layout,
-    pub columns: &'a TableColumns,
+    pub columns: &'a TableColumns<'a>,
     pub auto_hide_scrollbars: bool,
 }
 

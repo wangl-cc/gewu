@@ -8,8 +8,8 @@ use crate::{
     table::{
         HEADER_HEIGHT, MIN_COLUMN, PAD, SCROLLBAR,
         columns::{
-            ColumnWidth, TableColumns,
-            fixture::{cell, col, columns},
+            ColumnWidth,
+            fixture::{FixtureColumns, cell, col, columns},
         },
         layout::Layout,
         scroll::VerticalScroll,
@@ -26,7 +26,7 @@ const GUTTER: f32 = 40.;
 
 /// A grid laid out as the table would draw it, with the layout committed after each input.
 struct Grid {
-    columns: TableColumns,
+    columns: FixtureColumns,
     model: GridModel,
     layout: Layout,
     auto_hide: bool,
@@ -42,7 +42,7 @@ impl Grid {
         let layout = Layout::new(
             Bounds::new(Point::default(), size_(width, height)),
             GUTTER,
-            &columns,
+            &columns.view(),
             model.scroll(),
             model.horizontal(),
             auto_hide,
@@ -64,7 +64,7 @@ impl Grid {
         self.layout = Layout::new(
             self.layout.bounds,
             GUTTER,
-            &self.columns,
+            &self.columns.view(),
             self.model.scroll(),
             requested,
             self.auto_hide,
@@ -86,7 +86,7 @@ impl Grid {
     fn press(&mut self, at: Point<Pixels>, shift: bool, clicks: usize) -> Option<GridEffect> {
         let geometry = Geometry {
             layout: &self.layout,
-            columns: &self.columns,
+            columns: &self.columns.view(),
             auto_hide_scrollbars: self.auto_hide,
         };
         let effect = self.model.pointer_down(
@@ -112,7 +112,7 @@ impl Grid {
     fn drag(&mut self, to: Point<Pixels>) -> Option<DragUpdate> {
         let geometry = Geometry {
             layout: &self.layout,
-            columns: &self.columns,
+            columns: &self.columns.view(),
             auto_hide_scrollbars: self.auto_hide,
         };
         let update = self.model.pointer_drag(to, &geometry);
@@ -126,7 +126,7 @@ impl Grid {
     fn edge_frame(&mut self) -> Option<DragUpdate> {
         let geometry = Geometry {
             layout: &self.layout,
-            columns: &self.columns,
+            columns: &self.columns.view(),
             auto_hide_scrollbars: self.auto_hide,
         };
         let update = self.model.edge_scroll(&geometry);
@@ -135,9 +135,9 @@ impl Grid {
     }
 
     fn key(&mut self, motion: Motion, extend: bool) -> bool {
-        let scrolled = self
-            .model
-            .navigate(motion, extend, ROWS, &self.columns, &self.layout);
+        let scrolled =
+            self.model
+                .navigate(motion, extend, ROWS, &self.columns.view(), &self.layout);
         self.draw();
         scrolled
     }
@@ -313,17 +313,17 @@ fn wheel_deltas_below_a_point_accumulate_and_shift_scrolls_sideways() {
     let mut grid = Grid::new(680., 420., false);
     for _ in 0..40 {
         grid.model
-            .wheel(0., -0.5, false, &grid.columns, &grid.layout);
+            .wheel(0., -0.5, false, &grid.columns.view(), &grid.layout);
         grid.draw();
     }
     let offset = grid.model.scroll().position() * f64::from(ROW_HEIGHT);
     assert!((offset - 20.).abs() < 1e-6);
     grid.model
-        .wheel(0., -30., true, &grid.columns, &grid.layout);
+        .wheel(0., -30., true, &grid.columns.view(), &grid.layout);
     grid.draw();
     assert_eq!(grid.layout.scroll_x, 30.);
     grid.model
-        .wheel(10_000., 0., false, &grid.columns, &grid.layout);
+        .wheel(10_000., 0., false, &grid.columns.view(), &grid.layout);
     grid.draw();
     assert_eq!(grid.layout.scroll_x, 0.);
 }
