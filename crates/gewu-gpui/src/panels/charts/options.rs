@@ -29,26 +29,17 @@ impl Default for HistogramDisplay {
 /// Only the Inspector lets the user choose how many bins to request.
 pub(in crate::panels) struct BinChoices<T> {
     pub count: u32,
-    pub set: fn(&mut T, u32),
+    pub set: fn(&mut T, u32, &mut Context<T>),
 }
 
 impl<T: 'static> BinChoices<T> {
-    fn element(
-        self,
-        window: &mut Window,
-        cx: &mut Context<T>,
-        reload: fn(&mut T, &mut Context<T>),
-    ) -> Div {
+    fn element(self, window: &mut Window, cx: &mut Context<T>) -> Div {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut choices =
             ui::segmented_radios("histogram-bins", "Number of bins", window, cx).h_compact();
         for bins in [10u32, 20, DEFAULT_BINS, 60, 100] {
             let selected = self.count == bins;
-            let pick = cx.listener(move |owner, _, _, cx| {
-                (self.set)(owner, bins);
-                reload(owner, cx);
-                cx.notify();
-            });
+            let pick = cx.listener(move |owner, _, _, cx| (self.set)(owner, bins, cx));
             let radio = base::Radio::new(("bins", bins as usize))
                 .checked(selected)
                 .accessibility_label(format!("{bins} bins"))
@@ -126,7 +117,7 @@ impl HistogramDisplay {
             ));
             container::content_popover("histogram-settings", "Display options", window, cx)
                 .w(container::fit_width(width, window))
-                .children(bins.map(|choices| choices.element(window, cx, reload)))
+                .children(bins.map(|choices| choices.element(window, cx)))
                 .child(flags)
         });
         base::Popover::new("histogram-options-popover")

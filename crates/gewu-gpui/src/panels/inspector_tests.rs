@@ -7,7 +7,7 @@ use super::{dataset, options, settle};
 use crate::panels::Inspector;
 
 #[test]
-fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
+fn chart_keeps_the_inspected_point_until_its_axis_is_hidden() {
     let cx = TestAppContext::single();
     let mut table = TableSession::new(dataset());
     let columns = table.snapshot().columns().clone();
@@ -30,19 +30,31 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
         w.press("escape", cx);
     });
     settle(&mut ui);
-    ui.update(|_, cx| {
-        inspector.update(cx, |p, cx| {
-            let scatter = columns
-                .iter()
-                .filter(|c| c.capabilities.scatter)
-                .map(|c| c.id)
-                .collect();
-            assert!(matches!(
-                table.edit_columns(ColumnEdit::Hide(scatter)),
-                TableTransition::Publish(_)
-            ));
-            p.set_context(table.snapshot(), cx)
-        });
+    // Hiding the column selected on the inactive page must keep the inspected point.
+    let plot =
+        ui.update(|w, _| crate::panels::scatter_data_bounds(w.find("scatter-plot").bounds()));
+    ui.simulate_mouse_move(
+        gpui_kit::point(plot.left(), plot.bottom()),
+        None,
+        Default::default(),
+    );
+    settle(&mut ui);
+    let mut hide = |column, cx: &mut gpui_kit::App| {
+        assert!(matches!(
+            table.edit_columns(ColumnEdit::Hide([column].into())),
+            TableTransition::Publish(_)
+        ));
+        inspector.update(cx, |p, cx| p.set_context(table.snapshot(), cx));
+    };
+    let point = ui.update(|w, cx| {
+        let point = w.find("scatter-readout").label().unwrap().to_owned();
+        hide(columns.schema()[0].id, cx);
+        point
+    });
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        assert_eq!(w.find("scatter-readout").label(), Some(point.as_str()));
+        hide(numeric.id, cx);
     });
     settle(&mut ui);
     ui.update(|w, _| {

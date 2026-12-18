@@ -3,7 +3,7 @@ use std::sync::Arc;
 use gewu_app::TableSession;
 use gewu_core::{AxisScale, ColumnInfo};
 
-use super::{ColumnResults, InspectorSettings, Section, SectionData};
+use super::{ColumnResults, Section, SectionData, SectionExpansion};
 
 #[test]
 fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
@@ -24,8 +24,8 @@ fn scatter_reports_missing_and_nonpositive_pairs_with_and_without_a_plot() {
             gpui_kit::open_window(Default::default(), cx, move |_, cx| {
                 cx.new(|cx| {
                     let mut panel = Inspector::new(TableSession::new(snapshot).snapshot(), cx);
-                    panel.y = Some(columns[1].id);
-                    panel.settings.y_scale = AxisScale::Log10;
+                    panel.chart.y = Some(columns[1].id);
+                    panel.chart.y_scale = AxisScale::Log10;
                     panel.set_page(Page::Chart, cx);
                     panel
                 })
@@ -52,25 +52,31 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
     let schema = snapshot.dataset().column_infos();
     let numeric = &schema[1];
     let text = &schema[0];
-    let mut settings = InspectorSettings::default();
-    let selected = |col: &ColumnInfo, s: InspectorSettings| {
-        s.expansion
-            .available(col)
+    let mut expansion = SectionExpansion::default();
+    let selected = |col: &ColumnInfo, s: SectionExpansion| {
+        s.available(col)
             .filter_map(|(section, expanded)| expanded.then_some(section))
             .collect::<Vec<_>>()
     };
-    assert_eq!(selected(numeric, settings), [
+    assert_eq!(selected(numeric, expansion), [
         Section::Overview,
         Section::Statistics,
         Section::Distribution
     ]);
-    assert_eq!(selected(text, settings), [
+    assert_eq!(selected(text, expansion), [
         Section::Overview,
         Section::Values
     ]);
-    let snapshots =
-        |s| ColumnResults::load(snapshot.analyses(), numeric.clone(), s, AxisScale::Linear);
-    let result = snapshots(settings);
+    let snapshots = |expansion, bins| {
+        ColumnResults::load(
+            snapshot.analyses(),
+            numeric.clone(),
+            expansion,
+            bins,
+            AxisScale::Linear,
+        )
+    };
+    let result = snapshots(expansion, super::charts::DEFAULT_BINS);
     let stats = |r: &ColumnResults| {
         r.sections
             .iter()
@@ -84,18 +90,17 @@ fn expanded_sections_follow_capabilities_and_keep_unaffected_cached_analysis() {
             .unwrap()
     };
     let original = stats(&result);
-    settings.bins = 2;
-    let changed = snapshots(settings);
+    let changed = snapshots(expansion, 2);
     assert!(Arc::ptr_eq(&stats(&changed), &original));
-    settings.expansion.set(Section::Statistics, false);
-    settings.expansion.set(Section::Values, true);
-    assert_eq!(selected(numeric, settings), [
+    expansion.set(Section::Statistics, false);
+    expansion.set(Section::Values, true);
+    assert_eq!(selected(numeric, expansion), [
         Section::Overview,
         Section::Distribution,
         Section::Values
     ]);
     assert!(
-        snapshots(settings)
+        snapshots(expansion, 2)
             .sections
             .iter()
             .any(|(s, d)| *s == Section::Statistics && d.is_none())
@@ -125,7 +130,7 @@ fn hidden_inspector_defers_analysis_until_its_current_rows_are_shown() {
         inspector.update(cx, |panel, cx| {
             panel.set_visible(false, cx);
             panel.set_context(TableSession::new(filtered).snapshot(), cx);
-            assert!(panel.task.is_none());
+            assert!(matches!(panel.showing, Showing::Empty));
         })
     });
     app.run_until_parked();
@@ -166,7 +171,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     app.run_until_parked();
     let old_chart = app.read(|cx| {
         let panel = inspector.read(cx);
-        let Showing::Chart(chart) = &panel.showing else {
+        let Showing::Chart { chart, .. } = &panel.showing else {
             panic!("expected chart")
         };
         assert_eq!(panel.plotted_column(chart.entity_id()), Some(score));
@@ -175,11 +180,10 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
     app.update(|cx| {
         inspector.update(cx, |panel, cx| {
             panel.inspect(score, cx);
-            panel.settings.page = Page::Chart;
-            panel.load(cx);
+            panel.set_page(Page::Chart, cx);
             panel.inspect(columns[0].id, cx);
             panel.set_context(TableSession::new(filtered.clone()).snapshot(), cx);
-            panel.settings.bins = 4;
+            panel.column.bins = 4;
             panel.inspect(score, cx);
         })
     });
@@ -216,7 +220,8 @@ fn common_values_bound_each_label_and_preserve_frequencies_and_full_cached_value
     let data = ColumnResults::load(
         snapshot.analyses(),
         col.clone(),
-        InspectorSettings::default(),
+        Default::default(),
+        super::charts::DEFAULT_BINS,
         AxisScale::Linear,
     );
     let rows = data

@@ -52,14 +52,8 @@ impl Inspector {
         }
         let colors = crate::theme::GewuPalette::get(cx);
         let (short, direction, log_id, log_label, scale) = match picker {
-            Picker::X => (
-                "X",
-                Axis::Horizontal,
-                "log-x",
-                "Log X",
-                self.settings.x_scale,
-            ),
-            Picker::Y => ("Y", Axis::Vertical, "log-y", "Log Y", self.settings.y_scale),
+            Picker::X => ("X", Axis::Horizontal, "log-x", "Log X", self.chart.x_scale),
+            Picker::Y => ("Y", Axis::Vertical, "log-y", "Log Y", self.chart.y_scale),
             Picker::Column => unreachable!(),
         };
         let supports_log = self
@@ -67,13 +61,13 @@ impl Inspector {
             .is_some_and(|c| c.capabilities.logarithmic);
         let pressed = supports_log && scale == AxisScale::Log10;
         let click_log = cx.listener(move |panel, _, _, cx| {
-            let scale = match direction {
-                Axis::Horizontal => &mut panel.settings.x_scale,
-                Axis::Vertical => &mut panel.settings.y_scale,
-            };
-            *scale = charts::toggle_scale(*scale);
-            panel.load(cx);
-            cx.notify();
+            panel.edit(cx, |p| {
+                let scale = match direction {
+                    Axis::Horizontal => &mut p.chart.x_scale,
+                    Axis::Vertical => &mut p.chart.y_scale,
+                };
+                *scale = charts::toggle_scale(*scale);
+            });
         });
         let log_toggle = toggle_button(log_id, "Log", pressed, !supports_log, cx)
             .accessibility_label(log_label)
@@ -101,9 +95,9 @@ impl Inspector {
         cx: &mut Context<Self>,
     ) -> base::Popover {
         let colors = crate::theme::GewuPalette::get(cx);
-        let custom = self.settings.limit != DEFAULT_SCATTER_LIMIT;
+        let custom = self.chart.limit != DEFAULT_SCATTER_LIMIT;
         let active = custom || self.scatter_options_open;
-        let formatted_limit = crate::ui::messages::format_count(u64::from(self.settings.limit));
+        let formatted_limit = crate::ui::messages::format_count(u64::from(self.chart.limit));
         let ink = if active {
             colors.accent_ink
         } else {
@@ -133,13 +127,11 @@ impl Inspector {
                 crate::ui::segmented_radios("scatter-limit-choices", "Maximum points", window, cx)
                     .h_compact();
             for limit in [512u32, 1024, DEFAULT_SCATTER_LIMIT, 4096] {
-                let selected = self.settings.limit == limit;
+                let selected = self.chart.limit == limit;
                 let label = crate::ui::messages::format_count(u64::from(limit));
                 let pick = cx.listener(move |panel, _, _, cx| {
-                    panel.settings.limit = limit;
                     panel.scatter_options_open = false;
-                    panel.load(cx);
-                    cx.notify();
+                    panel.edit(cx, |p| p.chart.limit = limit);
                 });
                 let radio = base::Radio::new(("points", limit as usize))
                     .checked(selected)

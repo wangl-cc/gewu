@@ -61,9 +61,7 @@ impl Inspector {
             .text_body()
             .font_weight(FontWeight::SEMIBOLD)
             .on_click(cx.listener(move |panel, _, _, cx| {
-                panel.settings.expansion.set(section, !expanded);
-                panel.load(cx);
-                cx.notify();
+                panel.edit(cx, |p| p.column.expansion.set(section, !expanded));
             }));
             let options = match result {
                 Some(Ok(SectionData::Distribution(_))) => Some(self.histogram_options_popover(
@@ -334,8 +332,8 @@ impl Inspector {
         self.histogram.popover(
             supports_log,
             Some(charts::BinChoices {
-                count: self.settings.bins,
-                set: |panel: &mut Self, bins| panel.settings.bins = bins,
+                count: self.column.bins,
+                set: |panel: &mut Self, bins, cx| panel.edit(cx, |p| p.column.bins = bins),
             }),
             window,
             cx,

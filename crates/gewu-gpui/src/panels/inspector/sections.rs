@@ -25,7 +25,7 @@ impl Section {
 }
 
 /// A section follows the current column's default until the user explicitly toggles it.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct SectionExpansion {
     overview: Option<bool>,
     statistics: Option<bool>,
@@ -100,19 +100,19 @@ impl ColumnResults {
     pub(super) fn load(
         cache: &Analyses,
         col: ColumnInfo,
-        settings: InspectorSettings,
+        expansion: SectionExpansion,
+        bins: u32,
         scale: AxisScale,
     ) -> Self {
         let id = col.id;
-        let sections = settings
-            .expansion
+        let sections = expansion
             .available(&col)
             .map(|(section, expanded)| {
                 let result = expanded.then(|| match section {
                     Section::Overview => cache.count_nulls(id).map(SectionData::Overview),
                     Section::Statistics => cache.statistics(id).map(SectionData::Statistics),
                     Section::Distribution => cache
-                        .distribution_with_ranges(id, settings.bins, scale)
+                        .distribution_with_ranges(id, bins, scale)
                         .map(SectionData::Distribution),
                     Section::Values => cache.values(id).map(|s| SectionData::Values {
                         distinct: s.distinct_count,
@@ -122,7 +122,7 @@ impl ColumnResults {
                             .map(|v| (crate::ui::preview::value_preview(&v.label), v.count))
                             .collect(),
                     }),
-                    Section::Lengths => cache.lengths(id, settings.bins).map(SectionData::Lengths),
+                    Section::Lengths => cache.lengths(id, bins).map(SectionData::Lengths),
                     Section::Structure => cache.column_structure(id).map(SectionData::Structure),
                 });
                 (section, result)
