@@ -12,6 +12,8 @@ Gewu separates the meaning of a query from the decision to display its result. E
 
 Dependencies run from GPUI to App to Core. GPUI also uses Core types directly. Both model crates can run without a window or a GPUI dependency. The shell connects table and Inspector actions through snapshots and stable identities. Shared controls accept data and events from their callers, keeping them independent of document and panel internals.
 
+A document runs one reader. The import session supplies its latest request and commits the resolved worksheet and sheet list only for a current result. A failed replacement keeps the displayed table. If the first worksheet fails, the reader tries to recover the sheet list so another sheet can be opened.
+
 ## From an edit to displayed rows
 
 A document can have three versions of a condition at once.

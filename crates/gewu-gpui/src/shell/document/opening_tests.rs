@@ -179,7 +179,7 @@ fn picker_header_choice_applies_to_eligible_files_and_parquet_offers_recovery() 
     for index in 0..3 {
         let (doc, _) = session.viewer(index);
         doc.read_with(&session.app, |doc, cx| {
-            assert!(doc.header_available && !doc.import.displayed().has_header);
+            assert!(doc.header_available && !doc.import.displayed().unwrap().has_header);
             if index < 2 {
                 assert_eq!(displayed_rows(doc, cx), 2);
             }
@@ -226,7 +226,7 @@ fn finder_import_options_warn_before_removing_conditions_and_allow_cancel() {
     session.app.simulate_prompt_answer("Cancel");
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, cx| {
-        assert!(doc.import.displayed().has_header);
+        assert!(doc.import.displayed().unwrap().has_header);
         assert_eq!(displayed_rows(doc, cx), 2);
     });
     ui.dispatch_action(ImportOptions);
@@ -234,7 +234,7 @@ fn finder_import_options_warn_before_removing_conditions_and_allow_cancel() {
     session.app.simulate_prompt_answer("Read as Data");
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, cx| {
-        assert!(!doc.import.displayed().has_header);
+        assert!(!doc.import.displayed().unwrap().has_header);
         assert_eq!(displayed_rows(doc, cx), 4);
     });
 }
@@ -313,8 +313,8 @@ fn failed_header_reload_retries_the_requested_options() {
     session.app.simulate_prompt_answer("Read as Data");
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert!(matches!(*doc.import.load(), Load::Failed(_, _)));
-        assert!(doc.import.displayed().has_header);
+        assert!(matches!(doc.import.load(), Load::Failed(_, _)));
+        assert!(doc.import.displayed().unwrap().has_header);
         assert_eq!(doc.table.as_ref(), Some(&original));
     });
     fs::rename(moved, file).unwrap();
@@ -326,8 +326,8 @@ fn failed_header_reload_retries_the_requested_options() {
     });
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, cx| {
-        assert!(matches!(*doc.import.load(), Load::Ready));
-        assert!(!doc.import.displayed().has_header);
+        assert!(matches!(doc.import.load(), Load::Ready));
+        assert!(!doc.import.displayed().unwrap().has_header);
         assert_eq!(displayed_rows(doc, cx), 2);
     });
 }

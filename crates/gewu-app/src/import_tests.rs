@@ -1,67 +1,55 @@
-use super::{Import, ImportSession, Load, ReadOutcome};
+use super::{Import, ImportResult, ImportSession, Load};
 
-fn sheet(name: &str) -> Import {
+fn options(has_header: bool) -> Import {
     Import {
-        sheet: Some(name.into()),
-        has_header: true,
+        sheet: None,
+        has_header,
     }
 }
 
-fn failure() -> gewu_core::Error {
-    gewu_core::FileError::NoWorksheets.into()
+#[test]
+fn a_superseded_read_cannot_publish_its_error_or_worksheet_list() {
+    let mut imports = ImportSession::new(options(true));
+    imports.request(options(false));
+    let job = imports.pending().unwrap();
+    assert_eq!(job.import, options(false));
+    imports.request(options(true));
+    let error = gewu_core::FileError::ErrorCell {
+        sheet: "Bad".into(),
+        row: 0,
+        column: 0,
+        error: "#DIV/0!".into(),
+    };
+    let result = ImportResult {
+        import: job.import,
+        dataset: Err((error.into(), Some(vec!["Bad".into(), "Good".into()]))),
+    };
+    assert!(imports.finish(result).is_none());
+    assert!(imports.sheets().is_empty());
+    assert_eq!(imports.pending().unwrap().import, options(true));
 }
 
 #[test]
-fn one_reader_runs_and_reads_the_latest_request_when_it_starts() {
-    let mut imports = ImportSession::new(sheet("first"));
-    assert!(!imports.request(sheet("second")));
-    assert!(!imports.request(sheet("third")));
-    assert_eq!(imports.begin_read(), Some(sheet("third")));
-    assert!(!imports.request(sheet("fourth")));
-    // The finished read was superseded: a new reader picks up the latest request.
-    assert!(matches!(
-        imports.read_finished(sheet("third"), Ok(())),
-        ReadOutcome::Next
-    ));
-    assert_eq!(imports.begin_read(), Some(sheet("fourth")));
-    assert!(matches!(
-        imports.read_finished(sheet("fourth"), Ok(7)),
-        ReadOutcome::Install(7)
-    ));
-    imports.installed(sheet("fourth"));
-    assert!(matches!(imports.load(), Load::Ready));
-    assert!(imports.request(sheet("fifth")));
-}
+fn a_failed_replacement_keeps_the_shown_table_selected() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("table.csv");
+    let mut imports = ImportSession::new(options(false));
+    let read = |session: &mut ImportSession| session.finish(session.pending().unwrap().run(&path));
+    assert!(read(&mut imports).is_none());
+    assert_eq!(imports.selection(), &options(false));
 
-#[test]
-fn requesting_the_shown_import_withdraws_a_pending_read() {
-    let mut imports = ImportSession::new(sheet("first"));
-    imports.begin_read();
-    imports.read_finished(sheet("first"), Ok(()));
-    imports.installed(sheet("first"));
-    assert!(imports.request(sheet("second")));
-    assert!(!imports.request(sheet("first")));
-    assert!(matches!(imports.load(), Load::Ready));
-    assert_eq!(imports.begin_read(), None);
-    assert!(imports.request(sheet("third")));
-}
-
-#[test]
-fn a_failed_request_keeps_the_shown_table_selected_but_not_before_one_is_shown() {
-    let mut imports = ImportSession::new(sheet("bad"));
-    imports.begin_read();
-    assert!(matches!(
-        imports.read_finished(sheet("bad"), Err::<(), _>(failure())),
-        ReadOutcome::Failed
-    ));
-    assert_eq!(imports.selection(), &sheet("bad"));
-    assert!(imports.request(sheet("good")));
-    imports.begin_read();
-    imports.read_finished(sheet("good"), Ok(()));
-    imports.installed(sheet("good"));
-    assert!(imports.request(sheet("bad")));
-    imports.begin_read();
-    imports.read_finished(sheet("bad"), Err::<(), _>(failure()));
+    std::fs::write(&path, "score\n42\n").unwrap();
+    imports.request(options(true));
+    assert!(read(&mut imports).is_some());
+    std::fs::rename(&path, dir.path().join("moved.csv")).unwrap();
+    imports.request(options(false));
+    assert!(read(&mut imports).is_none());
     assert!(matches!(imports.load(), Load::Failed(..)));
-    assert_eq!(imports.selection(), &sheet("good"));
+    assert_eq!(imports.selection(), &options(true));
+
+    imports.request(options(false));
+    assert!(imports.pending().is_some());
+    imports.request(options(true));
+    assert!(imports.pending().is_none());
+    assert!(matches!(imports.load(), Load::Ready));
 }

@@ -11,9 +11,8 @@ pub(super) struct WorksheetTabs {
 }
 
 impl Document {
-    pub(super) fn set_sheets(&mut self, sheets: Vec<String>, cx: &mut Context<Self>) {
-        self.sheets = sheets;
-        if !self.sheets.is_empty() && self.worksheet_tabs.is_none() {
+    pub(super) fn ensure_worksheet_tabs(&mut self, cx: &mut Context<Self>) {
+        if !self.import.sheets().is_empty() && self.worksheet_tabs.is_none() {
             let document = cx.entity();
             self.worksheet_tabs = Some(cx.new(|cx: &mut Context<WorksheetTabs>| WorksheetTabs {
                 document: document.downgrade(),
@@ -35,14 +34,14 @@ impl Render for WorksheetTabs {
         if let Some(document) = self.document.upgrade() {
             let doc = document.read(cx);
             let mut segments = Vec::new();
-            for (index, name) in doc.sheets.iter().enumerate() {
+            for (index, name) in doc.import.sheets().iter().enumerate() {
                 let sheet = name.clone();
                 let parent = self.document.clone();
                 let scroll = self.scroll.clone();
                 let active = doc.import.selection().sheet.as_ref() == Some(name);
                 let tab = Tab::new(("sheet", index))
                     .selected(active)
-                    .set_position(index + 1, doc.sheets.len())
+                    .set_position(index + 1, doc.import.sheets().len())
                     .accessibility_label(name.clone())
                     .on_click(move |_, window, cx| {
                         scroll.scroll_to_item(index);

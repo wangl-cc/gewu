@@ -3,8 +3,16 @@ use std::fs;
 use gewu_app::import::Load;
 use gpui_kit::{px, test::TestWindowExt};
 
-use super::{Session, fixture};
+use super::{Document, Session, fixture};
 use crate::shell::{Documents, ImportOptions};
+
+fn sheet_index(doc: &Document, name: &str) -> usize {
+    doc.import.sheets().iter().position(|s| s == name).unwrap()
+}
+
+fn shown_sheet(doc: &Document) -> &str {
+    doc.import.displayed().unwrap().sheet.as_deref().unwrap()
+}
 
 #[test]
 fn single_value_distribution_centers_one_tick_under_the_bar() {
@@ -33,14 +41,10 @@ fn sheet_switches_keep_the_shown_table_on_failure_or_cancellation() {
     session.open(vec![fixture("multi-sheet.xlsx")]);
     let (doc, mut ui) = session.viewer(0);
     let original = doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("First"));
+        assert_eq!(shown_sheet(doc), "First");
         doc.table.clone().unwrap()
     });
-    let index = |sheet| {
-        doc.read_with(&session.app, |doc, _| {
-            doc.sheets.iter().position(|s| s == sheet).unwrap()
-        })
-    };
+    let index = |sheet| doc.read_with(&session.app, |doc, _| sheet_index(doc, sheet));
     let (bad, last, first) = (index("Bad"), index("Last"), index("First"));
     ui.update(|w, cx| w.click(("sheet", bad), cx));
     ui.run_until_parked();
@@ -56,13 +60,13 @@ fn sheet_switches_keep_the_shown_table_on_failure_or_cancellation() {
     });
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert!(matches!(*doc.import.load(), Load::Ready));
+        assert!(matches!(doc.import.load(), Load::Ready));
         assert_eq!(doc.table.as_ref(), Some(&original));
     });
     ui.update(|w, cx| w.click(("sheet", last), cx));
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Last"));
+        assert_eq!(shown_sheet(doc), "Last");
         assert_ne!(doc.table.as_ref(), Some(&original));
     });
 
@@ -85,9 +89,7 @@ fn a_narrow_workbook_shares_one_footer_between_worksheets_and_status() {
     session.open(vec![fixture("multi-sheet.xlsx")]);
     let (doc, mut ui) = session.viewer(0);
     ui.simulate_resize(gpui_kit::size(px(340.), px(440.)));
-    let last = doc.read_with(&session.app, |doc, _| {
-        doc.sheets.iter().position(|s| s == "Last").unwrap()
-    });
+    let last = doc.read_with(&session.app, |doc, _| sheet_index(doc, "Last"));
     ui.update(|w, cx| {
         w.render_frame(cx);
         let footer = w.find("document-footer").bounds();
@@ -107,9 +109,7 @@ fn a_narrow_workbook_shares_one_footer_between_worksheets_and_status() {
         w.render_frame(cx);
         assert_eq!(w.find(("sheet", last)).selected(), Some(true));
     });
-    doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Last"))
-    });
+    doc.read_with(&session.app, |doc, _| assert_eq!(shown_sheet(doc), "Last"));
 }
 
 #[test]
@@ -118,8 +118,7 @@ fn worksheet_and_header_edits_compose_before_the_reader_finishes() {
     session.open(vec![fixture("multi-sheet.xlsx")]);
     let (doc, mut ui) = session.viewer(0);
     let (first, last) = doc.read_with(&session.app, |doc, _| {
-        let index = |name| doc.sheets.iter().position(|s| s == name).unwrap();
-        (index("First"), index("Last"))
+        (sheet_index(doc, "First"), sheet_index(doc, "Last"))
     });
 
     ui.update(|w, cx| {
@@ -132,8 +131,8 @@ fn worksheet_and_header_edits_compose_before_the_reader_finishes() {
     session.app.simulate_prompt_answer("Read as Data");
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Last"));
-        assert!(!doc.import.displayed().has_header);
+        assert_eq!(shown_sheet(doc), "Last");
+        assert!(!doc.import.displayed().unwrap().has_header);
     });
 
     ui.dispatch_action(ImportOptions);
@@ -142,8 +141,8 @@ fn worksheet_and_header_edits_compose_before_the_reader_finishes() {
     ui.update(|w, cx| w.click(("sheet", first), cx));
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("First"));
-        assert!(doc.import.displayed().has_header);
+        assert_eq!(shown_sheet(doc), "First");
+        assert!(doc.import.displayed().unwrap().has_header);
     });
 }
 
@@ -168,14 +167,14 @@ fn unreadable_first_sheet_leaves_the_workbook_catalog_available() {
             matches!(doc.import.load(), Load::Failed(_, error) if error.to_string().contains("#DIV/0!"))
         );
         assert!(cx.global::<Documents>().recent.paths().is_empty());
-        assert_eq!(doc.sheets[0], "Bad");
-        doc.sheets.iter().position(|s| s == "First").unwrap()
+        assert_eq!(doc.import.sheets()[0], "Bad");
+        sheet_index(doc, "First")
     });
     ui.update(|w, cx| w.click(("sheet", first), cx));
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, cx| {
-        assert!(matches!(*doc.import.load(), Load::Ready));
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("First"));
+        assert!(matches!(doc.import.load(), Load::Ready));
+        assert_eq!(shown_sheet(doc), "First");
         assert_eq!(
             cx.global::<Documents>().recent.paths(),
             std::slice::from_ref(&doc.path)
@@ -188,9 +187,7 @@ fn chart_page_and_point_limit_survive_replacing_the_worksheet() {
     let session = Session::new();
     session.open(vec![fixture("multi-sheet.xlsx")]);
     let (doc, mut ui) = session.viewer(0);
-    let last = doc.read_with(&session.app, |d, _| {
-        d.sheets.iter().position(|s| s == "Last").unwrap()
-    });
+    let last = doc.read_with(&session.app, |d, _| sheet_index(d, "Last"));
     ui.update(|w, cx| w.click("Chart", cx));
     ui.run_until_parked();
     ui.update(|w, cx| w.click("scatter-limits", cx));
@@ -206,9 +203,7 @@ fn chart_page_and_point_limit_survive_replacing_the_worksheet() {
         w.click(("sheet", last), cx);
     });
     ui.run_until_parked();
-    doc.read_with(&session.app, |d, _| {
-        assert_eq!(d.import.displayed().sheet.as_deref(), Some("Last"))
-    });
+    doc.read_with(&session.app, |d, _| assert_eq!(shown_sheet(d), "Last"));
     ui.update(|w, cx| {
         w.render_frame(cx);
         assert_eq!(w.find("Chart").selected(), Some(true));
@@ -222,8 +217,10 @@ fn successive_unicode_sheet_requests_preserve_exact_names() {
     session.open(vec![fixture("unicode-sheets.xlsx")]);
     let (doc, mut ui) = session.viewer(0);
     let (composed, decomposed) = doc.read_with(&session.app, |doc, _| {
-        let index = |sheet| doc.sheets.iter().position(|s| s == sheet).unwrap();
-        (index("Caf\u{e9}"), index("Cafe\u{301}"))
+        (
+            sheet_index(doc, "Caf\u{e9}"),
+            sheet_index(doc, "Cafe\u{301}"),
+        )
     });
     ui.update(|w, cx| {
         w.click(("sheet", composed), cx);
@@ -231,7 +228,7 @@ fn successive_unicode_sheet_requests_preserve_exact_names() {
     });
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, cx| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Cafe\u{301}"));
+        assert_eq!(shown_sheet(doc), "Cafe\u{301}");
         assert_eq!(
             doc.table
                 .as_ref()
@@ -253,14 +250,10 @@ fn export_keeps_the_original_worksheet_when_the_save_panel_outlives_a_switch() {
     ui.dispatch_action(crate::actions::ExportTable);
     ui.run_until_parked();
     assert!(session.app.did_prompt_for_new_path());
-    let last = doc.read_with(&session.app, |doc, _| {
-        doc.sheets.iter().position(|s| s == "Last").unwrap()
-    });
+    let last = doc.read_with(&session.app, |doc, _| sheet_index(doc, "Last"));
     ui.update(|w, cx| w.click(("sheet", last), cx));
     ui.run_until_parked();
-    doc.read_with(&session.app, |doc, _| {
-        assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Last"))
-    });
+    doc.read_with(&session.app, |doc, _| assert_eq!(shown_sheet(doc), "Last"));
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("first.csv");
     session

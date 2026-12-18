@@ -117,7 +117,7 @@ impl Render for Document {
         let view = self.bind_actions(view, cx);
         let load = match self.import.load() {
             Load::Ready => None,
-            Load::Pending(_) => Some(
+            Load::Pending => Some(
                 div()
                     .flex_none()
                     .px_3()

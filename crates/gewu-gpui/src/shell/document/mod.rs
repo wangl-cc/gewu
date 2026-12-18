@@ -3,8 +3,8 @@
 //! and status bar. Document-wide commands are handled here and forwarded to the table.
 use std::path::PathBuf;
 
-use gewu_app::import::{Import, ImportSession, ReadOutcome};
-use gewu_core::{Dataset, FileMetadata, FileType, OpenOptions};
+use gewu_app::import::{Import, ImportSession};
+use gewu_core::Dataset;
 use gpui_kit::*;
 
 use self::worksheets::WorksheetTabs;
@@ -30,7 +30,6 @@ pub(crate) struct Document {
     _table_events: Option<Subscription>,
     inspector: Option<Entity<Inspector>>,
     export: Option<Entity<ExportController>>,
-    sheets: Vec<String>,
     worksheet_tabs: Option<Entity<WorksheetTabs>>,
     header_available: bool,
     import: ImportSession,
@@ -71,7 +70,6 @@ impl Document {
             _table_events: None,
             inspector: None,
             export: None,
-            sheets: Vec::new(),
             worksheet_tabs: None,
             header_available,
             import: ImportSession::new(initial),
@@ -113,74 +111,38 @@ impl Document {
     }
 
     fn request(&mut self, import: Import, window: &mut Window, cx: &mut Context<Self>) {
-        let start = self.import.request(import);
+        self.import.request(import);
         self.load_changed(cx);
-        if start {
+        if self.reader.is_none() {
             self.start_reader(window, cx);
         }
     }
 
-    /// Read the latest requested import in the background. See [`ImportSession`].
     fn start_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.path.clone();
-        let list_sheets = self.sheets.is_empty()
-            && FileType::from_path(&path).is_some_and(FileType::has_worksheets);
         self.reader = Some(cx.spawn_in(window, async move |this, cx| {
-            // Several clicks may arrive before GPUI schedules the reader.
-            let Ok(Some(import)) = this.update(cx, |this, _| this.import.begin_read()) else {
-                return;
-            };
-            let options = import.clone();
-            let (sheets, dataset) = cx
-                .background_spawn(async move {
-                    let sheets = if list_sheets {
-                        match gewu_core::xlsx_sheet_names(&path) {
-                            Ok(names) => Some(names),
-                            Err(error) => return (None, Err(error)),
+            while let Ok(Some(job)) = this.read_with(cx, |doc, _| doc.import.pending()) {
+                let path = path.clone();
+                let result = cx.background_spawn(async move { job.run(&path) }).await;
+                if this
+                    .update_in(cx, |doc, window, cx| {
+                        if let Some(dataset) = doc.import.finish(result) {
+                            doc.install(dataset, window, cx);
                         }
-                    } else {
-                        None
-                    };
-                    let sheet = options.sheet.or_else(|| sheets.as_ref()?.first().cloned());
-                    let options = OpenOptions {
-                        sheet,
-                        has_header: options.has_header,
-                        ..Default::default()
-                    };
-                    (sheets, Dataset::open_with_options(&path, &options))
-                })
-                .await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |this, cx| {
-                    this.reader = None;
-                    if let Some(sheets) = sheets {
-                        this.set_sheets(sheets, cx);
-                    }
-                    match this.import.read_finished(import.clone(), dataset) {
-                        ReadOutcome::Install(dataset) => this.install(dataset, import, window, cx),
-                        ReadOutcome::Failed => this.load_changed(cx),
-                        ReadOutcome::Next => this.start_reader(window, cx),
-                        ReadOutcome::Withdrawn => {}
-                    }
-                    cx.notify();
-                })
-            });
+                        doc.ensure_worksheet_tabs(cx);
+                        doc.load_changed(cx);
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+            let _ = this.update(cx, |doc, _| doc.reader = None);
         }));
     }
 
-    fn install(
-        &mut self,
-        dataset: Dataset,
-        mut import: Import,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn install(&mut self, dataset: Dataset, window: &mut Window, cx: &mut Context<Self>) {
         self.header_available = dataset.format().has_header_choice();
-        if let FileMetadata::Xlsx { sheet, sheets } = dataset.metadata() {
-            self.set_sheets(sheets.clone(), cx);
-            import.sheet = Some(sheet.clone());
-        }
-        self.import.installed(import);
         let table = cx.new(|cx| TableView::new(dataset, window, cx));
         self._table_events = Some(cx.subscribe(&table, Self::on_table_event));
         let snapshot = table.read(cx).snapshot().clone();
@@ -194,7 +156,6 @@ impl Document {
             record_recent(&self.path, cx);
         }
         self.table = Some(table);
-        self.load_changed(cx);
     }
 
     fn on_table_event(

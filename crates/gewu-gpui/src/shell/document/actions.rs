@@ -189,7 +189,7 @@ impl Document {
             .table
             .as_ref()
             .is_some_and(|table| table.read(cx).has_conditions());
-        let row = if self.sheets.is_empty() {
+        let row = if self.import.sheets().is_empty() {
             "first row"
         } else {
             "first occupied row"

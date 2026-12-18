@@ -1,6 +1,9 @@
-//! Which import a document reads next. Disk reads block, so a document runs one reader at a
-//! time and keeps only the latest request: a superseded read cannot install a stale table or
-//! overlap a newer decode, and a failed request keeps the table that is shown.
+//! A document runs one reader at a time. Only the latest request can replace the
+//! displayed table, its worksheet list or its error.
+
+use std::path::Path;
+
+use gewu_core::{Dataset, Error, FileMetadata, FileType, OpenOptions};
 
 /// The options a document reads its file with.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -9,113 +12,125 @@ pub struct Import {
     pub has_header: bool,
 }
 
-pub enum Load {
+pub enum Load<'a> {
     Ready,
-    Pending(Import),
-    Failed(Import, gewu_core::Error),
-}
-
-/// What to do with a finished read.
-pub enum ReadOutcome<T> {
-    /// The read is the latest request: install its table.
-    Install(T),
-    /// The latest request failed; the shown table, if any, stays.
-    Failed,
-    /// A newer request arrived meanwhile: start a reader for it.
-    Next,
-    /// The request was withdrawn meanwhile: nothing to read.
-    Withdrawn,
+    Pending,
+    Failed(&'a Import, &'a Error),
 }
 
 pub struct ImportSession {
-    /// The import of the shown table, or the first request before any table is shown.
-    displayed: Import,
-    has_table: bool,
-    load: Load,
-    /// A reader was started and has not finished.
-    reading: bool,
+    requested: Import,
+    displayed: Option<Import>,
+    error: Option<Error>,
+    sheets: Vec<String>,
+}
+
+pub struct ImportJob {
+    import: Import,
+    needs_catalog: bool,
+}
+
+pub struct ImportResult {
+    import: Import,
+    dataset: Result<Dataset, (Error, Option<Vec<String>>)>,
+}
+
+impl ImportJob {
+    /// Blocking. Core selects the first worksheet by default and returns its catalog.
+    /// If that sheet fails, try to recover the tabs without replacing the read error.
+    pub fn run(self, path: &Path) -> ImportResult {
+        let options = OpenOptions {
+            sheet: self.import.sheet.clone(),
+            has_header: self.import.has_header,
+            ..Default::default()
+        };
+        let dataset = Dataset::open_with_options(path, &options).map_err(|error| {
+            let sheets = if self.needs_catalog
+                && FileType::from_path(path).is_some_and(FileType::has_worksheets)
+            {
+                gewu_core::xlsx_sheet_names(path).ok()
+            } else {
+                None
+            };
+            (error, sheets)
+        });
+        ImportResult {
+            import: self.import,
+            dataset,
+        }
+    }
 }
 
 impl ImportSession {
-    /// A document's first request. A reader should start.
     pub fn new(initial: Import) -> Self {
         Self {
-            displayed: initial.clone(),
-            has_table: false,
-            load: Load::Pending(initial),
-            reading: true,
+            requested: initial,
+            displayed: None,
+            error: None,
+            sheets: Vec::new(),
         }
     }
 
-    pub fn load(&self) -> &Load {
-        &self.load
+    pub fn load(&self) -> Load<'_> {
+        match &self.error {
+            Some(error) => Load::Failed(&self.requested, error),
+            None if self.displayed() == Some(&self.requested) => Load::Ready,
+            None => Load::Pending,
+        }
     }
 
-    /// The displayed options, or the initial options before the first successful read.
-    pub fn displayed(&self) -> &Import {
-        &self.displayed
+    pub fn displayed(&self) -> Option<&Import> {
+        self.displayed.as_ref()
     }
 
-    /// The import the controls show as chosen: the pending request, a failed request while
-    /// no table is shown, or else the shown table's.
+    pub fn sheets(&self) -> &[String] {
+        &self.sheets
+    }
+
+    /// A failed replacement leaves the controls on the table that is still displayed.
     pub fn selection(&self) -> &Import {
-        match &self.load {
-            Load::Pending(import) => import,
-            Load::Failed(import, _) if !self.has_table => import,
-            _ => &self.displayed,
+        match self.load() {
+            Load::Failed(..) => self.displayed().unwrap_or(&self.requested),
+            _ => &self.requested,
         }
     }
 
-    /// Request `import`. Returns whether a reader should start; one already reading picks
-    /// up the latest request when it finishes.
-    pub fn request(&mut self, import: Import) -> bool {
-        if self.has_table && self.displayed == import {
-            self.load = Load::Ready;
-            return false;
-        }
-        self.load = Load::Pending(import);
-        !std::mem::replace(&mut self.reading, true)
+    pub fn request(&mut self, import: Import) {
+        self.requested = import;
+        self.error = None;
     }
 
-    /// A reader starts: the request it reads, or `None` when nothing is pending any more.
-    /// Several requests may arrive before the reader runs; it reads the latest.
-    pub fn begin_read(&mut self) -> Option<Import> {
-        let Load::Pending(import) = &self.load else {
-            self.reading = false;
+    /// Take the latest request when the reader starts and after each completion.
+    pub fn pending(&self) -> Option<ImportJob> {
+        matches!(self.load(), Load::Pending).then(|| ImportJob {
+            import: self.requested.clone(),
+            needs_catalog: self.sheets.is_empty(),
+        })
+    }
+
+    /// Commit the resolved options and catalog together. Only a current success
+    /// returns a dataset for the window to install.
+    pub fn finish(&mut self, result: ImportResult) -> Option<Dataset> {
+        if result.import != self.requested || !matches!(self.load(), Load::Pending) {
             return None;
-        };
-        self.reading = true;
-        Some(import.clone())
-    }
-
-    pub fn read_finished<T>(
-        &mut self,
-        import: Import,
-        result: gewu_core::Result<T>,
-    ) -> ReadOutcome<T> {
-        match &self.load {
-            Load::Pending(latest) if *latest == import => {}
-            Load::Pending(_) => return ReadOutcome::Next,
-            _ => {
-                self.reading = false;
-                return ReadOutcome::Withdrawn;
+        }
+        match result.dataset {
+            Ok(dataset) => {
+                if let FileMetadata::Xlsx { sheet, sheets } = dataset.metadata() {
+                    self.requested.sheet = Some(sheet.clone());
+                    self.sheets.clone_from(sheets);
+                }
+                self.displayed = Some(self.requested.clone());
+                Some(dataset)
+            }
+            Err((error, sheets)) => {
+                if let Some(sheets) = sheets {
+                    self.sheets = sheets;
+                }
+                self.error = Some(error);
+                None
             }
         }
-        self.reading = false;
-        match result {
-            Ok(table) => ReadOutcome::Install(table),
-            Err(error) => {
-                self.load = Load::Failed(import, error);
-                ReadOutcome::Failed
-            }
-        }
-    }
-
-    /// A table read with `import` is shown. Its sheet may be resolved from the request.
-    pub fn installed(&mut self, import: Import) {
-        self.displayed = import;
-        self.has_table = true;
-        self.load = Load::Ready;
     }
 }
 

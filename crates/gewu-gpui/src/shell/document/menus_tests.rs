@@ -45,7 +45,7 @@ fn document_menu_reads_file_info_and_changes_import_options() {
     session.app.simulate_prompt_answer("Read as Data");
     session.app.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert!(!doc.import.displayed().has_header)
+        assert!(!doc.import.displayed().unwrap().has_header)
     });
     ui.dispatch_action(ClearRecent);
     session.app.run_until_parked();
@@ -300,6 +300,6 @@ fn desktop_menu_targets_the_focused_field_and_offers_import_options() {
     session.app.simulate_prompt_answer("Read as Data");
     ui.run_until_parked();
     doc.read_with(&session.app, |doc, _| {
-        assert!(!doc.import.displayed().has_header)
+        assert!(!doc.import.displayed().unwrap().has_header)
     });
 }
