@@ -7,14 +7,18 @@ use std::sync::Arc;
 use gewu_core::{Dataset, FilteredView, OrderedView, Result};
 
 mod analysis;
+mod columns;
 pub mod find;
 pub mod import;
-mod query;
 mod sort;
+mod table;
 mod table_query;
 pub use analysis::Analyses;
-pub use query::{Conditions, Hide, QueryCompletion, QueryJob, QueryResult, QuerySession};
+pub use columns::{ColumnChange, ColumnEdit, VisibleColumns};
 pub use sort::SortEdit;
+pub use table::{
+    Conditions, DisplayChange, QueryJob, QueryResult, TableSession, TableSnapshot, TableTransition,
+};
 pub use table_query::TableQuery;
 
 /// One displayed result. Cloning preserves the identity of its dataset, rows and analyses.

@@ -113,7 +113,7 @@ fn open_header_menu_at(w: &mut TableWindow, column: usize) {
 fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection() {
     let mut w = window();
     w.click(w.cell(0, 0), Modifiers::default());
-    let score = w.read(|t| t.data.columns()[col(1)].id);
+    let score = w.read(|t| t.columns()[col(1)].id);
     let choose = |w: &mut TableWindow, label: &str| {
         open_header_menu_at(w, 1);
         click_open_item(&mut w.ui, label);
@@ -122,7 +122,6 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
     choose(&mut w, "Sort Descending");
     assert_eq!(
         w.read(|t| t
-            .data
             .applied_query()
             .sorts()
             .iter()
@@ -131,11 +130,11 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
         [(score, true)]
     );
     choose(&mut w, "Clear Column Sort");
-    assert!(w.read(|t| t.data.applied_query().sorts().is_empty()));
+    assert!(w.read(|t| t.applied_query().sorts().is_empty()));
     choose(&mut w, "Analyze Column");
     w.ui.update(|window, _| assert_eq!(window.find("Inspect column").value(), Some("score")));
     choose(&mut w, "Hide Column");
-    assert!(w.read(|t| t.data.columns().position(score).is_none()));
+    assert!(w.read(|t| t.columns().position(score).is_none()));
     w.ui.update(|window, cx| {
         assert!(window.try_find("table-dialog").is_none());
         assert!(w.table.read(cx).focus.is_focused(window));
@@ -145,7 +144,7 @@ fn header_menu_commands_apply_to_the_column_under_the_pointer_not_the_selection(
 #[test]
 fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
     let mut w = window();
-    let group = w.read(|t| t.data.columns()[col(0)].id);
+    let group = w.read(|t| t.columns()[col(0)].id);
     w.click(w.header(0), Modifiers::default());
     for key in ["escape", "enter"] {
         open_header_menu(&mut w);
@@ -159,14 +158,8 @@ fn hiding_a_sorted_column_from_its_header_returns_to_the_grid() {
             assert!(window.try_find("table-dialog").is_none());
             let table = w.table.read(cx);
             assert!(table.focus.is_focused(window));
-            assert_eq!(
-                table.data.columns().position(group).is_none(),
-                key == "enter"
-            );
-            assert_eq!(
-                table.data.applied_query().sorts().is_empty(),
-                key == "enter"
-            );
+            assert_eq!(table.columns().position(group).is_none(), key == "enter");
+            assert_eq!(table.applied_query().sorts().is_empty(), key == "enter");
         });
     }
 }
@@ -202,7 +195,7 @@ fn unavailable_menu_commands_keep_their_names_and_are_skipped_by_keyboard_naviga
     // beyond both unavailable clear commands and the separator.
     w.keys("down down down enter");
     w.ui.update(|window, _| assert!(window.find("filter-editor").visible()));
-    assert!(w.read(|table| table.data.requested_query().sorts().is_empty()));
+    assert!(w.read(|table| table.session.requested().sorts().is_empty()));
 }
 
 #[test]

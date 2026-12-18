@@ -450,7 +450,7 @@ impl TableView {
             let mut changed = false;
             for laid in &layout.columns {
                 let column = laid.column;
-                if self.data.columns().entry(column).width == ColumnWidth::Unmeasured
+                if self.columns().entry(column).width == ColumnWidth::Unmeasured
                     && let Entry::Vacant(entry) = measured.entry(column)
                 {
                     entry.insert(self.initial_width(column, window));
@@ -463,12 +463,12 @@ impl TableView {
             layout = Layout::with_widths(
                 bounds,
                 layout.gutter,
-                &self.data.columns(),
+                &self.columns(),
                 |column| {
                     measured
                         .get(&column)
                         .copied()
-                        .unwrap_or_else(|| self.data.columns().width(column))
+                        .unwrap_or_else(|| self.columns().width(column))
                 },
                 self.grid.scroll(),
                 self.grid.horizontal(),
@@ -504,8 +504,8 @@ impl TableView {
         };
         if frame.font_size == self.prefs.font_size {
             for (column, width) in frame.measured {
-                if self.data.columns().entry(column).width == ColumnWidth::Unmeasured {
-                    self.data.set_width(column, ColumnWidth::Measured(width));
+                if self.columns().entry(column).width == ColumnWidth::Unmeasured {
+                    self.set_width(column, ColumnWidth::Measured(width));
                 }
             }
         }

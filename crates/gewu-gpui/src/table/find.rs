@@ -2,17 +2,19 @@
 //! the input's text, the displayed view, the visible columns and the viewport, runs the jobs
 //! it returns in the background and hands their results back.
 
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 
-use gewu_app::find::{CellHighlight, FindSession, FindStatus, FindWork, MatchCount};
-use gewu_core::{CellMatch, ColumnId, OrderedView, ViewRow};
+use gewu_app::{
+    DisplayChange, TableSession, TableSnapshot,
+    find::{CellHighlight, FindSession, FindStatus, FindWork, MatchCount},
+};
+use gewu_core::{CellMatch, ColumnId, ViewRow};
 use gpui_kit::{
     base::input::{Input, InputEvent, InputState},
     prelude::FluentBuilder,
     *,
 };
 
-use super::columns::ColumnChange;
 use crate::ui::style::RoleStyles;
 
 pub(crate) const TYPING_DELAY: Duration = Duration::from_millis(150);
@@ -24,8 +26,6 @@ pub(crate) struct FindController {
     input: Entity<InputState>,
     _subscription: Subscription,
     session: FindSession,
-    /// Display names of the visible columns, set together with the session's scope.
-    names: Vec<(ColumnId, SharedString)>,
     navigation: Option<Task<()>>,
     count: Option<Task<()>>,
     reading: Option<Task<()>>,
@@ -40,8 +40,7 @@ impl EventEmitter<FindEvent> for FindController {}
 
 impl FindController {
     pub(crate) fn new(
-        view: Arc<OrderedView>,
-        columns: Vec<(ColumnId, SharedString)>,
+        snapshot: &TableSnapshot,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -66,8 +65,7 @@ impl FindController {
         Self {
             input,
             _subscription: subscription,
-            session: FindSession::new(view, columns.iter().map(|(id, _)| *id).collect()),
-            names: columns,
+            session: FindSession::new(snapshot),
             navigation: None,
             count: None,
             reading: None,
@@ -90,22 +88,13 @@ impl FindController {
         self.session.current()
     }
 
-    pub(crate) fn set_view(&mut self, view: Option<Arc<OrderedView>>, cx: &mut Context<Self>) {
-        let work = self.session.set_view(view);
-        self.restart(work, cx);
-    }
-
-    pub(super) fn set_columns(
+    pub(super) fn set_scope(
         &mut self,
-        columns: Vec<(ColumnId, SharedString)>,
-        change: ColumnChange,
+        table: &TableSession,
+        change: DisplayChange,
         cx: &mut Context<Self>,
     ) {
-        let retain_match = change == ColumnChange::Reordered;
-        let work = self
-            .session
-            .set_columns(columns.iter().map(|(id, _)| *id).collect(), retain_match);
-        self.names = columns;
+        let work = self.session.set_scope(table, change);
         self.restart(work, cx);
     }
 
@@ -206,8 +195,8 @@ impl FindController {
                     .session
                     .view()
                     .and_then(|view| view.source_row_at(hit.display_row));
-                let name = self.names.iter().find(|(id, _)| *id == hit.column);
-                let (Some(source), Some((_, name))) = (source, name) else {
+                let name = self.session.column_name(hit.column);
+                let (Some(source), Some(name)) = (source, name) else {
                     return String::new();
                 };
                 let prefix = if *wrapped { "Wrapped · " } else { "" };

@@ -27,15 +27,15 @@ impl TableView {
     /// Counts, query progress and operation notices for the document's status bar.
     pub(crate) fn status_items(&self, cx: &App) -> Vec<AnyElement> {
         let colors = crate::theme::GewuPalette::get(cx);
-        let rows = self.data.row_count();
-        let columns = crate::counted(self.data.columns().len() as u64, "column");
-        let row_count = if self.data.applied_query().filters().is_empty() {
+        let rows = self.row_count();
+        let columns = crate::counted(self.columns().len() as u64, "column");
+        let row_count = if self.applied_query().filters().is_empty() {
             crate::counted(rows, "row")
         } else {
             format!(
                 "{} / {}",
                 format_count(rows),
-                crate::counted(self.data.snapshot().dataset().n_rows() as u64, "row")
+                crate::counted(self.snapshot().applied().dataset().n_rows() as u64, "row")
             )
         };
         let mut items = vec![
@@ -54,7 +54,7 @@ impl TableView {
                     .into_any_element(),
             );
         }
-        if self.data.queries().is_running() {
+        if self.session.is_running() {
             items.push(
                 div()
                     .min_w_0()
@@ -63,7 +63,7 @@ impl TableView {
                     .into_any_element(),
             );
         }
-        if let Some(error) = self.data.queries().error() {
+        if let Some(error) = self.session.error() {
             items.push(
                 crate::ui::errors::inline_warning(crate::ui::errors::message(error))
                     .truncate()
@@ -100,7 +100,7 @@ impl TableView {
         cx: &mut App,
     ) -> Vec<AnyElement> {
         let state = table.read(cx);
-        let applied = state.data.applied_query();
+        let applied = state.applied_query();
         let sorting = state.summary_focus(Summary::Sorts).is_some();
         [
             (Summary::Filters, applied.filters().len()),
@@ -188,9 +188,9 @@ impl TableView {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut panel =
             container::list_popover("filter-summary", "Active filters", focus, window, cx);
-        for entry in self.data.applied_query().filters() {
+        for entry in self.applied_query().filters() {
             let id = entry.column;
-            let Some(column) = self.data.columns().iter().find(|c| c.id == id) else {
+            let Some(column) = self.columns().iter().find(|c| c.id == id) else {
                 continue;
             };
             let raw = id.into_raw() as usize;
@@ -231,7 +231,7 @@ impl TableView {
             )
             .on_click(window.listener_for(table, move |t, _, w, cx| {
                 t.set_filter(id, None, cx);
-                let emptied = t.data.requested_query().filters().is_empty();
+                let emptied = t.session.requested().filters().is_empty();
                 t.summary_edited(emptied, w, cx);
             }));
             panel = panel.child(
@@ -244,7 +244,7 @@ impl TableView {
                     .child(clear),
             );
         }
-        if self.data.applied_query().filters().len() > 1 {
+        if self.applied_query().filters().len() > 1 {
             panel = panel.child(compact::separator(window, cx)).child(
                 compact::row_button("clear-all-filters", "Clear All Filters", cx)
                     .child("Clear All Filters")
@@ -266,7 +266,7 @@ impl TableView {
     ) {
         self.close_panel(window, cx);
         let layout = self.layout(cx);
-        if let Some(column) = self.data.columns().position(id) {
+        if let Some(column) = self.columns().position(id) {
             self.reveal_column(column, &layout);
         }
         self.filter_column(id, window, cx);

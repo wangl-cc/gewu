@@ -18,7 +18,7 @@ fn leaving_the_window_closes_the_sort_picker_without_changing_its_draft() {
     w.settle();
     w.ui.update(|window, _| assert!(!window.is_window_active()));
     w.ui.update(|window, _| assert_eq!(window.find("add-sort").expanded(), Some(false)));
-    assert!(w.read(|t| t.data.requested_query().sorts().is_empty()));
+    assert!(w.read(|t| t.session.requested().sorts().is_empty()));
     w.ui.update(|window, _| window.activate_window());
     w.settle();
     click(&mut w, "add-sort");
@@ -112,7 +112,7 @@ fn dismissing_a_sort_menu_returns_key_input_to_the_summary() {
 #[test]
 fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
+    let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
     action(&mut w, EditSort);
     add_sort(&mut w, "group");
     add_sort(&mut w, "score");
@@ -145,8 +145,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
         )
     });
     let actual = w.read(|t| {
-        t.data
-            .applied_query()
+        t.applied_query()
             .sorts()
             .iter()
             .map(|s| (s.column, s.descending))
@@ -158,7 +157,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
 #[test]
 fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
+    let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
     let grid = w.read(|t| t.focus.clone());
     action(&mut w, EditSort);
     add_sort(&mut w, "note");
@@ -184,8 +183,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     w.keys("tab alt-down");
     let order = |w: &TableWindow| {
         w.read(|t| {
-            t.data
-                .applied_query()
+            t.applied_query()
                 .sorts()
                 .iter()
                 .map(|s| s.column)
@@ -196,7 +194,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     w.keys("alt-up");
     assert_eq!(order(&w), [ids[2], ids[0]]);
     click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
-    assert!(!w.read(|t| t.data.applied_query().sorts()[0].descending));
+    assert!(!w.read(|t| t.applied_query().sorts()[0].descending));
     click(&mut w, ("remove-sort", ids[2].into_raw() as usize));
     w.ui.update(|window, cx| {
         assert!(window.find("sort-summary").visible());
@@ -215,14 +213,14 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
     let mut w = window();
     w.click(w.header(1), Modifiers::default());
     action(&mut w, EditSort);
-    let id = w.read(|t| t.data.columns().ids()[1].into_raw() as usize);
+    let id = w.read(|t| t.snapshot().columns().ids()[1].into_raw() as usize);
     w.ui.update(|win, cx| {
         assert!(win.try_find("pending-sorts").is_none());
         win.click(("sort-direction", id), cx);
         win.render_frame(cx);
         let t = w.table.read(cx);
-        assert!(!t.data.applied_query().sorts()[0].descending);
-        assert!(t.data.requested_query().sorts()[0].descending);
+        assert!(!t.applied_query().sorts()[0].descending);
+        assert!(t.session.requested().sorts()[0].descending);
         assert_eq!(
             win.find("pending-sorts").label(),
             Some("Sort changes pending")
@@ -235,6 +233,6 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
         assert!(win.try_find("pending-sorts").is_some());
     });
     w.settle();
-    assert!(w.read(|t| t.data.applied_query().sorts()[0].descending));
+    assert!(w.read(|t| t.applied_query().sorts()[0].descending));
     w.ui.update(|win, _| assert!(win.try_find("pending-sorts").is_none()));
 }

@@ -54,7 +54,7 @@ impl TableView {
         cx: &mut App,
     ) -> AnyElement {
         let replacing = priority
-            .and_then(|i| table.read(cx).data.requested_query().sorts().get(i))
+            .and_then(|i| table.read(cx).session.requested().sorts().get(i))
             .map(|rule| rule.column);
 
         let pick = window.listener_for(table, move |t, selected: &ColumnId, _, cx| {
@@ -112,15 +112,15 @@ impl TableView {
                 MouseButton::Right,
                 window.listener_for(table, move |t, event: &MouseDownEvent, window, cx| {
                     let Some(at) = t
-                        .data
-                        .requested_query()
+                        .session
+                        .requested()
                         .sorts()
                         .iter()
                         .position(|s| s.column == id)
                     else {
                         return;
                     };
-                    let len = t.data.requested_query().sorts().len();
+                    let len = t.session.requested().sorts().len();
                     let weak = cx.weak_entity();
                     let return_focus = t.menu_return_focus(window, cx);
                     t.present_menu(event.position, return_focus, window, cx, |mut menu, _| {
@@ -178,12 +178,12 @@ impl TableView {
         cx: &mut App,
     ) -> AnyElement {
         let state = table.read(cx);
-        let sorts = state.data.requested_query().sorts().to_vec();
+        let sorts = state.session.requested().sorts().to_vec();
         let choices = state.sort_choices();
         let mut panel =
             container::list_popover("sort-summary", "Sort", focus, window, cx).w(SUMMARY_WIDTH);
         // Keep editing the latest request while the grid and counts show the applied view.
-        if sorts != state.data.applied_query().sorts() {
+        if sorts != state.applied_query().sorts() {
             let label = "Sort changes pending";
             panel = panel.child(
                 div()
@@ -203,7 +203,6 @@ impl TableView {
             let id = sort.column;
             let Some(column) = table
                 .read(cx)
-                .data
                 .columns()
                 .iter()
                 .find(|c| c.id == id)
@@ -252,7 +251,7 @@ impl TableView {
                             table,
                             move |t, _, w, cx| {
                                 t.edit_sort(SortEdit::Remove(id), cx);
-                                let emptied = t.data.requested_query().sorts().is_empty();
+                                let emptied = t.session.requested().sorts().is_empty();
                                 t.summary_edited(emptied, w, cx);
                             },
                         )),
@@ -345,12 +344,12 @@ impl TableView {
 
     fn sort_choices(&self) -> SortChoices {
         SortChoices {
-            columns: column_labels(self.data.columns().iter(), None)
+            columns: column_labels(self.columns().iter(), None)
                 .map(|(value, label)| Choice { value, label })
                 .collect(),
             used: self
-                .data
-                .requested_query()
+                .session
+                .requested()
                 .sorts()
                 .iter()
                 .map(|s| s.column)

@@ -5,11 +5,19 @@ use crate::actions::ExportTable;
 fn export_uses_the_displayed_snapshot_from_before_the_save_panel() {
     let mut w = window();
     w.filter_by_cell(0, 0);
+    w.click_header_before_settling(1, 2);
+    w.settle();
+    assert_eq!(w.source_rows(), [4, 2, 0]);
     action(&mut w, ExportTable);
     assert!(w.app.did_prompt_for_new_path());
     w.ui.update(|window, cx| assert!(!window.is_action_available(&ExportTable, cx)));
+    w.app.update(|cx| {
+        w.table.update(cx, |t, cx| {
+            assert!(t.edit_columns(gewu_app::ColumnEdit::Move { from: 2, to: 0 }, cx));
+        })
+    });
     w.keys("secondary-shift-l");
-    assert_eq!(w.source_rows(), [0, 1, 2, 3, 4]);
+    assert_eq!(w.source_rows(), [1, 3, 4, 2, 0]);
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("filtered.csv");
     w.app.simulate_new_path_selection(|_| Some(dest.clone()));
@@ -22,9 +30,9 @@ fn export_uses_the_displayed_snapshot_from_before_the_save_panel() {
             .collect::<Vec<_>>(),
         [
             "group,score,note",
-            "keep,2,plain",
+            "keep,9,marker-high",
             "keep,5,marker-low",
-            "keep,9,marker-high"
+            "keep,2,plain"
         ]
     );
 }

@@ -50,10 +50,7 @@ impl Render for TableView {
             .on_key_down(crate::keymap::prevent_grid_menu_fallback)
             .on_action(cx.listener(Self::navigate))
             .on_action(cx.listener(|t, _: &base::input::SelectAll, _, cx| {
-                t.set_selection(
-                    Selection::all(t.data.row_count(), t.data.columns().last()),
-                    cx,
-                );
+                t.set_selection(Selection::all(t.row_count(), t.columns().last()), cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &actions::FilterSelection, _, cx| t.filter_selected(cx)))
@@ -123,8 +120,8 @@ impl Render for TableView {
                 .size_full(),
             );
         let colors = crate::theme::GewuPalette::get(cx);
-        let table = if self.data.row_count() == 0
-            && let Some(filter) = self.data.applied_query().filters().first()
+        let table = if self.row_count() == 0
+            && let Some(filter) = self.applied_query().filters().first()
         {
             let column = filter.column;
             div()

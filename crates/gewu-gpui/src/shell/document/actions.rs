@@ -55,7 +55,8 @@ impl Document {
                 Preferences::update(cx, |p| p.show_row_numbers = show);
             })
             .on_action(move |_: &GetInfo, _, cx| {
-                info::open(info_table.read(cx).snapshot().dataset(), cx);
+                let dataset = info_table.read(cx).snapshot().applied().dataset().clone();
+                info::open(&dataset, cx);
             })
             .on_action(move |_: &base::actions::Cancel, window, cx| {
                 if !escape_table.update(cx, |table, cx| table.dismiss(window, cx)) {
@@ -156,11 +157,10 @@ impl Document {
         };
         table.update(cx, |table, cx| table.dismiss_panels(cx));
         if visible && self.inspector.is_none() {
-            let (snapshot, columns) = {
-                let table = table.read(cx);
-                (table.snapshot(), table.visible_columns())
-            };
-            self.inspector = Some(cx.new(|cx| Inspector::new(snapshot, columns, cx)));
+            let snapshot = table.read(cx).snapshot().clone();
+            self.inspector = Some(cx.new(|cx| {
+                Inspector::new(snapshot.applied().clone(), snapshot.columns().clone(), cx)
+            }));
         }
         if let Some(panel) = &self.inspector {
             panel.update(cx, |panel, cx| panel.set_visible(visible, cx));

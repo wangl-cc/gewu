@@ -22,6 +22,7 @@ fn displayed_rows(doc: &Document, cx: &App) -> u64 {
         .unwrap()
         .read(cx)
         .snapshot()
+        .applied()
         .view()
         .row_count()
 }

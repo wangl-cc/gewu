@@ -6,7 +6,7 @@ use gpui_kit::{
     test::{TestEventExt, TestWindowExt},
 };
 
-use super::{Frame, HEADER_HEIGHT, Layout, PaintCell, TableData, TableView};
+use super::{Frame, HEADER_HEIGHT, Layout, PaintCell, TableView};
 use crate::table::{columns::fixture::col, selection::Selection};
 
 pub(super) const ROW_HEIGHT: f32 = 32.;
@@ -14,10 +14,6 @@ const WORKFLOW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/workflow.csv"
 
 pub(super) fn workflow_dataset() -> gewu_core::Dataset {
     gewu_core::Dataset::open(WORKFLOW).unwrap()
-}
-
-pub(super) fn workflow_data() -> TableData {
-    TableData::from_dataset(std::sync::Arc::new(workflow_dataset()))
 }
 
 pub(super) fn workflow() -> TableWindow {
@@ -194,8 +190,7 @@ impl TableWindow {
 
     pub fn source_rows(&self) -> Vec<u64> {
         self.read(|t| {
-            t.data
-                .view()
+            t.view()
                 .source_rows(gewu_core::ViewRow(0), u32::MAX)
                 .map(|r| r.0)
                 .collect::<Vec<_>>()

@@ -3,17 +3,22 @@ use std::{io::Write, sync::Arc};
 use gewu_core::{CellMatch, ColumnHighlight, ColumnId, Dataset, FindHighlight, ViewRow};
 
 use super::{CellHighlight, FindSession, FindStatus, Highlights, MatchCount};
+use crate::{AppliedView, ColumnChange, ColumnEdit, DisplayChange, TableSession, TableTransition};
 
-/// An open session over `name` rows of a single text column.
-fn session(values: &[&str]) -> (FindSession, ColumnId) {
+fn table(values: &[&str]) -> TableSession {
     let mut file = tempfile::Builder::new().suffix(".csv").tempfile().unwrap();
     writeln!(file, "name").unwrap();
     for value in values {
         writeln!(file, "{value}").unwrap();
     }
     let source = Arc::new(Dataset::open(file.path()).unwrap());
-    let column = source.column_id("name").unwrap();
-    let mut session = FindSession::new(source.unfiltered().unsorted(), vec![column]);
+    TableSession::new(AppliedView::new(source))
+}
+
+fn session(values: &[&str]) -> (FindSession, ColumnId) {
+    let table = table(values);
+    let column = table.snapshot().columns().schema()[0].id;
+    let mut session = FindSession::new(table.snapshot());
     session.open();
     (session, column)
 }
@@ -131,7 +136,17 @@ fn closing_or_an_empty_scope_starts_no_work() {
     let work = find.set_text("hit");
     assert!(work.step.is_none() && work.highlight.is_none());
     find.open();
-    assert!(find.set_columns(Vec::new(), false).step.is_none());
+    let mut table = table(&["hit"]);
+    let column = table.snapshot().columns().schema()[0].id;
+    let TableTransition::Columns(change) = table.edit_columns(ColumnEdit::Hide([column].into()))
+    else {
+        panic!()
+    };
+    assert!(
+        find.set_scope(&table, DisplayChange::Columns(change))
+            .step
+            .is_none()
+    );
     assert!(!find.can_navigate());
 }
 
@@ -141,10 +156,11 @@ fn reordering_keeps_the_current_match_and_recounts_it() {
     let typed = type_text(&mut find, "hit");
     let work = find.step_finished(typed);
     assert_eq!(work.reveal, Some(at(0, column)));
-    let work = find.set_columns(vec![column], true);
+    let table = table(&["hit", "hit"]);
+    let work = find.set_scope(&table, DisplayChange::Columns(ColumnChange::Reordered));
     assert!(work.step.is_none() && work.count.is_some());
     assert_eq!(find.current(), Some(at(0, column)));
-    let work = find.set_columns(vec![column], false);
+    let work = find.set_scope(&table, DisplayChange::Columns(ColumnChange::Visibility));
     assert!(work.step.is_some());
     assert_eq!(find.current(), None);
 }
@@ -191,11 +207,16 @@ fn batched_highlight_uses_relative_rows_across_cache_blocks() {
 #[test]
 fn highlights_stop_at_a_shorter_view_before_the_next_viewport_arrives() {
     let (mut find, column) = session(&["hit"; 150]);
-    let (shorter, _) = session(&["hit"]);
+    let shorter = table(&["hit"]);
     find.set_text("hit");
     find.set_viewport(128..150, vec![column]);
-    find.set_view(None);
-    assert!(find.set_view(shorter.view().cloned()).highlight.is_none());
+    assert!(
+        find.set_scope(&shorter, DisplayChange::Rows {
+            columns_hidden: false
+        })
+        .highlight
+        .is_none()
+    );
 
     let job = find.set_viewport(0..150, vec![column]).highlight.unwrap();
     assert!(find.highlight_finished(job.run()).highlight.is_none());

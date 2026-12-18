@@ -1,4 +1,4 @@
-//! Row-order-independent analyses, shared across windows and orderings of the same result.
+//! Row-order-independent analyses, shared by consumers of the same filtered result.
 use std::{
     collections::{HashMap, hash_map::Entry},
     hash::Hash,

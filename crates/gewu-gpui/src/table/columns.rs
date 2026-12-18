@@ -1,31 +1,12 @@
 //! A column keeps its presentation when it moves or leaves the visible order. Visible
 //! positions are [`VisibleCol`]s; this module is the one place that turns them into indices.
-use std::{collections::HashSet, ops::Index};
+use std::ops::Index;
 
+use gewu_app::VisibleColumns;
 use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::SharedString;
 
 use super::selection::Selection;
-use crate::columns::VisibleColumns;
-
-/// A change to the visible order. Widths stay with their schema entries.
-pub(super) enum ColumnEdit {
-    Move { from: VisibleCol, to: VisibleCol },
-    RestoreOrder,
-    Show(HashSet<ColumnId>),
-    Hide(HashSet<ColumnId>),
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum ColumnChange {
-    Reordered,
-    Visibility,
-}
-
-pub(super) struct ColumnUpdate {
-    pub change: ColumnChange,
-    pub selection: Option<Selection>,
-}
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ColumnWidth {
@@ -127,10 +108,6 @@ pub(super) struct TableColumns<'a> {
 }
 
 impl<'a> TableColumns<'a> {
-    pub(super) fn snapshot(&self) -> VisibleColumns {
-        self.visible.clone()
-    }
-
     pub(super) fn len(&self) -> usize {
         self.visible.len()
     }
@@ -157,11 +134,6 @@ impl<'a> TableColumns<'a> {
             .slots()
             .get(column.0)
             .map(|&slot| &self.visible.schema()[slot])
-    }
-
-    /// The stable identities of the visible columns, in display order.
-    pub(super) fn ids(&self) -> Vec<ColumnId> {
-        self.iter().map(|column| column.id).collect()
     }
 
     pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = &'a ColumnInfo> + Clone + use<'a> {

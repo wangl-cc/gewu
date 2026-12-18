@@ -75,14 +75,13 @@ impl TableView {
             HeaderHover::Column(column) => column,
         };
         let laid = l.laid(index)?;
-        let column = &self.data.columns()[index];
+        let column = &self.columns()[index];
         let start = laid.x.max(l.gutter);
         let end = laid.right().min(l.body_right());
         if start >= end {
             return None;
         }
         let details = self
-            .data
             .applied_query()
             .filter(column.id)
             .map(|filter| {
@@ -94,7 +93,7 @@ impl TableView {
             })
             .unwrap_or_else(|| column.technical_type.clone());
         let mut tip = format!("{} · {details}", crate::table::cache::preview(&column.name));
-        let sorts = self.data.applied_query().sorts();
+        let sorts = self.applied_query().sorts();
         if let Some((i, sort)) = sorts
             .iter()
             .enumerate()
@@ -128,7 +127,7 @@ impl TableView {
     /// Fit `column` to the widest value in the rows from `first_row` on.
     pub(super) fn autofit(&mut self, column: VisibleCol, first_row: u64, window: &Window) {
         let width = self.measure_width(column, first_row, FIT_MAX, window);
-        self.data.set_width(column, ColumnWidth::Measured(width));
+        self.set_width(column, ColumnWidth::Measured(width));
     }
 
     fn measure_width(&mut self, column: VisibleCol, start: u64, max: f32, window: &Window) -> f32 {
@@ -154,9 +153,9 @@ impl TableView {
                 .width
                 .as_f32()
         };
-        let rows = start..start.saturating_add(SAMPLE_ROWS).min(self.data.row_count());
+        let rows = start..start.saturating_add(SAMPLE_ROWS).min(self.row_count());
         // Size for a future sort of any priority so sorting does not reflow measured columns.
-        let last = self.data.snapshot().dataset().schema().fields().len();
+        let last = self.snapshot().applied().dataset().schema().fields().len();
         let sort = MARK_SIZE
             + SortMarker::new(false, last.saturating_sub(1), last)
                 .priority
@@ -164,20 +163,20 @@ impl TableView {
                     measure(&label, PRIORITY_SIZE, FontWeight::NORMAL)
                 });
         let mut width = (measure(
-            &self.data.columns().entry(column).label,
+            &self.columns().entry(column).label,
             NAME_SIZE,
             FontWeight::MEDIUM,
         ) + sort
             + SORT_GAP)
             .max(measure(
-                &self.data.columns()[column].display_type,
+                &self.columns()[column].display_type,
                 TYPE_SIZE,
                 FontWeight::NORMAL,
             ))
             + HEADER_INSET;
         // Width sampling is independent of the painted viewport. A formatting
         // error is reported by the frame, leaving the header width available.
-        if let Ok(mut reader) = self.data.view().reader(self.data.columns()[column].id) {
+        if let Ok(mut reader) = self.view().reader(self.columns()[column].id) {
             for row in rows {
                 if width >= max {
                     break;

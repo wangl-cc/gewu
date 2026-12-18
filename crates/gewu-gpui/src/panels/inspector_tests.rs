@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
-use gewu_app::AppliedView;
+use gewu_app::{AppliedView, ColumnEdit, TableSession, TableTransition, VisibleColumns};
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, test::TestWindowExt};
 
 use super::{dataset, options, settle};
-use crate::{columns::VisibleColumns, panels::Inspector};
+use crate::panels::Inspector;
 
 #[test]
 fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
@@ -33,14 +33,17 @@ fn inspector_keeps_axes_within_visible_columns_after_a_chart_switch() {
     settle(&mut ui);
     ui.update(|_, cx| {
         inspector.update(cx, |p, cx| {
-            let mut remaining = columns.clone();
+            let mut table = TableSession::new(snapshot.clone());
             let scatter = columns
                 .iter()
                 .filter(|c| c.capabilities.scatter)
                 .map(|c| c.id)
                 .collect();
-            remaining.hide(&scatter);
-            p.set_context(snapshot.clone(), remaining, cx)
+            assert!(matches!(
+                table.edit_columns(ColumnEdit::Hide(scatter)),
+                TableTransition::Columns(_)
+            ));
+            p.set_context(snapshot.clone(), table.snapshot().columns().clone(), cx)
         });
     });
     settle(&mut ui);

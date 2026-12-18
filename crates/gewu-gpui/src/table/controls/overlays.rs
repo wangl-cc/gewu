@@ -92,7 +92,7 @@ impl TableView {
         if matches!(self.controls.panel(), Some(Panel::Cell { .. }))
             || self
                 .filter_panel_column()
-                .is_some_and(|id| self.data.columns().position(id).is_none())
+                .is_some_and(|id| self.columns().position(id).is_none())
         {
             self.dismiss_panels(cx);
         } else {
@@ -102,10 +102,10 @@ impl TableView {
 
     pub(in crate::table) fn refresh_query_panel(&mut self, cx: &mut Context<Self>) {
         match self.controls.panel() {
-            Some(Panel::Filter { editor, .. }) => {
-                editor.update(cx, |panel, cx| panel.set_snapshot(self.data.snapshot(), cx))
-            }
-            Some(Panel::Filters) if self.data.applied_query().filters().is_empty() => {
+            Some(Panel::Filter { editor, .. }) => editor.update(cx, |panel, cx| {
+                panel.set_snapshot(self.snapshot().applied().clone(), cx)
+            }),
+            Some(Panel::Filters) if self.applied_query().filters().is_empty() => {
                 self.dismiss_panels(cx)
             }
             _ => {}

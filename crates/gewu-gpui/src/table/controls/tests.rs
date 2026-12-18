@@ -100,7 +100,7 @@ fn clicking_a_scatter_point_reveals_its_source_row_in_the_filtered_sort_order() 
         );
     });
     action(&mut w, ManageColumns);
-    let score = w.read(|t| t.data.columns().ids()[1]);
+    let score = w.read(|t| t.snapshot().columns().ids()[1]);
     move_column(&mut w, score, "Move Up");
     click(&mut w, "close-dialog");
     assert_eq!(w.selection().unwrap().head.column, col(0));
@@ -136,7 +136,7 @@ fn replacing_the_selected_column_at_the_same_position_clears_the_scatter_mark() 
 
     let mut w = window();
     w.ui.simulate_resize(size(px(800.), px(720.)));
-    let columns = w.read(|t| t.data.columns().ids());
+    let columns = w.read(|t| t.snapshot().columns().ids());
     let (group, score) = (columns[0], columns[1]);
     action(&mut w, ManageColumns);
     move_column(&mut w, score, "Move Up");

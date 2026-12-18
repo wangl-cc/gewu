@@ -5,7 +5,7 @@ use super::{columns::VisibleCol, layout::LaidColumn, *};
 impl TableView {
     pub(super) fn build_frame(&mut self, layout: Rc<Layout>, cx: &App) -> Frame {
         let visible_rows = layout.vertical.visible_rows();
-        let view = self.data.view().clone();
+        let view = self.view().clone();
         let mut formatting_error = None;
         let mut report = |error| {
             formatting_error.get_or_insert_with(|| crate::ui::errors::message(&error).into());
@@ -34,7 +34,7 @@ impl TableView {
             .collect();
         let mut text_matches = Vec::new();
         let mut current_match = None;
-        let grid_columns = self.data.presentation.columns(&self.data.visible);
+        let grid_columns = self.presentation.columns(self.session.snapshot().columns());
         let mut columns = Vec::with_capacity(layout.columns.len());
         for &LaidColumn { column, x, width } in &layout.columns {
             let info = &grid_columns[column];
@@ -47,7 +47,7 @@ impl TableView {
             };
             let mut cells = Vec::with_capacity(rows.len());
             for row in &rows {
-                let cached = match self.data.cache.preview(info.id, row, &mut reader) {
+                let cached = match self.cache.preview(info.id, row, &mut reader) {
                     Ok(cell) => cell,
                     Err(error) => {
                         report(error);
@@ -89,11 +89,11 @@ impl TableView {
             columns.push(PaintColumn {
                 x,
                 width,
-                right_aligned: self.data.is_number(column),
+                right_aligned: self.is_number(column),
                 cells,
             });
         }
-        self.data.cache.finish_frame();
+        self.cache.finish_frame();
         let header = layout
             .columns
             .iter()
@@ -105,12 +105,12 @@ impl TableView {
                 } else {
                     crate::table::cache::preview(name)
                 };
-                let sorts = self.data.applied_query().sorts();
+                let sorts = self.applied_query().sorts();
                 let sort = sorts
                     .iter()
                     .position(|s| s.column == id)
                     .map(|i| header::SortMarker::new(sorts[i].descending, i, sorts.len()));
-                let filtered = self.data.applied_query().filter(id).is_some();
+                let filtered = self.applied_query().filter(id).is_some();
                 let selected = selection.is_some_and(|s| s.columns().contains(&column));
                 let show = filtered
                     || self.grid.header_hover() == Some(HeaderHover::Column(column))

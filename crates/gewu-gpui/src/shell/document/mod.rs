@@ -183,14 +183,15 @@ impl Document {
         self.import.installed(import);
         let table = cx.new(|cx| TableView::new(dataset, window, cx));
         self._table_events = Some(cx.subscribe(&table, Self::on_table_event));
-        let (snapshot, columns) = {
-            let table = table.read(cx);
-            (table.snapshot(), table.visible_columns())
-        };
+        let snapshot = table.read(cx).snapshot().clone();
         if let Some(panel) = &self.inspector {
-            panel.update(cx, |panel, cx| panel.set_dataset(snapshot, columns, cx));
+            panel.update(cx, |panel, cx| {
+                panel.set_dataset(snapshot.applied().clone(), snapshot.columns().clone(), cx)
+            });
         } else if self.table.is_none() && Preferences::get(cx).show_inspector {
-            self.inspector = Some(cx.new(|cx| Inspector::new(snapshot, columns, cx)));
+            self.inspector = Some(cx.new(|cx| {
+                Inspector::new(snapshot.applied().clone(), snapshot.columns().clone(), cx)
+            }));
         }
         window.focus(&table.read(cx).focus.clone(), cx);
         if self.table.is_none() {
@@ -217,8 +218,10 @@ impl Document {
         }
         if matches!(event, TableEvent::ContextChanged) {
             let table = table.read(cx);
-            let (snapshot, columns) = (table.snapshot(), table.visible_columns());
-            panel.update(cx, |panel, cx| panel.set_context(snapshot, columns, cx));
+            let snapshot = table.snapshot().clone();
+            panel.update(cx, |panel, cx| {
+                panel.set_context(snapshot.applied().clone(), snapshot.columns().clone(), cx)
+            });
         }
     }
 }

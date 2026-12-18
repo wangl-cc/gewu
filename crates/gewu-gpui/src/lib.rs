@@ -13,7 +13,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod actions;
-mod columns;
 mod keymap;
 mod panels;
 mod platform;

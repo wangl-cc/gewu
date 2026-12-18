@@ -21,7 +21,7 @@ impl TableView {
         let layout = self.layout(cx);
         let geometry = Geometry {
             layout: &layout,
-            columns: &self.data.columns(),
+            columns: &self.presentation.columns(self.session.snapshot().columns()),
             auto_hide_scrollbars: cx.should_auto_hide_scrollbars(),
         };
         let result = operation(&mut self.grid, &geometry);
@@ -50,7 +50,7 @@ impl TableView {
         });
         match effect {
             Some(GridEffect::EditFilter(column)) => {
-                self.filter_column(self.data.columns()[column].id, window, cx)
+                self.filter_column(self.columns()[column].id, window, cx)
             }
             Some(GridEffect::Autofit(column)) => {
                 self.autofit(column, layout.vertical.anchor().row, window)
@@ -90,7 +90,7 @@ impl TableView {
             None => return,
             Some(DragUpdate::Moved) => {}
             Some(DragUpdate::Resize { column, width }) => {
-                self.data.set_width(column, ColumnWidth::Manual(width));
+                self.set_width(column, ColumnWidth::Manual(width));
             }
             Some(DragUpdate::EdgeScrolling) if !self.edge_frame_pending => {
                 // Keep scrolling on every frame while the pointer rests there.
@@ -141,8 +141,13 @@ impl TableView {
         let delta = ev.delta.pixel_delta(px(self.prefs.row_height));
         let (dx, dy) = (f64::from(delta.x.as_f32()), f64::from(delta.y.as_f32()));
         self.flash_scrollbars(cx);
-        self.grid
-            .wheel(dx, dy, ev.modifiers.shift, &self.data.columns(), &layout);
+        self.grid.wheel(
+            dx,
+            dy,
+            ev.modifiers.shift,
+            &self.presentation.columns(self.session.snapshot().columns()),
+            &layout,
+        );
         cx.notify();
         cx.stop_propagation();
     }
@@ -163,7 +168,7 @@ impl TableView {
     }
 
     pub(super) fn navigate(&mut self, action: &Navigate, _: &mut Window, cx: &mut Context<Self>) {
-        let rows = self.data.row_count();
+        let rows = self.row_count();
         let scrolled = self.with_grid(cx, |grid, geometry| {
             grid.navigate(
                 action.motion,

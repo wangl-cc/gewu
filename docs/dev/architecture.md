@@ -1,14 +1,14 @@
 # Architecture
 
-Gewu separates the meaning of a query from the decision to display its result. Multiple windows can share immutable data while keeping independent selections, drafts and outstanding requests.
+Gewu separates the meaning of a query from the decision to display its result. Each table publishes its rows and visible columns together. The grid, Find, Inspector and output operations read from that same snapshot.
 
 ## Ownership
 
 | Layer | Owns |
 | --- | --- |
 | [gewu-core](../../crates/gewu-core/README.md) | Arrow data, file formats, typed comparisons, filtering, sorting, Find, statistics and export. Each operation works on a fixed snapshot. |
-| [gewu-app](../../crates/gewu-app/src) | Import requests, sort rules, the applied query and its views, reuse of analyses, coalescing of edits and Find navigation, counts and highlight caching. It decides which results are current. |
-| [gewu-gpui](../../crates/gewu-gpui/src) | Windows, background task execution, visible columns, selection, editor drafts, layout, input and desktop services. It decides when to schedule work and how to present the result. |
+| [gewu-app](../../crates/gewu-app/src) | Import requests, table snapshots, visible column order, query coalescing, analysis reuse and Find navigation, counts and highlight caching. It decides which results are current. |
+| [gewu-gpui](../../crates/gewu-gpui/src) | Windows, background task execution, column labels and widths, selection, editor drafts, layout, input and desktop services. It decides when to schedule work and how to present the result. |
 
 Dependencies run from GPUI to App to Core. GPUI also uses Core types directly. Both model crates can run without a window or a GPUI dependency. The shell connects table and Inspector actions through snapshots and stable identities. Shared controls accept data and events from their callers, keeping them independent of document and panel internals.
 
@@ -24,11 +24,13 @@ A document can have three versions of a condition at once.
 
 The window runs one query job at a time. The worker takes the latest request when it starts and runs it to completion. Superseded results and errors never reach the grid. If the latest request still differs from the displayed query, the next sort can reuse matching filtered rows from either the completed job or the displayed view. A current failure leaves the table intact and restores the applied query as the starting point for edits.
 
-The window edits a `TableQuery` through the model. It stores one filter per column in column order and one sort key per column in priority order. Editing the same filters in a different order produces the same query. Cell selections, value choices and histogram endpoints carry native values into Core. Only manually entered literals need parsing. Editing one endpoint preserves the other.
+The window sends sort, filter and column edits to a `TableSession`. The session rejects new rules on hidden columns. Its `TableQuery` stores one filter per column in column order and one sort key per column in priority order. Editing the same filters in a different order produces the same query. Cell selections, value choices and histogram endpoints carry native values into Core. Only manually entered literals need parsing. Editing one endpoint preserves the other.
 
 A sort-only change reuses the filtered rows and their analyses. Only the latest parameters for each analysis and column keep a cached result. Callers can still join any running scan with matching parameters, even after requesting different ones. Failed scans remain retryable. Find depends on display order, so the window suspends it during a query and resumes it against the settled result. App combines navigation requests into a signed distance. Core seeks the destination in display order without collecting intervening hits.
 
-Hiding a column illustrates why the distinction matters. A column with an applied or requested condition stays visible while the query removes that condition. The query session returns the column IDs to hide only when the condition has cleared. The grid applies the committed IDs and row order together. A failure, a restored condition or a request to show the column again prevents the pending hide.
+Each `TableSnapshot` pairs an `AppliedView` with the current `VisibleColumns`. The foreground session owns the only writable column order. Query jobs carry only row-related data, so a completed job cannot overwrite a more recent column move. If any column in a hide request has an applied or requested condition, the entire batch waits for the query to settle. The session hides the columns that still qualify in the latest order, even when the query returns to the original rows. Showing a pending column withdraws its hide. A restored rule keeps its column visible. Failure discards pending hides and preserves independent column edits.
+
+GPUI applies one transition per edit or completion. Requested changes update controls immediately. Only a change to displayed rows or columns retires grid layouts and publishes a context change. Find takes its rows and columns together, retains the current hit on a pure reorder and waits for a new painted viewport before loading highlights.
 
 ## Identity and lifetime
 

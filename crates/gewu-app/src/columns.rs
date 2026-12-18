@@ -4,8 +4,23 @@ use std::{collections::HashSet, rc::Rc};
 
 use gewu_core::{ColumnId, ColumnInfo};
 
+/// An edit in the current visible order. Moves use zero-based display positions.
+pub enum ColumnEdit {
+    Move { from: usize, to: usize },
+    RestoreOrder,
+    Show(HashSet<ColumnId>),
+    Hide(HashSet<ColumnId>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnChange {
+    Reordered,
+    Visibility,
+}
+
+/// A read-only projection. Clones share the schema and retain their own display order.
 #[derive(Clone)]
-pub(crate) struct VisibleColumns {
+pub struct VisibleColumns {
     schema: Rc<[ColumnInfo]>,
     order: Rc<Vec<usize>>,
 }
@@ -20,24 +35,33 @@ impl From<Vec<ColumnInfo>> for VisibleColumns {
 }
 
 impl VisibleColumns {
-    pub(crate) fn schema(&self) -> &[ColumnInfo] {
+    pub fn schema(&self) -> &[ColumnInfo] {
         &self.schema
     }
 
-    pub(crate) fn slots(&self) -> &[usize] {
+    /// Indices into the source schema in display order.
+    pub fn slots(&self) -> &[usize] {
         &self.order
     }
 
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.order.len()
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.order.is_empty()
     }
 
-    pub(crate) fn iter(&self) -> impl ExactSizeIterator<Item = &ColumnInfo> + Clone {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &ColumnInfo> + Clone {
         self.order.iter().map(|&slot| &self.schema[slot])
+    }
+
+    pub fn ids(&self) -> Vec<ColumnId> {
+        self.iter().map(|column| column.id).collect()
+    }
+
+    pub(crate) fn contains(&self, id: ColumnId) -> bool {
+        self.iter().any(|column| column.id == id)
     }
 
     pub(crate) fn hide(&mut self, ids: &HashSet<ColumnId>) -> bool {

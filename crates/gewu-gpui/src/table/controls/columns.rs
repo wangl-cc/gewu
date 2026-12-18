@@ -2,6 +2,7 @@
 //! or sort uses waits for the query that removes those conditions.
 use std::collections::HashSet;
 
+use gewu_app::ColumnEdit;
 use gewu_core::ColumnId;
 use gpui_kit::{
     assets::IconName,
@@ -16,7 +17,7 @@ use super::{ColumnDrag, Order, Panel, Preferences, TableView, button};
 use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     keymap::context,
-    table::columns::{ColumnEdit, VisibleCol},
+    table::columns::VisibleCol,
     ui::{Checkbox, checkbox_row, compact, container, style::RoleStyles},
 };
 
@@ -92,7 +93,7 @@ impl TableView {
     ) -> AnyElement {
         let query = list.search.read(cx).value().to_lowercase();
         let mut matches = Vec::new();
-        for (position, column) in self.data.columns().visible_then_hidden() {
+        for (position, column) in self.columns().visible_then_hidden() {
             if matches_search(column, &query) {
                 matches.push((position, column));
             }
@@ -163,7 +164,7 @@ impl TableView {
                 container::footer()
                     .child(
                         crate::ui::text_button("restore-column-order", "Restore Default Order", cx)
-                            .disabled(self.data.columns().is_in_source_order())
+                            .disabled(self.columns().is_in_source_order())
                             .mr_auto()
                             .on_click(cx.listener(|t, _, _, cx| {
                                 t.edit_columns(ColumnEdit::RestoreOrder, cx);
@@ -198,7 +199,7 @@ impl TableView {
             position.is_some(),
             cx,
             cx.listener(move |t, _, w, cx| {
-                if t.data.columns().position(id).is_some() {
+                if t.columns().position(id).is_some() {
                     t.request_hide(&[id], w, cx);
                 } else {
                     t.edit_columns(ColumnEdit::Show([id].into()), cx);
@@ -220,7 +221,7 @@ impl TableView {
         let Some(position) = position else {
             return rule_row(Some(raw), checkbox_row(toggle, cx));
         };
-        let count = self.data.columns().len();
+        let count = self.columns().len();
         let mut handle = div()
             .id(("column-grip", raw))
             .role(Role::Slider)
@@ -273,8 +274,8 @@ impl TableView {
                     return;
                 }
                 t.stop_column_scroll();
-                if let Some(from) = t.data.columns().position(drag.id)
-                    && let Some(to) = t.data.columns().position(id)
+                if let Some(from) = t.columns().position(drag.id)
+                    && let Some(to) = t.columns().position(id)
                 {
                     t.reorder_column(from, to, cx);
                 }
@@ -291,12 +292,11 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some(position), Some(last)) =
-            (self.data.columns().position(id), self.data.columns().last())
+        let (Some(position), Some(last)) = (self.columns().position(id), self.columns().last())
         else {
             return;
         };
-        let count = self.data.columns().len();
+        let count = self.columns().len();
         let targets = [
             ("Move Up", position.step(-1, count)),
             ("Move Down", position.step(1, count)),
@@ -327,8 +327,7 @@ impl TableView {
 
     fn hide_warning(&self, ids: &HashSet<ColumnId>) -> (String, String) {
         let names = |columns: &HashSet<ColumnId>| {
-            self.data
-                .columns()
+            self.columns()
                 .iter()
                 .filter(|c| columns.contains(&c.id))
                 .map(|c| format!("“{}”", c.name))
@@ -347,7 +346,7 @@ impl TableView {
                 names(columns)
             }
         };
-        let conditions = self.data.queries().conditions_on(ids);
+        let conditions = self.session.conditions_on(ids);
         let filters = &conditions.filtered;
         let sorts = &conditions.sorted;
         let message = if !conditions.any() {
@@ -480,8 +479,7 @@ impl TableView {
         cx: &mut Context<Self>,
     ) {
         let ids = ids.iter().copied().collect();
-        if self.data.queries().conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning
-        {
+        if self.session.conditions_on(&ids).any() && !Preferences::get(cx).skip_hide_warning {
             let confirmation = HideConfirmation {
                 ids,
                 skip_future: false,
@@ -494,10 +492,10 @@ impl TableView {
     }
 
     fn move_column(&mut self, id: ColumnId, by: isize, cx: &mut Context<Self>) {
-        let Some(index) = self.data.columns().position(id) else {
+        let Some(index) = self.columns().position(id) else {
             return;
         };
-        let Some(target) = index.step(by, self.data.columns().len()) else {
+        let Some(target) = index.step(by, self.columns().len()) else {
             return;
         };
         self.reorder_column(index, target, cx);
@@ -509,7 +507,13 @@ impl TableView {
         to: VisibleCol,
         cx: &mut Context<Self>,
     ) {
-        if !self.edit_columns(ColumnEdit::Move { from, to }, cx) {
+        if !self.edit_columns(
+            ColumnEdit::Move {
+                from: from.index(),
+                to: to.index(),
+            },
+            cx,
+        ) {
             return;
         }
         if let Some(Panel::Columns(list)) = self.controls.panel() {
@@ -518,8 +522,7 @@ impl TableView {
             let row = if query.is_empty() {
                 to.index()
             } else {
-                self.data
-                    .columns()
+                self.columns()
                     .iter()
                     .take(to.index())
                     .filter(|column| matches_search(column, &query))

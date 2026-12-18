@@ -5,7 +5,7 @@ mod sections;
 
 use std::sync::Arc;
 
-use gewu_app::AppliedView;
+use gewu_app::{AppliedView, VisibleColumns};
 use gewu_core::{
     AnalysisField, AxisScale, ColumnId, ColumnInfo, LengthSummary, NumericStatistics,
     RangeHistogram, ScatterResult, SourceRow,
@@ -17,10 +17,7 @@ use gpui_kit::{
 use sections::{ColumnResults, SectionData, SectionExpansion};
 
 use super::charts::{self, ScatterChart};
-use crate::{
-    columns::VisibleColumns,
-    ui::{button, segment, segmented_tabs, style::RoleStyles},
-};
+use crate::ui::{button, segment, segmented_tabs, style::RoleStyles};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Page {

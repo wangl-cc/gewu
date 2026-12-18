@@ -28,9 +28,8 @@ use std::{cell::RefCell, ops::Range, rc::Rc};
 use columns::ColumnWidth;
 pub(crate) use controls::ExportSource;
 use copy::CopyFailure;
-use data::TableData;
 use find::FindEvent;
-use gewu_app::TableQuery;
+use gewu_app::{AppliedView, TableSession};
 use gpui_kit::*;
 use grid::{GridModel, HeaderHover};
 use layout::Layout;
@@ -62,7 +61,9 @@ pub(crate) enum TableEvent {
 impl EventEmitter<TableEvent> for TableView {}
 
 pub(crate) struct TableView {
-    data: TableData,
+    session: TableSession,
+    presentation: columns::ColumnPresentation,
+    cache: cache::DisplayCache,
     prefs: Preferences,
     _style_changes: Subscription,
     _window_activation: Subscription,
@@ -140,36 +141,29 @@ impl TableView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let data = TableData::from_dataset(std::sync::Arc::new(dataset));
+        let session = TableSession::new(AppliedView::new(std::sync::Arc::new(dataset)));
         let prefs = Preferences::get(cx);
         let style_changes = cx.observe_global::<Preferences>(|table, cx| {
             let prefs = Preferences::get(cx);
             if table.prefs.font_size != prefs.font_size {
-                table.data.presentation.invalidate_measurements();
+                table.presentation.invalidate_measurements();
             }
             table.prefs = prefs;
             table.grid.set_row_height(f64::from(table.prefs.row_height));
             cx.notify();
         });
         let scroll = VerticalScroll::new(
-            data.row_count(),
+            session.snapshot().applied().view().row_count(),
             f64::from(prefs.row_height),
             800.0 - f64::from(HEADER_HEIGHT),
         );
-        let scope = data
-            .columns()
-            .iter()
-            .map(|c| (c.id, c.name.clone().into()))
-            .collect();
-        let find = cx.new(|cx| {
-            crate::table::find::FindController::new(data.view().clone(), scope, window, cx)
-        });
+        let find = cx.new(|cx| find::FindController::new(session.snapshot(), window, cx));
         let find_events = cx.subscribe_in(
             &find,
             window,
             |table, _, event: &FindEvent, window, cx| match event {
                 FindEvent::Reveal(hit) => {
-                    if let Some(cell) = table.data.display_cell(hit.display_row, hit.column) {
+                    if let Some(cell) = table.display_cell(hit.display_row, hit.column) {
                         let layout = table.layout(cx);
                         table.set_selection(Some(Selection::single(cell)), cx);
                         table.reveal(cell, &layout);
@@ -185,7 +179,9 @@ impl TableView {
             _style_changes: style_changes,
             _window_activation: cx
                 .observe_window_activation(window, Self::window_activation_changed),
-            data,
+            presentation: columns::ColumnPresentation::new(session.snapshot().columns()),
+            cache: cache::DisplayCache::default(),
+            session,
             layouts: layout::GridLayouts::unpainted(&scroll),
             grid: GridModel::new(scroll),
             _find_viewport: cx.subscribe_self(|table, _: &layout::FindViewportChanged, cx| {
@@ -209,23 +205,11 @@ impl TableView {
         let columns = layout
             .columns
             .iter()
-            .map(|laid| self.data.columns()[laid.column].id)
+            .map(|laid| self.columns()[laid.column].id)
             .collect();
         self.find.update(cx, |find, cx| {
             find.set_viewport(layout.vertical.visible_rows(), columns, cx)
         });
-    }
-
-    fn sync_find_columns(&mut self, change: columns::ColumnChange, cx: &mut Context<Self>) {
-        let columns = self
-            .data
-            .columns()
-            .iter()
-            .map(|c| (c.id, c.name.clone().into()))
-            .collect();
-        self.find
-            .update(cx, |find, cx| find.set_columns(columns, change, cx));
-        self.refresh_highlights(cx);
     }
 
     /// The search field the document shows in its title bar.
@@ -267,34 +251,25 @@ impl TableView {
         window.focus(&self.focus, cx);
     }
 
-    pub(crate) fn snapshot(&self) -> gewu_app::AppliedView {
-        self.data.snapshot()
-    }
-
-    /// Visible columns in display order.
-    pub(crate) fn visible_columns(&self) -> crate::columns::VisibleColumns {
-        self.data.columns().snapshot()
-    }
-
     /// Whether the applied or the requested query filters or sorts any column.
     pub(crate) fn has_conditions(&self) -> bool {
-        [self.data.applied_query(), self.data.requested_query()]
+        [self.applied_query(), self.session.requested()]
             .iter()
             .any(|query| !query.filters().is_empty() || !query.sorts().is_empty())
     }
 
     pub(crate) fn has_requested_filters(&self) -> bool {
-        !self.data.requested_query().filters().is_empty()
+        !self.session.requested().filters().is_empty()
     }
 
     /// The selected column, once the displayed query has settled.
     pub(crate) fn analyzable_column(&self) -> Option<gewu_core::ColumnId> {
         self.selected_column()
-            .filter(|_| !self.data.queries().is_running())
+            .filter(|_| !self.session.is_running())
     }
 
     fn compute_layout(&self, bounds: Bounds<Pixels>, auto_hide_scrollbars: bool) -> Layout {
-        let source_rows = self.data.source_row_count();
+        let source_rows = self.source_row_count();
         let digits = source_rows.max(1).ilog10() + 1;
         let gutter = if self.prefs.show_row_numbers {
             (digits as f32 * ROW_NUMBER_SIZE.as_f32() * 0.65 + 2. * PAD).ceil()
@@ -304,7 +279,7 @@ impl TableView {
         Layout::new(
             bounds,
             gutter,
-            &self.data.columns(),
+            &self.columns(),
             self.grid.scroll(),
             self.grid.horizontal(),
             auto_hide_scrollbars,
@@ -335,7 +310,7 @@ impl TableView {
         let index = self.capture_column(column)?;
         let layout = self.layouts.drawn();
         let left = layout.column_left(index)?;
-        let width = self.data.columns().width(index);
+        let width = self.columns().width(index);
         Some(Bounds::new(
             layout.bounds.origin + point(px(left), px(0.)),
             size(px(width), px(HEADER_HEIGHT)),
@@ -344,7 +319,7 @@ impl TableView {
 
     #[cfg(feature = "ui-capture")]
     fn capture_column(&self, name: &str) -> Option<columns::VisibleCol> {
-        let columns = &self.data.columns();
+        let columns = &self.columns();
         columns
             .positions()
             .find(|&column| columns.entry(column).label == name)
@@ -352,16 +327,23 @@ impl TableView {
 
     #[cfg(feature = "ui-capture")]
     pub(crate) fn capture_dimensions(&self) -> (u64, usize) {
-        (self.data.row_count(), self.data.columns().len())
+        (self.row_count(), self.columns().len())
     }
 
     fn reveal(&mut self, cell: Cell, layout: &Layout) {
-        self.grid.reveal(cell, &self.data.columns(), layout);
+        self.grid.reveal(
+            cell,
+            &self.presentation.columns(self.session.snapshot().columns()),
+            layout,
+        );
     }
 
     fn reveal_column(&mut self, column: columns::VisibleCol, layout: &Layout) {
-        self.grid
-            .reveal_column(column, &self.data.columns(), layout);
+        self.grid.reveal_column(
+            column,
+            &self.presentation.columns(self.session.snapshot().columns()),
+            layout,
+        );
     }
 }
 

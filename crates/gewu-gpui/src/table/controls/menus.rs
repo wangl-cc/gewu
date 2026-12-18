@@ -43,11 +43,11 @@ impl TableView {
         {
             self.set_selection(Some(Selection::single(cell)), cx);
         }
-        let column_id = self.data.columns()[column].id;
+        let column_id = self.columns()[column].id;
         let target = cell.map(|cell| (cell.row, column_id));
         let focus = self.focus.clone();
         // Which commands apply to this column, decided once from the requested query.
-        let query = self.data.requested_query();
+        let query = self.session.requested();
         let has_sort = query.sorts().iter().any(|s| s.column == column_id);
         let sorted = !query.sorts().is_empty();
         let filtered = query.filter(column_id).is_some();
@@ -168,14 +168,14 @@ impl TableView {
             t.request_hide(&[a.column], w, cx);
         }))
         .on_action(cx.listener(|t, a: &CopyCell, _, cx| {
-            if let Some(cell) = t.data.display_cell(a.row, a.column)
+            if let Some(cell) = t.display_cell(a.row, a.column)
                 && let Some(value) = t.read_cell(cell, cx)
             {
                 t.copy_cell_text(value.into_text().unwrap_or_default().to_string(), cx);
             }
         }))
         .on_action(cx.listener(|t, a: &ViewCell, w, cx| {
-            if let Some(cell) = t.data.display_cell(a.row, a.column) {
+            if let Some(cell) = t.display_cell(a.row, a.column) {
                 t.show_cell(cell, w, cx);
             }
         }))
@@ -187,7 +187,7 @@ impl TableView {
         cx: &mut Context<Self>,
     ) -> Option<crate::table::cache::CellValue> {
         use crate::table::Notice;
-        match self.data.cell(cell) {
+        match self.cell(cell) {
             Ok(value) => {
                 if matches!(self.notice, Some(Notice::ReadFailed(_))) {
                     self.notice = None;

@@ -20,6 +20,8 @@ use gewu_core::{
     FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
 };
 
+use crate::{ColumnChange, DisplayChange, TableSession, TableSnapshot, VisibleColumns};
+
 /// Rows per highlight cache block. Reads cover whole blocks so that scrolling within a block
 /// needs no new read.
 pub const HIGHLIGHT_BLOCK_ROWS: u64 = 64;
@@ -225,7 +227,7 @@ pub struct FindSession {
     /// The view searched; `None` while a new query is applied.
     view: Option<Arc<OrderedView>>,
     /// Visible columns in display order.
-    columns: Vec<ColumnId>,
+    columns: VisibleColumns,
     search: Search,
     status: FindStatus,
     navigation: Navigation,
@@ -237,12 +239,12 @@ pub struct FindSession {
 }
 
 impl FindSession {
-    pub fn new(view: Arc<OrderedView>, columns: Vec<ColumnId>) -> Self {
+    pub fn new(snapshot: &TableSnapshot) -> Self {
         Self {
             open: false,
             text: String::new(),
-            view: Some(view),
-            columns,
+            view: Some(snapshot.applied().view().clone()),
+            columns: snapshot.columns().clone(),
             search: Search::Unstarted,
             status: FindStatus::Idle,
             navigation: Navigation::Idle,
@@ -337,24 +339,26 @@ impl FindSession {
         self.restart(None, true)
     }
 
-    /// Search another view, or none while a query is applied.
-    pub fn set_view(&mut self, view: Option<Arc<OrderedView>>) -> FindWork {
-        self.view = view;
-        self.restart(None, false)
-    }
-
-    /// The visible columns changed. With `retain_match`, a match in a column still visible
-    /// stays current: reordering does not move the search.
-    pub fn set_columns(&mut self, columns: Vec<ColumnId>, retain_match: bool) -> FindWork {
+    /// Adopt a single committed scope. A pending query suspends all searches.
+    /// A changed grid must paint before it supplies the next highlight viewport.
+    pub fn set_scope(&mut self, table: &TableSession, change: DisplayChange) -> FindWork {
+        let snapshot = table.snapshot();
         let hit = self
             .current()
-            .filter(|hit| retain_match && columns.contains(&hit.column));
-        self.viewport_columns.retain(|id| columns.contains(id));
-        self.columns = columns;
-        if self.view.is_none() {
-            return FindWork::default();
+            .filter(|_| change == DisplayChange::Columns(ColumnChange::Reordered));
+        if change != DisplayChange::Unchanged {
+            self.viewport_columns.clear();
         }
+        self.columns = snapshot.columns().clone();
+        self.view = (!table.is_running()).then(|| snapshot.applied().view().clone());
         self.restart(hit, false)
+    }
+
+    pub fn column_name(&self, id: ColumnId) -> Option<&str> {
+        self.columns
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.name.as_str())
     }
 
     pub fn set_viewport(&mut self, rows: Range<u64>, columns: Vec<ColumnId>) -> FindWork {
@@ -497,7 +501,7 @@ impl FindSession {
         if self.text.trim().is_empty() || self.columns.is_empty() {
             return None;
         }
-        match view.find(&self.text, &self.columns) {
+        match view.find(&self.text, &self.columns.ids()) {
             Ok(find) => {
                 let find = Arc::new(find);
                 self.search = Search::Ready(find.clone());

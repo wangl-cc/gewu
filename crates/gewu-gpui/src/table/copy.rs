@@ -36,8 +36,9 @@ impl TableView {
         let Some(selection) = self.grid.selection() else {
             return;
         };
-        let view = self.data.view().clone();
-        let columns = self.data.columns().ids();
+        let snapshot = self.snapshot();
+        let view = snapshot.applied().view().clone();
+        let columns = snapshot.columns().ids();
         let rows = selection.row_ranges();
         let header = self.prefs.copy_includes_headers;
         let request = CopyRequest::begin(cx);

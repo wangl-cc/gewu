@@ -62,12 +62,12 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
 #[test]
 fn filter_summary_edits_and_clears_applied_conditions() {
     let mut w = window();
-    let ids = w.read(|t| t.data.columns().ids()[..3].to_vec());
+    let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
     action(&mut w, EditFilter);
     click(&mut w, "all-values");
     click(&mut w, ("facet", 0usize));
     click(&mut w, "apply-filter");
-    assert!(w.read(|t| t.data.row_count() < 5));
+    assert!(w.read(|t| t.row_count() < 5));
     click(&mut w, "filter-count");
     w.ui.update(|window, _| {
         assert!(
@@ -147,8 +147,7 @@ fn a_full_integer_range_leaves_only_the_missing_value_policy() {
         click(&mut w, "apply-filter");
         assert_eq!(w.source_rows(), rows);
         let applied = w.read(|t| {
-            t.data
-                .applied_query()
+            t.applied_query()
                 .filters()
                 .first()
                 .map(|f| f.filter.clone())
@@ -355,23 +354,19 @@ fn invalid_filter_preserves_the_displayed_query_and_recovers_on_edit() {
     use std::sync::Arc;
 
     let mut w = window();
-    let original = w.read(|t| t.data.view().clone());
+    let original = w.read(|t| t.view().clone());
     apply_score_range(&mut w, "20", Some("3"));
     w.read(|t| {
-        assert!(Arc::ptr_eq(&original, t.data.view()));
-        assert!(t.data.requested_query().filters().is_empty());
+        assert!(Arc::ptr_eq(&original, t.view()));
+        assert!(t.session.requested().filters().is_empty());
         assert_eq!(
-            t.data
-                .queries()
-                .error()
-                .map(crate::ui::errors::message)
-                .as_deref(),
+            t.session.error().map(crate::ui::errors::message).as_deref(),
             Some("The minimum 20 is greater than the maximum 3.")
         );
-        assert!(!t.data.queries().is_running());
+        assert!(!t.session.is_running());
     });
     w.filter_by_cell(0, 1);
-    assert!(w.read(|t| t.data.queries().error().is_none()));
+    assert!(w.read(|t| t.session.error().is_none()));
     assert_eq!(w.source_rows(), [0]);
 }
 
@@ -380,7 +375,7 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     let mut w = window();
     let base_footer_height =
         w.ui.update(|window, _| window.find("document-footer").bounds().size.height);
-    let score = w.read(|t| t.data.columns()[col(1)].id);
+    let score = w.read(|t| t.columns()[col(1)].id);
     let raw = score.into_raw() as usize;
     apply_score_range(&mut w, "0", None);
     assert_eq!(w.source_rows().len(), 5);
@@ -400,9 +395,9 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     w.ui.update(|window, cx| {
         window.click(("clear-filter", raw), cx);
         let table = w.table.read(cx);
-        assert!(table.data.queries().is_running());
-        assert!(table.data.requested_query().filters().is_empty());
-        assert_eq!(table.data.applied_query().filters().len(), 1);
+        assert!(table.session.is_running());
+        assert!(table.session.requested().filters().is_empty());
+        assert_eq!(table.applied_query().filters().len(), 1);
         window.render_frame(cx);
         assert_eq!(window.find("filter-count").label(), Some("1 filter"));
     });

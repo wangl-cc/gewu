@@ -3,15 +3,17 @@ use gpui_kit::{Modifiers, test::TestWindowExt};
 use super::copy_tsv;
 use crate::table::{
     TableView,
-    ui_fixture::{workflow, workflow_data, workflow_dataset},
+    ui_fixture::{workflow, workflow_dataset},
 };
 
 #[test]
 fn copy_uses_core_tsv_export() {
-    let data = workflow_data();
+    let session =
+        gewu_app::TableSession::new(gewu_app::AppliedView::new(workflow_dataset().into()));
+    let data = session.snapshot();
     let text = copy_tsv(
         &Default::default(),
-        data.view(),
+        data.applied().view(),
         std::slice::from_ref(&(1..3)),
         &data.columns().ids()[..2],
         true,
@@ -43,6 +45,28 @@ fn a_copy_failure_survives_query_changes_and_clears_after_a_successful_copy() {
 }
 
 #[test]
+fn copy_captures_the_displayed_rows_and_columns_during_a_query() {
+    let mut w = workflow();
+    w.click(w.cell(1, 0), Modifiers::default());
+    w.ui.update(|window, cx| {
+        w.table.update(cx, |t, cx| {
+            t.cycle_sort(crate::table::columns::fixture::col(1), false, cx);
+            assert!(t.session.is_running());
+            assert!(t.export_source().is_none());
+            t.copy(window, cx);
+            assert!(t.edit_columns(gewu_app::ColumnEdit::Move { from: 2, to: 0 }, cx));
+        });
+    });
+    w.settle();
+    assert_eq!(w.source_rows(), [0, 2, 4, 3, 1]);
+    assert!(w.selection().is_none());
+    assert_eq!(
+        w.clipboard().as_deref(),
+        Some("drop\t99\tmarker-hidden\r\n")
+    );
+}
+
+#[test]
 fn copy_honors_the_header_preference() {
     let mut w = workflow();
     w.app.update(|cx| {
@@ -65,7 +89,7 @@ fn copying_a_cell_supersedes_an_unfinished_row_copy() {
         w.table.update(cx, |t, cx| {
             assert!(t.copy_task.is_some());
             let cell = t.grid.selection().unwrap().head;
-            let text = t.data.cell(cell).unwrap().into_text().unwrap();
+            let text = t.cell(cell).unwrap().into_text().unwrap();
             t.copy_cell_text(text.to_string(), cx);
         });
     });

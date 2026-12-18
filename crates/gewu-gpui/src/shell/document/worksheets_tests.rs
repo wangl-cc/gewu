@@ -65,6 +65,18 @@ fn sheet_switches_keep_the_shown_table_on_failure_or_cancellation() {
         assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Last"));
         assert_ne!(doc.table.as_ref(), Some(&original));
     });
+
+    // A retained old table may still emit after the document has installed its successor.
+    ui.update(|_, cx| {
+        original.update(cx, |_, cx| {
+            cx.emit(crate::table::TableEvent::ContextChanged)
+        })
+    });
+    ui.run_until_parked();
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find("Inspect column").value(), Some("column_3"));
+    });
 }
 
 #[test]
@@ -221,7 +233,13 @@ fn successive_unicode_sheet_requests_preserve_exact_names() {
     doc.read_with(&session.app, |doc, cx| {
         assert_eq!(doc.import.displayed().sheet.as_deref(), Some("Cafe\u{301}"));
         assert_eq!(
-            doc.table.as_ref().unwrap().read(cx).visible_columns().len(),
+            doc.table
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .snapshot()
+                .columns()
+                .len(),
             1
         );
     });

@@ -1,8 +1,9 @@
 //! Visible columns and cells for pure layout and interaction tests.
+use gewu_app::VisibleColumns;
 use gewu_core::ViewRow;
 
 use super::{ColumnPresentation, ColumnWidth, TableColumns, VisibleCol};
-use crate::{columns::VisibleColumns, table::selection::Cell};
+use crate::table::selection::Cell;
 
 pub(in crate::table) struct FixtureColumns {
     order: VisibleColumns,
