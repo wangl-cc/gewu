@@ -79,15 +79,17 @@ jobs:
           sudo apt-get install -y desktop-file-utils appstream python3-yaml python3-pil
           desktop-file-validate flatpak/cc.loongw.Gewu.desktop
           appstreamcli validate --no-net flatpak/cc.loongw.Gewu.metainfo.xml
+          /usr/bin/python3 -m py_compile scripts/release.py
           /usr/bin/python3 scripts/check-release-inputs.py
       - name: Parse Windows packaging scripts
         shell: pwsh
         run: |
-          $script = Get-Item scripts/package-windows.ps1 -ErrorAction Stop
-          $tokens = $errors = $null
-          $null = [System.Management.Automation.Language.Parser]::ParseFile(
-            $script.FullName, [ref]$tokens, [ref]$errors)
-          if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          foreach ($script in Get-ChildItem scripts/*.ps1) {
+            $tokens = $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              $script.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          }
 
   workflows:
     name: Check workflows and shell scripts
