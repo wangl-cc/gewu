@@ -8,9 +8,8 @@ use document::Document;
 use gpui_kit::*;
 use menus::update_menus;
 
-use crate::platform;
+use crate::{platform, ui::assets::AppAssets};
 
-pub(crate) mod assets;
 mod clipboard;
 pub(crate) mod document;
 mod export;
@@ -56,7 +55,7 @@ impl Global for Documents {}
 
 /// Build the native application with Gewu's bundled icons.
 pub fn application() -> Application {
-    gpui_kit::application().with_assets(assets::AppAssets)
+    gpui_kit::application().with_assets(AppAssets)
 }
 
 pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {

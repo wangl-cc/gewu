@@ -11,7 +11,9 @@ pub(crate) fn warning_icon() -> gpui_kit::component::Icon {
         component::{Icon, Sizable, Size},
         px,
     };
-    Icon::new(gpui_kit::assets::IconName::TriangleAlert).with_size(Size::Size(px(14.)))
+    Icon::empty()
+        .path(super::assets::TRIANGLE_ALERT)
+        .with_size(Size::Size(px(14.)))
 }
 
 pub(crate) fn inline_warning(text: impl Into<gpui_kit::SharedString>) -> gpui_kit::Div {

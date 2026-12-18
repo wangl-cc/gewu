@@ -1,9 +1,9 @@
 //! The marks of a column's filter and sort, drawn alike in the header and the status bar.
-use gpui_kit::{assets::IconName, *};
+use gpui_kit::*;
+
+use super::assets;
 
 pub(crate) const MARK_SIZE: f32 = 12.;
-/// The library's funnel, filled. `AppAssets` derives it.
-pub(crate) const FILLED_FUNNEL: &str = "icons/funnel-filled.svg";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
@@ -16,11 +16,12 @@ pub(crate) enum Mark {
 impl Mark {
     fn path(self) -> SharedString {
         match self {
-            Self::Filtered => SharedString::new_static(FILLED_FUNNEL),
-            Self::Unfiltered => IconName::Funnel.path(),
-            Self::Ascending => IconName::ArrowUp.path(),
-            Self::Descending => IconName::ArrowDown.path(),
+            Self::Filtered => assets::FUNNEL_FILLED,
+            Self::Unfiltered => assets::FUNNEL,
+            Self::Ascending => assets::ARROW_UP,
+            Self::Descending => assets::ARROW_DOWN,
         }
+        .into()
     }
 
     /// Paint the mark at `origin` in a canvas that draws without elements.

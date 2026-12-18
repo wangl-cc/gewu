@@ -74,7 +74,7 @@ pub struct DocumentSession {
 
 /// Returns Gewu's bundled asset source for headless screenshot rendering.
 pub fn assets() -> Arc<dyn AssetSource> {
-    Arc::new(shell::assets::AppAssets)
+    Arc::new(crate::ui::assets::AppAssets)
 }
 
 /// Initializes Gewu globals/actions in an isolated session and opens `path` in a window.

@@ -4,7 +4,6 @@ use std::collections::HashSet;
 use gewu_app::SortEdit;
 use gewu_core::{ColumnId, ColumnSort};
 use gpui_kit::{
-    assets::IconName,
     base::{self, TestSupportExt},
     *,
 };
@@ -15,6 +14,7 @@ use crate::{
     keymap::context,
     theme::metrics,
     ui::{
+        assets,
         choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
         compact, container,
         focus::{STRADDLE, ring, shows_focus},
@@ -213,9 +213,9 @@ impl TableView {
             let raw = id.into_raw() as usize;
             let descending = sort.descending;
             let (direction, label) = if descending {
-                (IconName::ArrowDown, "Descending, sort ascending")
+                (assets::ARROW_DOWN, "Descending, sort ascending")
             } else {
-                (IconName::ArrowUp, "Ascending, sort descending")
+                (assets::ARROW_UP, "Ascending, sort descending")
             };
             panel = panel.child(
                 Self::sort_rule(table, index, &column, window, cx)
@@ -244,7 +244,7 @@ impl TableView {
                         compact::icon_button(
                             ("remove-sort", raw),
                             format!("Remove sort on {}", column.name),
-                            IconName::X,
+                            assets::CLOSE,
                             cx,
                         )
                         .on_click(window.listener_for(
@@ -327,7 +327,7 @@ impl TableView {
             .text_secondary()
             .text_color(colors.muted_foreground)
             .font_features(crate::theme::tabular_digits())
-            .child(compact::icon(IconName::GripVertical, cx))
+            .child(compact::icon(assets::GRIP_VERTICAL, cx))
             .child((index + 1).to_string())
             .children(ring);
         for (action, step) in [

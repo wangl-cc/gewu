@@ -1,12 +1,12 @@
 //! The table's contributions to the document status bar: counts, query state, notices and
 //! the applied-condition summaries with their popovers.
-use gpui_kit::{assets::IconName, base::TestSupportExt, prelude::FluentBuilder};
+use gpui_kit::{base::TestSupportExt, prelude::FluentBuilder};
 
 use super::*;
 use crate::{
     table::Notice,
     ui::{
-        compact, container,
+        assets, compact, container,
         marks::{MARK_SIZE, Mark},
         messages::format_count,
         style::RoleStyles,
@@ -135,7 +135,7 @@ impl TableView {
             Summary::Sorts => (
                 "sort-count",
                 "sort",
-                compact::icon(IconName::ArrowUpDown, cx)
+                compact::icon(assets::ARROW_UP_DOWN, cx)
                     .size(px(MARK_SIZE))
                     .into_any_element(),
             ),
@@ -226,7 +226,7 @@ impl TableView {
             let clear = compact::icon_button(
                 ("clear-filter", raw),
                 format!("Clear filter on {}", column.name),
-                IconName::X,
+                assets::CLOSE,
                 cx,
             )
             .on_click(window.listener_for(table, move |t, _, w, cx| {

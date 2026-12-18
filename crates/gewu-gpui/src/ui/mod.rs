@@ -1,4 +1,5 @@
 //! Shared low-level UI primitives styled with `GewuPalette`.
+pub(crate) mod assets;
 mod button;
 mod checkbox;
 pub(crate) mod choice;
@@ -21,7 +22,6 @@ pub(crate) use button::{
 pub(crate) use checkbox::{aggregate_state, checkbox, checkbox_row, checkbox_state};
 use focus::Ringed;
 use gpui_kit::{
-    assets::IconName,
     base::{
         self,
         input::{Input, InputState},
@@ -96,7 +96,8 @@ pub(crate) fn search_input(
         .gap_2()
         .px_2()
         .child(
-            Icon::new(IconName::Search)
+            Icon::empty()
+                .path(assets::SEARCH)
                 .size(px(14.))
                 .text_color(colors.muted_foreground),
         )

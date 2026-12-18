@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use gewu_app::ColumnEdit;
 use gewu_core::ColumnId;
 use gpui_kit::{
-    assets::IconName,
     base::{
         self, CheckboxState, TestSupportExt,
         input::{InputAccessibility, InputEvent, InputState},
@@ -18,7 +17,7 @@ use crate::{
     actions::{MoveRuleEarlier, MoveRuleLater},
     keymap::context,
     table::columns::VisibleCol,
-    ui::{Checkbox, checkbox_row, compact, container, style::RoleStyles},
+    ui::{Checkbox, assets, checkbox_row, compact, container, style::RoleStyles},
 };
 
 const GRIP_WIDTH: Pixels = px(14.);
@@ -232,7 +231,7 @@ impl TableView {
             .flex()
             .items_center()
             .cursor(CursorStyle::OpenHand)
-            .child(compact::icon(IconName::GripVertical, cx));
+            .child(compact::icon(assets::GRIP_VERTICAL, cx));
         for (action, step) in [
             (AccessibleAction::Increment, -1),
             (AccessibleAction::Decrement, 1),

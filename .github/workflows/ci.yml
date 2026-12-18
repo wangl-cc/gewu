@@ -59,7 +59,7 @@ jobs:
             fi
           }
           # The shortcuts page is a compile-time input to the keymap tests.
-          changed code crates tools Cargo.toml Cargo.lock .cargo 'rust-toolchain*' assets/windows \
+          changed code crates tools Cargo.toml Cargo.lock .cargo 'rust-toolchain*' assets/icons assets/windows \
             docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/workflows/ci.yml \
             ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
           changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml

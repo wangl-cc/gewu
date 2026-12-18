@@ -29,7 +29,7 @@ resources=$app/Contents/Resources
 plist=$app/Contents/Info.plist
 mkdir -p "$resources" "$app/Contents/MacOS"
 install -m 755 "$binary" "$app/Contents/MacOS/Gewu"
-cp "$root/LICENSE" "$resources/LICENSE"
+cat "$root/LICENSE" "$root"/assets/licenses/*.txt > "$resources/LICENSE"
 cp "$root/assets/macos/Info.plist" "$plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$plist"
 plutil -replace CFBundleVersion -string "$build_number" "$plist"

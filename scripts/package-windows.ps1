@@ -44,7 +44,7 @@ $icon.Dispose()
 
 $out = New-Item -ItemType Directory -Force -Path 'build/windows'
 Copy-Item -LiteralPath $binary -Destination "$out/Gewu.exe"
-Copy-Item -LiteralPath LICENSE -Destination "$out/LICENSE"
+Get-Content -Path LICENSE, assets/licenses/*.txt | Set-Content -LiteralPath "$out/LICENSE"
 $files = @("$out/Gewu.exe", "$out/LICENSE")
 $archive = "$out/Gewu-windows-x86_64.zip"
 Compress-Archive -LiteralPath $files -DestinationPath $archive -Force

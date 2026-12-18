@@ -34,6 +34,9 @@ def check_flatpak(app_id):
             source = folder / path
             require((kind == "file" and source.is_file()) or (kind == "dir" and source.is_dir()),
                     f"Missing or incorrect Flatpak source {path}")
+    for directory in ("assets/icons", "assets/licenses"):
+        require(any(s.get("dest") == directory and s["path"] == f"../{directory}" for s in module["sources"]),
+                f"Flatpak must preserve {directory}")
 
     desktop = f"{app_id}.desktop"
     metainfo = f"{app_id}.metainfo.xml"

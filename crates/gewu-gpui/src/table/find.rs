@@ -15,7 +15,7 @@ use gpui_kit::{
     *,
 };
 
-use crate::ui::style::RoleStyles;
+use crate::ui::{assets, compact, style::RoleStyles};
 
 pub(crate) const TYPING_DELAY: Duration = Duration::from_millis(150);
 /// The field keeps this width with and without a query, so typing never moves it. It leaves
@@ -260,7 +260,7 @@ impl Render for FindController {
         let colors = crate::theme::GewuPalette::get(cx);
         let searching = self.session.is_open() && !self.text(cx).is_empty();
         let focus = input.read(cx).focus_handle(cx);
-        let icon = crate::ui::compact::icon(gpui_kit::assets::IconName::Search, cx);
+        let icon = compact::icon(assets::SEARCH, cx);
         let error = matches!(self.session.status(), FindStatus::Failed { .. });
         let notice: Option<String> = match self.session.status() {
             FindStatus::Failed { error, .. } => Some(crate::ui::errors::message(error)),
@@ -345,13 +345,8 @@ impl Render for FindController {
             .child(trigger);
         if searching {
             field = field.child(
-                crate::ui::compact::icon_button(
-                    "close-find",
-                    "Clear search",
-                    gpui_kit::assets::IconName::X,
-                    cx,
-                )
-                .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Clear))),
+                compact::icon_button("close-find", "Clear search", assets::CLOSE, cx)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(FindEvent::Clear))),
             );
         }
         field.test_support()

@@ -1,10 +1,11 @@
 //! The parts of small popovers: menu-height rows, icons and icon buttons.
-use gpui_kit::{assets::IconName, component::Icon, *};
+use gpui_kit::{component::Icon, *};
 
 use crate::ui::style::RoleStyles;
 
-pub(crate) fn icon(name: IconName, cx: &App) -> Icon {
-    Icon::new(name)
+pub(crate) fn icon(path: &'static str, cx: &App) -> Icon {
+    Icon::empty()
+        .path(path)
         .size(px(14.))
         .text_color(crate::theme::GewuPalette::get(cx).muted_foreground)
 }
@@ -26,7 +27,7 @@ pub(crate) fn row_button(
 pub(crate) fn icon_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    name: IconName,
+    path: &'static str,
     cx: &App,
 ) -> super::Button {
     let label = label.into();
@@ -34,7 +35,7 @@ pub(crate) fn icon_button(
         .tooltip(super::tooltip(label))
         .size_compact()
         .rounded_compact()
-        .child(icon(name, cx))
+        .child(icon(path, cx))
 }
 
 /// Separates a popover's rows from the actions on all of them.
