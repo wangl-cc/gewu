@@ -6,8 +6,12 @@ use super::*;
 use crate::{Filter, column::Column};
 
 #[test]
-fn native_selection_distinguishes_adjacent_values_without_formatting() {
+fn native_selections_and_their_literals_distinguish_adjacent_values() {
     let arrays: Vec<ArrayRef> = vec![
+        Arc::new(Float16Array::from(vec![
+            half::f16::ONE,
+            half::f16::ONE + half::f16::EPSILON,
+        ])),
         Arc::new(Float32Array::from(vec![0.1_f32, 0.1_f32.next_up()])),
         Arc::new(Float64Array::from(vec![
             f64::MIN_POSITIVE,
@@ -34,13 +38,16 @@ fn native_selection_distinguishes_adjacent_values_without_formatting() {
         let column = Column::new("value", array.clone()).unwrap();
         for row in 0..2 {
             let selected = ExactValue::at(&array, row).unwrap();
-            let filter = Filter::exact(vec![selected], false, false);
-            let mut matched = [false; 2];
-            column
-                .compile_filter(&filter)
-                .unwrap()
-                .evaluate(0..2, &mut matched);
-            assert_eq!(matched, [row == 0, row == 1], "{:?}", array.data_type());
+            let literal = ExactValue::from(selected.literal().into_owned());
+            for value in [selected, literal] {
+                let filter = Filter::exact(vec![value], false, false);
+                let mut matched = [false; 2];
+                column
+                    .compile_filter(&filter)
+                    .unwrap()
+                    .evaluate(0..2, &mut matched);
+                assert_eq!(matched, [row == 0, row == 1], "{:?}", array.data_type());
+            }
         }
     }
 }

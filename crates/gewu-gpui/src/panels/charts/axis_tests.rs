@@ -138,7 +138,7 @@ fn numeric_ticks_use_decimal_intervals_without_losing_extreme_domains() {
     ]);
 }
 #[test]
-fn log_ticks_stay_in_original_units_and_temporal_axes_in_seconds() {
+fn log_ticks_stay_in_original_units_and_row_labels_respect_the_base() {
     assert_eq!(logarithmic_ticks(1e-4, 1e10, 3), [1e-4, 1e3, 1e10]);
     for (lo, hi) in [(2., 3.), (7., 7.), (f64::from_bits(1), f64::MAX)] {
         let ticks = logarithmic_ticks(lo, hi, 4);
@@ -148,18 +148,6 @@ fn log_ticks_stay_in_original_units_and_temporal_axes_in_seconds() {
                 && ticks.iter().all(|v| v.is_finite() && *v >= lo && *v <= hi)
         );
     }
-    let day = NumericDomain::Date {
-        unit: TimeUnit::Day,
-    }
-    .plot_value(19723.);
-    assert_eq!(day, 1704067200.);
-    assert_eq!(
-        NumericDomain::DateTime {
-            unit: TimeUnit::Millisecond
-        }
-        .plot_value(1704067200123.),
-        1704067200.123
-    );
     let x = Axis::for_points(
         &[0., 1.],
         |i| i.to_string(),

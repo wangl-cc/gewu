@@ -46,12 +46,31 @@ fn clock_and_duration_coordinates_retain_their_domains() {
         AxisScale::Linear,
     )
     .unwrap();
+    let point = sample.points()[0];
+    assert_eq!(sample.x_domain.plot_value(point.x), 9. * 3600.);
+    assert_eq!(sample.y_domain.plot_value(point.y), 3.);
     assert_eq!(sample.x_domain, NumericDomain::Clock {
         unit: TimeUnit::Nanosecond
     });
     assert_eq!(sample.y_domain, NumericDomain::Duration {
         unit: TimeUnit::Millisecond
     });
+}
+
+#[test]
+fn date_and_timestamp_coordinates_share_unix_seconds() {
+    let day = NumericDomain::Date {
+        unit: TimeUnit::Day,
+    }
+    .plot_value(19723.);
+    assert_eq!(day, 1704067200.);
+    assert_eq!(
+        NumericDomain::DateTime {
+            unit: TimeUnit::Millisecond
+        }
+        .plot_value(1704067200123.),
+        1704067200.123
+    );
 }
 
 #[test]
