@@ -9,9 +9,11 @@ fn analysis_and_scatter_remain_bound_to_independent_views() {
     let dataset = crate::dataset::fixture::from_columns(vec![
         ("number", Arc::new(Int64Array::from(vec![1, 2, 3]))),
         ("text", Arc::new(StringArray::from(vec!["a", "b", "b"]))),
+        ("x", Arc::new(Int64Array::from(vec![30, 20, 10]))),
     ]);
     let c0 = dataset.column_id("number").unwrap();
     let c1 = dataset.column_id("text").unwrap();
+    let x = dataset.column_id("x").unwrap();
     let original = dataset.unfiltered();
     let current = dataset
         .filter(&[ColumnFilter {
@@ -31,18 +33,18 @@ fn analysis_and_scatter_remain_bound_to_independent_views() {
             .map(|v| v.label.as_str()),
         Some("2.5")
     );
-    let scatter = |view: &FilteredView| {
-        view.scatter(None, c0, 8, AxisScale::Linear, AxisScale::Linear)
+    let scatter = |view: &FilteredView, x| {
+        view.scatter(x, c0, 8, AxisScale::Linear, AxisScale::Linear)
             .unwrap()
     };
-    assert_eq!(scatter(&original).eligible_rows, 3);
+    assert_eq!(scatter(&original, None).eligible_rows, 3);
     assert_eq!(
-        scatter(&current)
+        scatter(&current, Some(x))
             .points()
             .iter()
-            .map(|p| p.source_row.0)
+            .map(|p| (p.source_row.0, p.x, p.y))
             .collect::<Vec<_>>(),
-        [1, 2]
+        [(1, 20., 2.), (2, 10., 3.)]
     );
     assert_eq!(original.count_nulls(c0).unwrap(), 0);
     assert!(matches!(current.statistics(c1), Err(Error::Analysis(_))));
@@ -64,7 +66,10 @@ fn analysis_distribution_includes_the_columns_own_filter() {
         .filter_distribution(c0, 8, AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
-    let view_histogram = view.distribution(c0, 8, AxisScale::Linear).unwrap();
+    let view_histogram = view
+        .distribution_with_ranges(c0, 8, AxisScale::Linear)
+        .unwrap()
+        .histogram;
     // The editor's histogram ignores the column's own filter; analysis does not.
     assert_eq!(filter_histogram.counts.iter().sum::<u64>(), 5);
     assert_eq!(view_histogram.counts.iter().sum::<u64>(), 3);

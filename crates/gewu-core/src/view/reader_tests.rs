@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use arrow::{
     array::{
-        ArrayRef, DictionaryArray, Int8Array, Int32Array, ListBuilder, StringArray, StringBuilder,
+        ArrayRef, DictionaryArray, Int8Array, Int32Array, LargeStringArray, ListBuilder,
+        StringArray, StringBuilder, StringViewArray,
     },
     datatypes::Int8Type,
 };
@@ -40,7 +41,7 @@ fn dictionary_reads_borrow_the_original_utf8_and_distinguish_missing_rows() {
 fn dictionary_empty_text_and_logical_nulls_stay_distinct() {
     use crate::Filter;
 
-    let values = Arc::new(StringArray::from(vec![Some(""), None, Some("x")]));
+    let values = Arc::new(StringViewArray::from(vec![Some(""), None, Some("x")]));
     let keys = Int8Array::from(vec![Some(2), None, Some(0), Some(1)]);
     let dictionary = DictionaryArray::<Int8Type>::try_new(keys, values).unwrap();
     let dataset = crate::dataset::fixture::from_columns(vec![("value", Arc::new(dictionary))]);
@@ -158,7 +159,7 @@ fn nested_values_format_as_their_display_text() {
 #[test]
 fn dictionary_previews_bound_each_value_without_losing_the_complete_source() {
     let value = "🦀".repeat(256 * 1024);
-    let values = Arc::new(StringArray::from(vec![value.as_str()]));
+    let values = Arc::new(LargeStringArray::from(vec![value.as_str()]));
     let dictionary =
         DictionaryArray::<Int8Type>::try_new(Int8Array::from(vec![0; 64]), values).unwrap();
     let dataset = crate::dataset::fixture::from_columns(vec![("large", Arc::new(dictionary))]);
