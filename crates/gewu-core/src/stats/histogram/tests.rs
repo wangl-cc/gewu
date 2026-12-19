@@ -156,7 +156,7 @@ fn missing_finite_domain_preserves_nan_null_and_infinity_semantics() {
             (total, nulls, nans)
         );
         assert!(h.counts.is_empty());
-        assert!(h.min_label.is_none() && h.max_label.is_none());
+        assert!(h.extrema.is_none());
     }
     for value in [f64::INFINITY, f64::NEG_INFINITY] {
         let array: ArrayRef = Arc::new(Float64Array::from(vec![Some(f64::NAN), None, Some(value)]));
@@ -219,14 +219,9 @@ fn integer_and_temporal_bins_keep_exact_edges_and_facet_counts() {
     let result = verify_bins(Fixture::all(&adjacent), 60);
     assert_eq!(result.histogram.counts, [1, 1]);
     assert!(result.histogram.lo.unwrap() < result.histogram.hi.unwrap());
-    assert_eq!(
-        result.histogram.min_label.as_deref(),
-        Some("9007199254740992")
-    );
-    assert_eq!(
-        result.histogram.max_label.as_deref(),
-        Some("9007199254740993")
-    );
+    let extrema = result.histogram.extrema.unwrap();
+    assert_eq!(extrema.min, "9007199254740992");
+    assert_eq!(extrema.max, "9007199254740993");
 }
 
 #[test]
@@ -329,8 +324,9 @@ fn float_bins_share_boundary_semantics_and_separate_null_nan_infinity() {
         assert_eq!(result.histogram.counts, vec![1; len]);
         assert!((result.histogram.hi.unwrap() - result.histogram.lo.unwrap()).is_finite());
         if single {
-            assert_eq!(result.histogram.min_label, Some(format!("{:.0}", f64::MAX)));
-            assert_eq!(result.histogram.max_label, Some(format!("{:.0}", f64::MAX)));
+            let extrema = result.histogram.extrema.as_ref().unwrap();
+            assert_eq!(extrema.min, format!("{:.0}", f64::MAX));
+            assert_eq!(extrema.max, extrema.min);
         }
     }
 }

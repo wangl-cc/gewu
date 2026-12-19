@@ -315,8 +315,7 @@ fn empty() -> Histogram {
         scale: AxisScale::Log10,
         lo: None,
         hi: None,
-        min_label: None,
-        max_label: None,
+        extrema: None,
         integer: false,
         counts: Vec::new(),
         bin_edges: Vec::new(),
@@ -348,8 +347,7 @@ fn with_domain(bin_edges: Vec<f64>, min: &Bound, max: &Bound) -> Histogram {
     Histogram {
         lo: bin_edges.first().copied(),
         hi: bin_edges.last().copied(),
-        min_label: Some(min.display().to_owned()),
-        max_label: Some(max.display().to_owned()),
+        extrema: Some(super::HistogramExtrema::from_bounds(min, max)),
         counts: vec![0; bin_edges.len() - 1],
         bin_edges,
         ..empty()

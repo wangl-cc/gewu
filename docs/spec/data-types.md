@@ -26,7 +26,7 @@ Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN opti
 
 Explicit equality parses to the native floating-point type, including Float32 rounding for a Float32 column. Range filters use inclusive endpoints without widening them to the input precision.
 
-Statistics count NaNs separately from nulls. Histograms omit NaNs. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
+Statistics count NaNs separately from nulls. Histograms omit NaNs. The two endpoint labels describe the selected values even when the plotting coordinates are rounded or logarithmic. Duration histograms show their time unit. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
 
 Numeric charts offer Linear and Log10 scales. Scatter X and Y scales are independent; logarithmic axes omit nonpositive values before sampling. Distribution and range-filter charts can use logarithmic binning, with a separate Linear/Log10 frequency scale. Zero-count bins remain empty. Omission counts are shown explicitly, and tooltips and filters keep original values. Displaying a chart with logarithmic scales does not modify the document's rows, values or filters.
 

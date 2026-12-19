@@ -23,7 +23,9 @@ pub const MAX_HISTOGRAM_BINS: u32 = 4096;
 /// The most bins a range editor's histogram accepts. Each bin carries exact native bounds
 /// for filtering, and the editor shows the chart in a popover.
 pub const MAX_FILTER_HISTOGRAM_BINS: u32 = 60;
-pub use histogram::{Histogram, RangeBound, RangeBounds, RangeHistogram};
+pub use histogram::{
+    Histogram, HistogramAxis, HistogramExtrema, RangeBound, RangeBounds, RangeHistogram,
+};
 pub(crate) use histogram::{
     Output as HistogramOutput, build_scaled, counts_scaled, supports_histogram,
 };

@@ -133,8 +133,7 @@ fn summarize(
         scale: crate::AxisScale::Linear,
         lo: None,
         hi: None,
-        min_label: None,
-        max_label: None,
+        extrema: None,
         integer: true,
         counts: Vec::new(),
         bin_edges: Vec::new(),
@@ -164,8 +163,14 @@ fn summarize(
     }
     histogram.lo = Some(lo);
     histogram.hi = Some(hi);
-    histogram.min_label = Some(min.to_string());
-    histogram.max_label = Some(max.to_string());
+    histogram.extrema = Some(crate::HistogramExtrema {
+        min: min.to_string(),
+        max: max.to_string(),
+        axis: crate::HistogramAxis::Number {
+            min: min as f64,
+            max: max as f64,
+        },
+    });
     for value in lengths {
         // Equivalent to the shared integer histogram's ceil-based cuts.
         let bin = (u128::from(value - min) * bins as u128 / span) as usize;

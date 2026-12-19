@@ -207,8 +207,6 @@ impl Axis {
             .windows(2)
             .map(|pair| pair[1] - pair[0])
             .fold(f64::INFINITY, f64::min);
-        let endpoints =
-            std::cell::LazyCell::new(|| labels::endpoints(&labels(lower), &labels(upper)));
         let calendar = if is_temporal {
             labels::utc(lo).zip(labels::utc(hi))
         } else {
@@ -250,9 +248,9 @@ impl Axis {
             } else if digits > 3 {
                 Label::Text(labels::significant_digits(v, digits))
             } else if v == lo {
-                Label::Text(endpoints.lower.clone())
+                Label::Text(labels::compact(&labels(lower)))
             } else if v == hi {
-                Label::Text(endpoints.upper.clone())
+                Label::Text(labels::compact(&labels(upper)))
             } else {
                 Label::Text(labels::significant_digits(v, 3))
             };

@@ -91,13 +91,12 @@ fn geometric_bins_preserve_exact_membership_and_account_for_omissions() {
         (2, 2)
     );
     assert_eq!((histogram.lo, histogram.hi), (Some(0.0), Some(3.0)));
-    assert_eq!(
-        (
-            histogram.min_label.as_deref(),
-            histogram.max_label.as_deref()
-        ),
-        (Some("1"), Some("1000"))
-    );
+    let extrema = histogram.extrema.unwrap();
+    assert_eq!((extrema.min.as_str(), extrema.max.as_str()), ("1", "1000"));
+    assert_eq!(extrema.axis, crate::HistogramAxis::Number {
+        min: 1.,
+        max: 1000.
+    });
     let histogram = verify(Fixture::new(&array, vec![2, 5, 6, 9, 11]), 3);
     assert_eq!(histogram.counts, [1, 0, 1]);
     assert_eq!((histogram.lo, histogram.hi), (Some(1.0), Some(3.0)));

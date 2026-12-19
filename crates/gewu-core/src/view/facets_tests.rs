@@ -108,7 +108,6 @@ fn histogram_domain_and_counts_use_rows_passing_the_other_filters() {
         let expected = histogram(&doc.filter(&others).unwrap());
         let actual = histogram(&view);
         assert_eq!(actual.counts, expected.counts);
-        assert_eq!(actual.min_label, expected.min_label);
-        assert_eq!(actual.max_label, expected.max_label);
+        assert_eq!(actual.extrema, expected.extrema);
     }
 }

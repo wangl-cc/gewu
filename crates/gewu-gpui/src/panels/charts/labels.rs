@@ -1,5 +1,6 @@
 //! Short axis labels. Keep original strings for hover, copying and filter bounds.
 use chrono::{DateTime, Utc};
+use gewu_core::{HistogramAxis, TimeUnit};
 
 pub(super) struct Endpoints {
     pub lower: String,
@@ -13,39 +14,13 @@ struct Timestamp<'a> {
     zone: &'a str,
 }
 
+// Shorten the original calendar text without rounding subseconds or changing zones.
 fn timestamp(text: &str) -> Option<Timestamp<'_>> {
-    let date = text.get(..10)?;
-    if !date.bytes().enumerate().all(|(i, b)| {
-        if i == 4 || i == 7 {
-            b == b'-'
-        } else {
-            b.is_ascii_digit()
-        }
-    }) {
+    let (date, clock) = text.split_once(['T', ' ']).unwrap_or((text, ""));
+    if date.len() != 10 || !date.is_ascii() {
         return None;
     }
-    let rest = text.get(10..)?;
-    let time = if rest.is_empty() {
-        ""
-    } else {
-        rest.strip_prefix(['T', ' '])?
-    };
-    let (time, zone) = if let Some(t) = time.strip_suffix('Z') {
-        (t, "Z")
-    } else if let Some(suffix) = time.len().checked_sub(6).and_then(|i| time.get(i..))
-        && suffix.starts_with(['+', '-'])
-        && suffix[1..].bytes().enumerate().all(|(i, b)| {
-            if i == 2 {
-                b == b':'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
-    {
-        time.split_at(time.len() - 6)
-    } else {
-        (time, "")
-    };
+    let (time, zone) = clock.split_at(clock.find(['Z', '+', '-']).unwrap_or(clock.len()));
     Some(Timestamp { date, time, zone })
 }
 
@@ -92,59 +67,79 @@ fn times<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
     (a, b)
 }
 
-pub(super) fn endpoints(lower: &str, upper: &str) -> Endpoints {
-    if let (Some(a), Some(b)) = (timestamp(lower), timestamp(upper)) {
-        let (mut left, mut right) = if a.date != b.date {
-            if a.date[..4] != b.date[..4] {
-                (&a.date[..7], &b.date[..7])
-            } else {
-                (&a.date[5..], &b.date[5..])
+pub(super) fn endpoints(axis: HistogramAxis, lower: &str, upper: &str) -> Endpoints {
+    let context = match axis {
+        HistogramAxis::Calendar => {
+            if let (Some(a), Some(b)) = (timestamp(lower), timestamp(upper)) {
+                return calendar(a, b);
             }
-        } else if !a.time.is_empty() && !b.time.is_empty() {
-            times(a.time, b.time)
+            return Endpoints {
+                lower: lower.into(),
+                upper: upper.into(),
+                context: None,
+            };
+        }
+        HistogramAxis::Clock => {
+            let (lower, upper) = times(lower, upper);
+            return Endpoints {
+                lower: lower.into(),
+                upper: upper.into(),
+                context: None,
+            };
+        }
+        HistogramAxis::Duration(unit) => Some(
+            match unit {
+                TimeUnit::Day => "days",
+                TimeUnit::Second => "s",
+                TimeUnit::Millisecond => "ms",
+                TimeUnit::Microsecond => "µs",
+                TimeUnit::Nanosecond => "ns",
+            }
+            .into(),
+        ),
+        HistogramAxis::Number { .. } => None,
+    };
+    Endpoints {
+        lower: super::histogram_label(lower),
+        upper: super::histogram_label(upper),
+        context,
+    }
+}
+
+fn calendar(a: Timestamp<'_>, b: Timestamp<'_>) -> Endpoints {
+    let (mut left, mut right) = if a.date != b.date {
+        if a.date[..4] != b.date[..4] {
+            (&a.date[..7], &b.date[..7])
         } else {
-            (a.date, b.date)
-        };
-        let mut context = Vec::new();
-        if a.date == b.date && !a.time.is_empty() {
-            context.push(a.date)
-        } else if a.date != b.date && a.date[..4] == b.date[..4] {
-            context.push(&a.date[..4])
+            (&a.date[5..], &b.date[5..])
         }
-        if a.zone == b.zone && !a.zone.is_empty() {
-            context.push(if a.zone == "Z" { "UTC" } else { a.zone })
-        }
-        let zones = if a.zone != b.zone {
-            Some((format!("{left} {}", a.zone), format!("{right} {}", b.zone)))
-        } else {
-            None
-        };
-        if let Some((x, y)) = &zones {
-            left = x;
-            right = y;
-        }
-        Endpoints {
-            lower: left.into(),
-            upper: right.into(),
-            context: (!context.is_empty()).then(|| context.join(" · ")),
-        }
-    } else if lower.contains(':')
-        && upper.contains(':')
-        && !lower.contains(' ')
-        && !upper.contains(' ')
-    {
-        let (a, b) = times(lower, upper);
-        Endpoints {
-            lower: a.into(),
-            upper: b.into(),
-            context: None,
-        }
+    } else if !a.time.is_empty() && !b.time.is_empty() {
+        times(a.time, b.time)
     } else {
-        Endpoints {
-            lower: compact(lower),
-            upper: compact(upper),
-            context: None,
-        }
+        (a.date, b.date)
+    };
+    let mut context = Vec::new();
+    if a.date == b.date && !a.time.is_empty() {
+        context.push(a.date)
+    } else if a.date != b.date && a.date[..4] == b.date[..4] {
+        context.push(&a.date[..4])
+    }
+    if a.zone == b.zone && !a.zone.is_empty() {
+        context.push(if a.zone == "Z" { "UTC" } else { a.zone })
+    }
+    let zones = if a.zone != b.zone {
+        Some((format!("{left} {}", a.zone), format!("{right} {}", b.zone)))
+    } else {
+        None
+    };
+    if let Some((x, y)) = &zones {
+        left = x;
+        right = y;
+    }
+    Endpoints {
+        lower: left.into(),
+        upper: right.into(),
+        context: (!context.is_empty()).then(|| context.join(" · ")),
     }
 }
 

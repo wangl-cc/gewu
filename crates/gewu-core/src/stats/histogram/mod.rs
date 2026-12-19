@@ -35,8 +35,7 @@ pub struct Histogram {
     pub hi: Option<f64>,
     /// Exact finite selected-value extrema for display, independent of plotting coordinates.
     /// Absent when the selected rows have no finite domain.
-    pub min_label: Option<String>,
-    pub max_label: Option<String>,
+    pub extrema: Option<HistogramExtrema>,
     /// Linear integer grid (including dates and times). The axis encloses
     /// `min..max + 1`, and small spans have exactly one integer per bin.
     pub integer: bool,
@@ -50,6 +49,45 @@ pub struct Histogram {
     pub non_positive_count: u64,
     /// Infinities omitted by logarithmic binning. Linear bins include them at the edges.
     pub infinite_count: u64,
+}
+
+/// The selected endpoints before bin alignment or logarithmic transformation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistogramExtrema {
+    pub min: String,
+    pub max: String,
+    pub axis: HistogramAxis,
+}
+
+/// How to label the domain. Only numeric axes interpolate ticks from the
+/// approximate extrema. Always use the original labels at the endpoints.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HistogramAxis {
+    Number { min: f64, max: f64 },
+    Calendar,
+    Clock,
+    Duration(crate::TimeUnit),
+}
+
+impl HistogramExtrema {
+    fn from_bounds(min: &Bound, max: &Bound) -> Self {
+        let axis = match min.data_type() {
+            DataType::Date32 | DataType::Date64 | DataType::Timestamp(..) => {
+                HistogramAxis::Calendar
+            }
+            DataType::Time32(_) | DataType::Time64(_) => HistogramAxis::Clock,
+            DataType::Duration(unit) => HistogramAxis::Duration((*unit).into()),
+            _ => HistogramAxis::Number {
+                min: min.axis_value(),
+                max: max.axis_value(),
+            },
+        };
+        Self {
+            min: min.display().to_owned(),
+            max: max.display().to_owned(),
+            axis,
+        }
+    }
 }
 
 /// Drawing coordinates and exact filter endpoints for the same bins.
@@ -195,8 +233,7 @@ fn statistics<H: Output>(
             scale: AxisScale::Linear,
             lo: None,
             hi: None,
-            min_label: None,
-            max_label: None,
+            extrema: None,
             integer: array.data_type().is_integer() || array.data_type().is_temporal(),
             counts: Vec::new(),
             bin_edges: Vec::new(),
@@ -342,8 +379,7 @@ where
     let mut histogram = count(array, selection, n, true, axis(lo, hi, n), |value| {
         Some(cuts.partition_point(|&cut| cut <= value.into()))
     });
-    histogram.min_label = Some(bound(min)?.display().to_owned());
-    histogram.max_label = Some(bound(max)?.display().to_owned());
+    histogram.extrema = Some(HistogramExtrema::from_bounds(&bound(min)?, &bound(max)?));
     H::finish(histogram, || {
         bin_ranges(&cuts, bound, |value| bound(value - 1))
     })
@@ -395,8 +431,7 @@ where
     let mut histogram = count(array, selection, n, false, axis(lo, hi, n), |value| {
         Some(native_cuts.partition_point(|&cut| cut <= value))
     });
-    histogram.min_label = Some(lower.display().to_owned());
-    histogram.max_label = Some(upper.display().to_owned());
+    histogram.extrema = Some(HistogramExtrema::from_bounds(&lower, &upper));
     H::finish(histogram, || {
         bin_ranges(&cuts, bound, |value| bound(value - i256::ONE))
     })
@@ -443,8 +478,7 @@ where
         let value: f64 = value.into();
         (!value.is_nan()).then(|| cuts.partition_point(|&cut| cut <= value))
     });
-    histogram.min_label = Some(bound(min)?.display().to_owned());
-    histogram.max_label = Some(bound(max)?.display().to_owned());
+    histogram.extrema = Some(HistogramExtrema::from_bounds(&bound(min)?, &bound(max)?));
     histogram.bin_edges = edges.clone().unwrap_or_default();
     H::finish(histogram, || {
         bin_ranges(cuts, bound, |value: f64| bound(value.next_down()))
@@ -568,8 +602,7 @@ fn count<T: ArrowPrimitiveType>(
         scale: AxisScale::Linear,
         lo: Some(axis.0),
         hi: Some(axis.1),
-        min_label: None,
-        max_label: None,
+        extrema: None,
         integer,
         counts: vec![0; bins],
         bin_edges: Vec::new(),

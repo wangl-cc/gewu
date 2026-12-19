@@ -5,7 +5,7 @@ mod labels;
 mod options;
 mod scatter;
 
-use gewu_core::{AxisScale, Histogram, RangeBounds};
+use gewu_core::{AxisScale, Histogram, HistogramAxis, RangeBounds};
 use gpui_kit::*;
 pub(super) use histogram::{BinStyle, HistogramPlot, histogram};
 pub(super) use labels::significant_digits;
@@ -64,11 +64,11 @@ fn histogram_tick(label: String) -> impl IntoElement {
 
 fn histogram_axis(h: &Histogram) -> Div {
     let mut axis = div().flex().flex_col().gap_1().text_secondary();
-    if let (Some(a), Some(b)) = (&h.min_label, &h.max_label) {
-        let endpoints = labels::endpoints(a, b);
-        let lower = histogram_tick(histogram_label(&endpoints.lower));
+    if let Some(extrema) = &h.extrema {
+        let endpoints = labels::endpoints(extrema.axis, &extrema.min, &extrema.max);
+        let lower = histogram_tick(endpoints.lower);
         // Integer plot edges span min..max+1. Compare the exact labels before compaction.
-        if a == b {
+        if extrema.min == extrema.max {
             return axis.items_center().child(lower).children(endpoints.context);
         }
         axis = axis.child(
@@ -77,8 +77,8 @@ fn histogram_axis(h: &Histogram) -> Div {
                 .flex()
                 .justify_between()
                 .child(lower)
-                .child(histogram_tick(histogram_label(&endpoints.upper)))
-                .children(middle_tick(h, a, b).map(|(at, text)| {
+                .child(histogram_tick(endpoints.upper))
+                .children(middle_tick(h).map(|(at, text)| {
                     div()
                         .absolute()
                         .left(relative(at))
@@ -96,13 +96,13 @@ fn histogram_axis(h: &Histogram) -> Div {
     axis
 }
 
-fn middle_tick(h: &Histogram, minimum: &str, maximum: &str) -> Option<(f32, String)> {
+fn middle_tick(h: &Histogram) -> Option<(f32, String)> {
     let (low, high) = (h.lo?, h.hi?);
-    // Histogram coordinates for dates and times use native units. Keep those labels in
-    // their original format until the chart can format positions in that same unit.
-    let (min_value, max_value) = (minimum.parse::<f64>().ok()?, maximum.parse::<f64>().ok()?);
+    let HistogramAxis::Number { min, max } = h.extrema.as_ref()?.axis else {
+        return None;
+    };
     let span = high - low;
-    if min_value >= max_value || !span.is_finite() || span <= 0. {
+    if min >= max || !span.is_finite() || span <= 0. {
         return None;
     }
     let tick = if h.scale == AxisScale::Log10 {
@@ -125,7 +125,7 @@ fn middle_tick(h: &Histogram, minimum: &str, maximum: &str) -> Option<(f32, Stri
     } else {
         tick
     };
-    (min_value < value && value < max_value).then(|| {
+    (min < value && value < max).then(|| {
         let mut label = value.to_string();
         if value.fract() != 0. && label.len() > 12 {
             // Axis coordinates are approximate, and generating a tick can introduce a
