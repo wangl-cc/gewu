@@ -8,7 +8,7 @@ Capture uses the app’s default GPUI Fast backend. To run with GPUI Pre, add `-
 cargo run --locked -p gewu-ui-capture
 ```
 
-Open `target/ui-capture/index.html` in a browser. It shows findings first, then a compact queue grouped by scene. The default full review selects one example per scene, preferring active windows and rotating through available themes and platforms. This samples the matrix and can miss issues specific to a variant. Open `gallery.html` for all images. Keep the directory together to use the report offline. Use a fresh output directory to avoid retaining unused images or replacing a previous review.
+Open `target/ui-capture/index.html` in a browser. It shows findings first, then a compact queue grouped by scene. The default full review selects one example per scene, preferring active windows and rotating through available themes and platforms. This samples the matrix and can miss issues specific to a variant. Open `gallery.html` for all images. Keep the directory together to use the report offline. Capture and import publish the complete report in one rename. The destination must not exist. For another run, choose a new path with `--output DIR`.
 
 The capture command runs deterministic checks and prepares images. Ask an agent with image support to use the [visual-qa skill](../../.agents/skills/visual-qa/SKILL.md) for the visual pass, or inspect the queue yourself. Neither capture nor CI calls a model or approves changes. A human decides which findings to act on and when to adopt a new baseline.
 
@@ -17,7 +17,7 @@ The capture command runs deterministic checks and prepares images. Ask an agent 
 Use the [Windows build environment](../../DEVELOPMENT.md#windows-x64) on an interactive desktop with DirectX. The Windows backend needs a real window. Run the following command for a small review.
 
 ```powershell
-cargo run --locked -p gewu-ui-capture -- --native --mode standard
+cargo run --locked -p gewu-ui-capture -- --native --mode standard --output target/native
 ```
 
 This opens the 96-row CSV fixture with session-only preferences and recent files. It checks the loaded shape, palette, toolbar layout, frame size and rendered content, then captures the table and the open File menu. The report records actual window activation and includes only GPUI content. Use `--theme`, `--mode high-contrast`, `--output` and `--baseline` as for headless reports. On macOS this mode captures just the table because File belongs to the system menu bar.

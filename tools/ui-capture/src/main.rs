@@ -21,7 +21,7 @@ fn cli() -> clap::Command {
     clap::Command::new("gewu-ui-capture")
         .about("Capture every theme and scene, or assemble existing reports for offline review")
         .arg(
-            arg!(--output <DIR> "Report directory (default target/ui-capture)")
+            arg!(--output <DIR> "New report directory (default target/ui-capture), existing report for --findings")
                 .value_parser(value_parser!(PathBuf)),
         )
         .arg(
@@ -105,17 +105,17 @@ fn main() -> Result<()> {
             &selected(&args, "theme"),
         );
     }
-    fs::create_dir_all(&output)?;
-    let output = output.canonicalize()?;
-    let input = |root: &PathBuf| -> Result<PathBuf> {
-        let path = root
-            .canonicalize()
-            .with_context(|| format!("open {}", root.display()))?;
-        ensure!(
-            path != output,
-            "choose an output separate from the input reports"
-        );
-        Ok(path)
+    let output = std::path::absolute(output)?;
+    ensure!(
+        !output.try_exists()?,
+        "{} already exists, choose a new --output directory",
+        output.display()
+    );
+    let parent = output.parent().context("missing report parent directory")?;
+    fs::create_dir_all(parent)?;
+    let input = |root: &PathBuf| {
+        root.canonicalize()
+            .with_context(|| format!("open {}", root.display()))
     };
     let baseline = args.get_one::<PathBuf>("baseline").map(input).transpose()?;
     let mode = match args.get_one::<String>("review").map(String::as_str) {
@@ -126,15 +126,15 @@ fn main() -> Result<()> {
         _ if baseline.is_some() => ReviewMode::Incremental,
         _ => ReviewMode::Full,
     };
-    // A failed scene or invalid input must not overwrite the last successful run.
-    let stage = tempfile::tempdir_in(&output)?;
+    // Stage beside the destination so the whole report can move in one rename.
+    let stage = tempfile::tempdir_in(parent)?;
     if args.get_flag("native") {
         let dir = stage.path().to_owned();
         return native::run(harbor, selected_themes(&args), dir, move |mut report| {
             if let Some(root) = baseline {
                 report.compare(&root, stage.path(), true)?;
             }
-            report.publish(stage.path(), &output, mode)
+            report.publish(stage, &output, mode)
         });
     }
     let mut report = Report::default();
@@ -161,7 +161,7 @@ fn main() -> Result<()> {
     if let Some(root) = baseline {
         report.compare(&root, stage.path(), !args.contains_id("report"))?;
     }
-    report.publish(stage.path(), &output, mode)
+    report.publish(stage, &output, mode)
 }
 
 fn selected(args: &ArgMatches, key: &str) -> Vec<String> {

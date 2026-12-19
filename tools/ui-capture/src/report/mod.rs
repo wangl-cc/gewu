@@ -209,32 +209,11 @@ impl Report {
         Ok(())
     }
 
-    pub fn publish(&self, stage: &Path, out: &Path, mode: ReviewMode) -> Result<()> {
-        self.write(stage)?;
-        review::prepare(self, stage, mode)?;
-        let mut files = Vec::new();
-        for frame in &self.frames {
-            files.push(frame.path.as_str());
-            for region in &frame.regions {
-                files.extend([region.before.as_str(), region.after.as_str()]);
-            }
-            if frame.status != Some(Change::Removed)
-                && let Some(previous) = &frame.baseline
-            {
-                files.push(previous);
-            }
-        }
-        files.extend(["manifest.json", "gallery.html", "review.json", "index.html"]);
-        for file in files {
-            let dest = out.join(file);
-            let parent = dest.parent().context("missing report directory")?;
-            fs::create_dir_all(parent)?;
-            ensure!(
-                parent.canonicalize()?.starts_with(out),
-                "output outside report directory"
-            );
-            fs::rename(stage.join(file), dest)?;
-        }
+    pub fn publish(&self, stage: tempfile::TempDir, out: &Path, mode: ReviewMode) -> Result<()> {
+        self.write(stage.path())?;
+        review::prepare(self, stage.path(), mode)?;
+        fs::rename(stage.path(), out).with_context(|| format!("publish {}", out.display()))?;
+        let _ = stage.keep();
         println!(
             "{} frames · {}",
             self.frames.len(),

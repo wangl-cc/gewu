@@ -18,20 +18,35 @@ fn fixture(dir: &Path, scenes: &[(&str, u8)]) -> Result<Report> {
 }
 
 #[test]
+fn failed_publication_preserves_previous_images() -> Result<()> {
+    let output = tempdir()?;
+    let root = output.path().canonicalize()?;
+    let old = fixture(&root, &[("document", 1)])?;
+    let image = root.join(&old.frames[0].path);
+    let before = fs::read(&image)?;
+    fs::create_dir(root.join("index.html"))?;
+
+    let stage = tempdir()?;
+    let report = fixture(stage.path(), &[("document", 2)])?;
+    assert!(report.publish(stage, &root, ReviewMode::Full).is_err());
+    assert_eq!(fs::read(image)?, before);
+    Ok(())
+}
+
+#[test]
 fn compares_pixels_and_keeps_only_current_frames_on_reimport() -> Result<()> {
     let old = tempdir()?;
     let new = tempdir()?;
     let out = tempdir()?;
     let old_root = old.path().canonicalize()?;
-    let out_root = out.path().canonicalize()?;
+    let out_root = out.path().canonicalize()?.join("report");
     let previous = fixture(&old_root, &[("same", 0), ("changed", 1), ("removed", 2)])?;
     let mut report = fixture(new.path(), &[("same", 0), ("changed", 0), ("added", 3)])?;
     // Different encodings of opaque black should not create visual noise.
     RgbImage::from_pixel(1, 1, Rgb([0, 0, 0])).save(old_root.join(&previous.frames[0].path))?;
     report.compare(&old_root, new.path(), false)?;
-    report.publish(new.path(), &out_root, ReviewMode::Incremental)?;
+    report.publish(new, &out_root, ReviewMode::Incremental)?;
     drop(old);
-    drop(new);
     let frames = report.frames;
     assert_eq!(frames[0].status, Some(Change::Unchanged));
     assert_eq!(frames[1].status, Some(Change::Changed));
