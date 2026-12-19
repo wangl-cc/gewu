@@ -18,6 +18,7 @@ fn main() -> ExitCode {
             Err(_) => ExitCode::FAILURE,
         };
     }
+    args.next_if(|arg| arg == "--");
     gewu_gpui::run(args.map(std::path::PathBuf::from));
     ExitCode::SUCCESS
 }

@@ -87,11 +87,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             choose_files(cx);
         }
     });
-    let mut initial: Vec<_> = arguments
-        .filter(|path| {
-            path != Path::new("--") && !path.as_os_str().to_string_lossy().starts_with("-psn_")
-        })
-        .collect();
+    let mut initial: Vec<_> = arguments.collect();
     app.run(move |cx| {
         gpui_kit::init(cx);
         platform::init_system(cx);
