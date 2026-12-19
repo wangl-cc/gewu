@@ -9,8 +9,7 @@ case "$(uname -s)-$arch" in
   *) echo "Build on Linux x86_64 or aarch64." >&2; exit 1 ;;
 esac
 
-binary=$(cargo build --locked --release -p gewu-gpui --bin gewu-gpui --message-format=json-render-diagnostics |
-  jq -er 'select(.target.name == "gewu-gpui" and .executable != null) | .executable')
+binary=$(scripts/build-desktop.sh release)
 id=cc.loongw.Gewu
 out=build/linux
 archive="Gewu-linux-$arch.tar.gz"
