@@ -215,6 +215,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.runner }}
+    env:
+      # Reports belong to this job, outside the restored Cargo target directory.
+      CAPTURE_DIR: build/ui-capture
     strategy:
       fail-fast: false
       matrix:
@@ -266,15 +269,15 @@ jobs:
           drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           test -f "${drivers[0]}"
           export VK_DRIVER_FILES="${drivers[0]}"
-          cargo run --locked -p gewu-ui-capture -- --mode standard --group overview --group facets --group chart
+          cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --mode standard --group overview --group facets --group chart
       - name: Capture Windows desktop scenes
         if: runner.os == 'Windows' && inputs.visual_review
         timeout-minutes: 10
-        run: cargo run --locked -p gewu-ui-capture -- --native --mode standard
+        run: cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --native --mode standard
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' || (runner.os == 'Windows' && inputs.visual_review)
         with:
           name: Gewu-${{ runner.os == 'Linux' && 'linux' || 'windows' }}-visual-review
-          path: target/ui-capture
+          path: ${{ env.CAPTURE_DIR }}
           if-no-files-found: error
           retention-days: ${{ runner.os == 'Linux' && 7 || 14 }}
