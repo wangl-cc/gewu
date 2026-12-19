@@ -11,7 +11,7 @@ use self::worksheets::WorksheetTabs;
 use super::{export::ExportController, record_recent};
 use crate::{
     panels::Inspector,
-    platform,
+    platform::window::WindowFrame,
     preferences::Preferences,
     table::{TableEvent, TableView},
 };
@@ -23,9 +23,7 @@ mod worksheets;
 
 pub(crate) struct Document {
     path: PathBuf,
-    focus: FocusHandle,
-    _restore_focus: Subscription,
-    title: SharedString,
+    frame: WindowFrame,
     table: Option<Entity<TableView>>,
     _table_events: Option<Subscription>,
     inspector: Option<Entity<Inspector>>,
@@ -51,21 +49,16 @@ impl Document {
             .to_string_lossy()
             .into_owned()
             .into();
-        window.set_window_title(&title);
+        let frame = WindowFrame::new(title, window, cx, Self::focus_target);
         window.set_document_path(Some(&path));
-        platform::follow_appearance(window, cx);
         let header_available = super::supports_header(&path);
         let initial = Import {
             sheet: None,
             has_header,
         };
-        let focus = cx.focus_handle();
-        window.focus(&focus, cx);
         let mut document = Self {
             path,
-            focus,
-            _restore_focus: platform::restore_focus(window, cx, Self::focus_target),
-            title,
+            frame,
             table: None,
             _table_events: None,
             inspector: None,
@@ -88,9 +81,10 @@ impl Document {
     /// Where focus returns when the focused element goes away: the table, or the window itself
     /// before a table opens. Panels return focus to themselves when they change.
     fn focus_target(&self, cx: &App) -> FocusHandle {
-        self.table
-            .as_ref()
-            .map_or_else(|| self.focus.clone(), |table| table.read(cx).focus.clone())
+        self.table.as_ref().map_or_else(
+            || self.frame.focus.clone(),
+            |table| table.read(cx).focus.clone(),
+        )
     }
 
     fn edit_import(

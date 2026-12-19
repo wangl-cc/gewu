@@ -95,7 +95,7 @@ pub(super) fn open(dataset: &Dataset, cx: &mut App) {
             .to_string_lossy()
     );
     let details = cx.new(|_| details);
-    let opening = platform::open_utility_window(&title, 470., height, details.into(), cx);
+    let opening = platform::window::Utility.open(&title, 470., height, details.into(), cx);
     cx.spawn(async move |cx| {
         if let Err(error) = opening.await {
             cx.update(|cx| super::report_window_error(&error.to_string(), cx));

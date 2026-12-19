@@ -162,10 +162,10 @@ impl Updater {
     }
 
     fn show_window(cx: &mut App) {
-        platform::show_singleton_window(
+        platform::window::Dialog.show_singleton(
             "Gewu Updates",
             440.,
-            152.,
+            148.,
             |cx| cx.global::<UpdateService>().0.clone(),
             cx,
             |error, cx| {
@@ -460,13 +460,7 @@ impl Render for Updater {
             .size_full()
             .flex()
             .flex_col()
-            .px_5()
-            .pt_3()
-            .pb_4()
             .gap_3()
-            .bg(colors.canvas)
-            .text_body()
-            .text_color(colors.foreground)
             .child(content)
             .child(actions)
     }

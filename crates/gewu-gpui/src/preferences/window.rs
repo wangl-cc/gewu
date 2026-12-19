@@ -16,7 +16,7 @@ const CHECKBOX_INDENT: Pixels = px(22.);
 struct Settings;
 
 pub(crate) fn open(cx: &mut App) {
-    crate::platform::show_singleton_window(
+    crate::platform::window::Utility.show_singleton(
         "Gewu Settings",
         430.,
         496.,

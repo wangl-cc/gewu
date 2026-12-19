@@ -4,21 +4,38 @@ use gpui_kit::{prelude::FluentBuilder, *};
 
 use super::Document;
 use crate::{
+    platform::window::DOCUMENT_BAR,
     shell::{menus, open_paths},
     table::TableView,
     ui::style::RoleStyles,
 };
 
-const TITLEBAR_HEIGHT: Pixels = px(52.);
 const FOOTER_HEIGHT: Pixels = px(24.);
 
 impl Document {
     fn titlebar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let bar = titlebar(self.title.clone(), self.focus_target(cx), window, cx);
+        let colors = crate::theme::GewuPalette::get(cx);
+        // Outside macOS the system frame shows the name, leaving room here for menus.
+        let leading = if cx.platform_info().os == OperatingSystem::Mac {
+            self.frame.document_title(window, cx).into_any_element()
+        } else {
+            menus::toolbar(self.focus_target(cx), window, cx).into_any_element()
+        };
+        let bar = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(DOCUMENT_BAR)
+            .pr_3()
+            .bg(colors.surface)
+            .border_b_1()
+            .border_color(colors.border)
+            .text_body()
+            .child(leading);
         let Some(table) = &self.table else {
             return bar;
         };
-        let colors = crate::theme::GewuPalette::get(cx);
         let inspector_visible = self.inspector_visible(cx);
         bar.child(table.read(cx).find_bar().clone()).child(
             crate::ui::ghost_button("show-inspector", "Inspector", inspector_visible, false, cx)
@@ -145,67 +162,8 @@ impl Render for Document {
                 .border_color(colors.border)
                 .child(tabs)
         });
-        view.track_focus(&self.focus).children(load).children(tabs)
+        view.track_focus(&self.frame.focus)
+            .children(load)
+            .children(tabs)
     }
-}
-
-/// The native frame already shows the file name outside macOS. Use that space for menus.
-fn titlebar(name: SharedString, focus: FocusHandle, window: &mut Window, cx: &mut App) -> Div {
-    let colors = crate::theme::GewuPalette::get(cx);
-    let title = if cx.platform_info().os == OperatingSystem::Mac {
-        let pressed = window.use_state(cx, |_, _| false);
-        div()
-            .id("document-title")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .child(
-                div()
-                    .truncate()
-                    .text_body()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name),
-            )
-            .pl(if window.is_fullscreen() {
-                px(12.)
-            } else {
-                px(90.)
-            })
-            .on_mouse_down(
-                MouseButton::Left,
-                window.listener_for(&pressed, |pressed, ev: &MouseDownEvent, w, _| {
-                    *pressed = ev.click_count == 1;
-                    if ev.click_count == 2 {
-                        w.titlebar_double_click();
-                    }
-                }),
-            )
-            .on_mouse_down_out(window.listener_for(&pressed, |pressed, _, _, _| *pressed = false))
-            .on_mouse_move(
-                window.listener_for(&pressed, |pressed, ev: &MouseMoveEvent, w, _| {
-                    if std::mem::take(pressed) && ev.pressed_button == Some(MouseButton::Left) {
-                        w.start_window_move();
-                    }
-                }),
-            )
-            .test_support()
-            .into_any_element()
-    } else {
-        menus::toolbar(focus, window, cx).into_any_element()
-    };
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap_2()
-        .h(TITLEBAR_HEIGHT)
-        .pr_3()
-        .bg(colors.surface)
-        .border_b_1()
-        .border_color(colors.border)
-        .text_body()
-        .child(title)
 }

@@ -25,7 +25,7 @@ Describe the current design. Link to the source of a rule instead of duplicating
 - Choose platform services at startup. Keep test setup out of product behavior. Dispatch commands through actions and register bindings in the [keymap](../../crates/gewu-gpui/src/keymap).
 - Keep scheduling out of rendering. Paint and hit-test one complete frame from the same layout. Check for blank, partial or mixed frames during scrolling and row changes.
 - Extend [shared controls](../../crates/gewu-gpui/src/ui) for common behavior. Derive geometry from shared style roles and spacing steps. Keep feature-specific sizes such as popover widths beside their use. Check states against the [visual design](visual-design.md).
-- Give every window a focused element so Tab has a starting point. Use the platform’s utility window helper or focus the document view on opening. Restore focus when a menu, panel or dialog closes.
+- Use the [shared window frame](../../crates/gewu-gpui/src/platform/window.rs) to give Tab a starting point. Choose a utility window for titled content or a dialog for a message and actions. Restore focus when a menu, panel or dialog closes.
 
 ## Tests and review
 

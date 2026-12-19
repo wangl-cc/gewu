@@ -199,7 +199,7 @@ fn report_window_error(message: &str, cx: &mut App) {
     // the event loop can exit before the notification reaches the desktop.
     if cx.platform_info().os == OperatingSystem::Linux && cx.windows().is_empty() {
         let error = cx.new(|_| StartupError(message.to_owned().into()));
-        let opening = platform::open_utility_window(TITLE, 460., 180., error.into(), cx);
+        let opening = platform::window::Dialog.open(TITLE, 460., 180., error.into(), cx);
         let message = message.to_owned();
         cx.spawn(async move |cx| {
             if let Err(error) = opening.await {
@@ -229,16 +229,11 @@ impl Render for StartupError {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_kit::base::{SelectableText, TestSupportExt};
 
-        use crate::ui::{button, container, style::RoleStyles};
-        let colors = crate::theme::GewuPalette::get(cx);
+        use crate::ui::{button, container};
         div()
             .size_full()
-            .bg(colors.canvas)
-            .text_color(colors.foreground)
-            .text_body()
             .flex()
             .flex_col()
-            .p_4()
             .gap_3()
             .child(
                 div()
@@ -313,7 +308,7 @@ pub(crate) fn open_document<V: Render>(
     cx: &mut App,
     host: impl FnOnce(Entity<Document>, &mut Window, &mut App) -> Entity<V> + 'static,
 ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
-    let mut options = platform::window_options(cx);
+    let mut options = platform::window::document_options(cx);
     if let Some(bounds) = bounds {
         options.window_bounds = Some(WindowBounds::Windowed(bounds));
     }
