@@ -172,22 +172,22 @@ def finalize_nightly(info):
        "--title", f"Gewu v{info['version']}", "--notes", f"Built from {sha}.")
 
 
-def site(feeds):
-    """Regenerate both channels together, including on a deployment-only retry."""
-    SITE.mkdir(exist_ok=True)
+def site_files(feeds):
+    """Public bytes shared by the skip decision, deployment and verification."""
+    files = {}
     cases = []
     for channel, batch in feeds.items():
         if batch is None:
             continue
         require(batch.complete, f"Incomplete {channel} packages")
-        (SITE / f"{channel}.json").write_text(json.dumps(batch.feed) + "\n")
+        files[f"{channel}.json"] = (json.dumps(batch.feed) + "\n").encode()
         for platform, record in batch.records.items():
             if platform.startswith(("macos-", "linux-")):
                 cases.append(f"    {channel}:{platform}) url={shlex.quote(record['url'])}; sha256={record['sha256']} ;;")
     template = Path("scripts/install.sh").read_text()
     require(template.count("    # GEWU_ARTIFACTS") == 1, "Missing installer template slot")
-    (SITE / "install.sh").write_text(template.replace("    # GEWU_ARTIFACTS", "\n".join(cases)))
-    (SITE / "_headers").write_text("/*\n  Cache-Control: no-cache\n")
+    files["install.sh"] = template.replace("    # GEWU_ARTIFACTS", "\n".join(cases)).encode()
+    return files
 
 
 def served(name, expected):
@@ -198,12 +198,17 @@ def served(name, expected):
         return False
 
 
+def site_matches(files):
+    require("install.sh" in files and f"{os.environ['GEWU_CHANNEL']}.json" in files, "Incomplete update site")
+    return all(served(name, data) for name, data in files.items())
+
+
 def confirm():
-    # Keep the previous Nightly available to clients that already checked for updates.
-    files = [*SITE.glob("*.json"), SITE / "install.sh"]
+    # Verify the exact payload staged for this deployment before retiring older Nightlies.
+    files = {path.name: path.read_bytes() for path in SITE.iterdir() if path.name != "_headers"}
     for delay in (0, 5, 15, 30):
         time.sleep(delay)
-        if all(served(path.name, path.read_bytes()) for path in files):
+        if site_matches(files):
             break
     else:
         raise SystemExit("Published site does not match the release")
@@ -265,8 +270,8 @@ def prepare():
             same = old["commit"] == os.environ["GITHUB_SHA"]
             if previous.complete and same and (channel == "nightly" or old["version"] == version):
                 ready = channel != "nightly" or nightly_ref() == old["commit"]
-                data = (json.dumps(previous.feed) + "\n").encode()
-                action = "skip" if ready and served(f"{channel}.json", data) else "deploy"
+                feeds = {name: previous if name == channel else published(name) for name in CHANNELS}
+                action = "skip" if ready and site_matches(site_files(feeds)) else "deploy"
             else:
                 def order(v):
                     return tuple(map(int, v.split("-")[0].split("."))), v
@@ -314,7 +319,10 @@ def prepare_site():
             "The published packages are incomplete or superseded")
     if channel == "nightly":
         finalize_nightly(current.identity)
-    site(feeds)
+    SITE.mkdir(exist_ok=True)
+    for name, data in site_files(feeds).items():
+        (SITE / name).write_bytes(data)
+    (SITE / "_headers").write_text("/*\n  Cache-Control: no-cache\n")
 
 
 if __name__ == "__main__":
