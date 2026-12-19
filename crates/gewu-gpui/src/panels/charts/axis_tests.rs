@@ -54,6 +54,24 @@ fn close_numeric_ticks_remain_distinct_and_in_order() {
 }
 
 #[test]
+fn a_calendar_day_has_no_clock_or_time_zone() {
+    for unit in [TimeUnit::Day, TimeUnit::Millisecond] {
+        let kind = ScatterAxisKind::Date { unit };
+        let axis = Axis::for_points(
+            &[1704067200.],
+            |_| unreachable!(),
+            kind,
+            AxisScale::Linear,
+            false,
+            4,
+        )
+        .unwrap();
+        assert_eq!(axis.ticks[0].label.text(0), "2024-01-01");
+        assert_eq!(axis.context, None);
+    }
+}
+
+#[test]
 fn timestamp_ticks_use_the_distance_between_ticks() {
     let kind = ScatterAxisKind::DateTime {
         unit: TimeUnit::Second,

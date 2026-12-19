@@ -38,7 +38,9 @@ The sample standard deviation uses differences between integer or decimal coeffi
 
 ## Dates, times and timestamps
 
-Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Find interprets a prefix as a period:
+Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Scatter plots label dates as calendar days without a time zone, including when all points fall on one day. Timestamp axes use UTC. Hovering a point shows the original value.
+
+Find interprets a prefix as a period:
 
 | Column | Find | Meaning |
 | --- | --- | --- |

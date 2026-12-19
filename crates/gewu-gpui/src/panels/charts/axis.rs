@@ -209,26 +209,30 @@ impl Axis {
             .fold(f64::INFINITY, f64::min);
         let endpoints =
             std::cell::LazyCell::new(|| labels::endpoints(&labels(lower), &labels(upper)));
-        let utc_range = if is_temporal {
+        let calendar = if is_temporal {
             labels::utc(lo).zip(labels::utc(hi))
         } else {
             None
         };
-        // Datetimes are plotted in seconds and labelled in UTC; hover always uses Core's exact
-        // original text, including its zone and any fractional precision beyond f64.
-        let pattern = utc_range.map(|(a, b)| {
-            axis.context = Some(if a.date_naive() == b.date_naive() {
+        let pattern = calendar.map(|(a, b)| {
+            let same_day = a.date_naive() == b.date_naive();
+            let same_year = a.year() == b.year();
+            if matches!(kind, ScatterAxisKind::Date { .. }) {
+                if !same_day && same_year {
+                    axis.context = Some(a.year().to_string());
+                    return "%m-%d".to_owned();
+                }
+                return "%Y-%m-%d".to_owned();
+            }
+            // Timestamp ticks use UTC. Hover retains the original zone and precision.
+            axis.context = Some(if same_day {
                 format!("{} · UTC", a.date_naive())
-            } else if a.year() == b.year() {
+            } else if same_year {
                 format!("{} · UTC", a.year())
             } else {
                 format!("{}–{} · UTC", a.year(), b.year())
             });
-            utc_pattern(
-                a.date_naive() == b.date_naive(),
-                a.year() == b.year(),
-                spacing,
-            )
+            utc_pattern(same_day, same_year, spacing)
         });
         // Three or more log ticks are powers of ten. A narrow log range instead
         // uses its endpoints, which may require the same precision as linear ticks.
