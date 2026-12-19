@@ -9,7 +9,7 @@
 
 use std::{hint::black_box, path::PathBuf, time::Duration};
 
-use criterion::{criterion_group, criterion_main, BatchSize, Criterion};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Filter};
 
 fn bench_file() -> PathBuf {
@@ -115,7 +115,15 @@ fn apply_view(c: &mut Criterion) {
             vec![],
         ),
         (
-            "contains_country",
+            "contains_country_hit",
+            vec![ColumnFilter {
+                column: country,
+                filter: Filter::contains("n".into(), false, false),
+            }],
+            vec![],
+        ),
+        (
+            "contains_country_miss",
             vec![ColumnFilter {
                 column: country,
                 filter: Filter::contains("a".into(), false, false),
@@ -186,31 +194,59 @@ fn rows(c: &mut Criterion) {
     let doc = gewu_core::Dataset::open(bench_file())
         .map(std::sync::Arc::new)
         .unwrap();
-    let columns: Vec<ColumnId> = doc.info().columns.iter().map(|c| c.id).collect();
+    let columns: Vec<ColumnId> = doc.column_infos().iter().map(|c| c.id).collect();
     let mut g = c.benchmark_group("rows");
 
     let plain = doc.unfiltered().unsorted();
-    // The table reads 64 display rows of one column at a time.
-    g.bench_function("column_segments_256_all_columns", |b| {
-        b.iter(|| {
-            for &column in &columns {
-                for block in 0..4 {
-                    plain
-                        .format_column(column, 1_000_000 + block * 64, 64)
-                        .unwrap();
+    #[cfg(feature = "csv")]
+    {
+        // Separate synchronous selection capture from background serialization.
+        let label = [col(&doc, "label")];
+        let all = 0..plain.row_count();
+        let capture = || {
+            plain
+                .export_rows(std::slice::from_ref(&all), &label, gewu_core::FileType::Tsv)
+                .unwrap()
+        };
+        assert_eq!(capture().progress().total_rows, plain.row_count());
+        g.bench_function("capture_all_labels", |b| b.iter(capture));
+        let options = gewu_core::ExportOptions::default();
+        g.bench_function("copy_all_labels_tsv", |b| {
+            b.iter(|| capture().write_to_memory(&options, 64 << 20).unwrap())
+        });
+    }
+
+    // Read 256 displayed rows, either as grid previews or complete text.
+    for (name, limit) in [
+        ("column_previews_256_all_columns", 1024),
+        ("column_text_256_all_columns", usize::MAX),
+    ] {
+        g.bench_function(name, |b| {
+            b.iter(|| {
+                for &column in &columns {
+                    let mut reader = plain.reader(column).unwrap();
+                    for row in 1_000_000..1_000_256 {
+                        black_box(reader.preview(gewu_core::ViewRow(row), limit).unwrap());
+                    }
                 }
-            }
-        })
-    });
+            })
+        });
+    }
 
     let find = plain.find("2024-03", &columns).unwrap();
     g.bench_function("find_highlight_256_all_columns", |b| {
-        b.iter(|| find.highlight(&columns, 1_000, 256).unwrap())
+        b.iter(|| {
+            find.highlight(&columns, gewu_core::ViewRow(1_000), 256)
+                .unwrap()
+        })
     });
     // The table requests only the columns on screen.
     let visible = &columns[..8.min(columns.len())];
     g.bench_function("find_highlight_256_8_columns", |b| {
-        b.iter(|| find.highlight(visible, 1_000, 256).unwrap())
+        b.iter(|| {
+            find.highlight(visible, gewu_core::ViewRow(1_000), 256)
+                .unwrap()
+        })
     });
     g.finish();
 }
@@ -243,7 +279,7 @@ fn facets(c: &mut Criterion) {
         ("uuid_high_card", uuid),
     ] {
         g.bench_function(format!("choices_cold_{name}"), |b| {
-            b.iter_batched(
+            b.iter_batched_ref(
                 || {
                     gewu_core::Dataset::open(&path)
                         .map(std::sync::Arc::new)
@@ -254,16 +290,22 @@ fn facets(c: &mut Criterion) {
             )
         });
     }
-    // Hot: index cached; counts only rows passing the other columns' filters.
-    doc.unfiltered().filter_choices(city).unwrap();
-    g.bench_function("choices_hot_city_filtered", |b| {
-        b.iter(|| {
-            doc.filter(&other_filter)
-                .unwrap()
-                .filter_choices(city)
-                .unwrap()
-        })
+    // Time candidate counting on an existing view, without reapplying the range filter.
+    let filtered = doc.filter(&other_filter).unwrap();
+    let candidates = filtered.filter_choices(label).unwrap();
+    assert!(
+        candidates.values.is_some(),
+        "the generated label column must have a bounded index"
+    );
+    g.bench_function("choices_hot_label_filtered", |b| {
+        b.iter(|| filtered.filter_choices(label).unwrap())
     });
+    // Smaller custom files can have few enough cities for a complete value list.
+    if filtered.filter_choices(city).unwrap().values.is_none() {
+        g.bench_function("choices_hot_city_over_limit", |b| {
+            b.iter(|| filtered.filter_choices(city).unwrap())
+        });
+    }
 
     g.bench_function("histogram_price", |b| {
         b.iter(|| {
@@ -337,19 +379,11 @@ fn facet_open(c: &mut Criterion) {
     });
     let filtered = doc.filter(&filters).unwrap();
     g.bench_function("choices_label", |b| {
-        b.iter(|| {
-            filtered
-                .facet(label)
-                .unwrap()
-                .filter_choices(label)
-                .unwrap()
-        })
+        b.iter(|| filtered.filter_choices(label).unwrap())
     });
     g.bench_function("distribution_price", |b| {
         b.iter(|| {
             filtered
-                .facet(price)
-                .unwrap()
                 .filter_distribution(price, 60, gewu_core::AxisScale::Linear)
                 .unwrap()
         })

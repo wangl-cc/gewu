@@ -1,0 +1,258 @@
+//! The Settings window.
+use gpui_kit::prelude::FluentBuilder;
+
+use super::*;
+use crate::ui::{
+    button, checkbox,
+    choice::{Choice, ChoiceField, ChoiceStyle},
+    segment, segmented_radios,
+    style::RoleStyles,
+};
+
+const CHOICE_WIDTH: Pixels = px(196.);
+/// Aligns a dependent checkbox with the label of the one above.
+const CHECKBOX_INDENT: Pixels = px(22.);
+
+struct Settings;
+
+pub(crate) fn open(cx: &mut App) {
+    crate::platform::window::Utility.show_singleton(
+        "Gewu Settings",
+        430.,
+        496.,
+        |cx| cx.new(|_| Settings),
+        cx,
+        |error, cx| {
+            cx.show_system_notification(SystemNotification {
+                tag: "settings".into(),
+                title: "Could not open settings".into(),
+                body: error.into(),
+                actions: Vec::new(),
+            })
+        },
+    );
+}
+
+impl Render for Settings {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let p = Preferences::get(cx);
+        let colors = crate::theme::GewuPalette::get(cx);
+        let hairline = px(1. / window.scale_factor());
+        let section = |title: &'static str, first: bool| {
+            div()
+                .when(!first, |s| {
+                    s.mt_1()
+                        .pt_3()
+                        .border_t(hairline)
+                        .border_color(colors.border)
+                })
+                .text_secondary()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(colors.muted_foreground)
+                .child(title)
+        };
+        let mut view = div()
+            .id("settings-scroll")
+            .size_full()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_4()
+            .bg(colors.canvas)
+            .text_color(colors.foreground)
+            .text_body()
+            .child(section("Display", true));
+        type SetNumber = fn(&mut Preferences, f32);
+        let numbers: [(&str, f32, f32, f32, SetNumber); 2] = [
+            (
+                "Text size",
+                p.font_size,
+                MIN_FONT_SIZE,
+                MAX_FONT_SIZE,
+                |p, n| p.font_size = n,
+            ),
+            (
+                "Statistics precision",
+                p.statistics_digits as f32,
+                MIN_STATISTICS_DIGITS as f32,
+                MAX_STATISTICS_DIGITS as f32,
+                |p, n| p.statistics_digits = n as usize,
+            ),
+        ];
+        for (index, (label, n, min, max, set)) in numbers.into_iter().enumerate() {
+            view = view.child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().child(label))
+                    .child(
+                        button(("minus", index), "−", false, cx)
+                            .size_control()
+                            .accessibility_label(format!("Decrease {label}"))
+                            .disabled(n <= min)
+                            .on_click(move |_, _, cx| {
+                                Preferences::update(cx, |p| set(p, (n - 1.).max(min)))
+                            }),
+                    )
+                    .child(
+                        div()
+                            .w_6()
+                            .text_center()
+                            .font_features(crate::theme::tabular_digits())
+                            .child(n.to_string()),
+                    )
+                    .child(
+                        button(("plus", index), "+", false, cx)
+                            .size_control()
+                            .accessibility_label(format!("Increase {label}"))
+                            .disabled(n >= max)
+                            .on_click(move |_, _, cx| {
+                                Preferences::update(cx, |p| set(p, (n + 1.).min(max)))
+                            }),
+                    ),
+            );
+        }
+        let mut density = segmented_radios("row-heights", "Row height", window, cx);
+        for height in ROW_HEIGHTS {
+            let label = height.to_string();
+            let selected = p.row_height == height;
+            let radio = base::Radio::new(("row-height", height as usize))
+                .checked(selected)
+                .accessibility_label(label.clone())
+                .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.row_height = height));
+            density = density.child(segment(radio, label, selected, cx).flex_none().px_2());
+        }
+        view = view.child(
+            div()
+                .flex()
+                .items_center()
+                .child(div().flex_1().child("Row height"))
+                .child(density),
+        );
+        let theme_row = |id,
+                         label: &'static str,
+                         choices: &[&'static Theme],
+                         selected: &'static Theme,
+                         set_theme: fn(&mut Preferences, &'static Theme),
+                         window: &mut Window,
+                         cx: &mut App| {
+            let options = choices
+                .iter()
+                .copied()
+                .map(|theme| Choice {
+                    value: theme,
+                    label: theme.name.into(),
+                })
+                .collect();
+            div()
+                .flex()
+                .items_center()
+                .child(div().flex_1().child(label))
+                .child(
+                    div().w(CHOICE_WIDTH).child(
+                        ChoiceField {
+                            id,
+                            style: ChoiceStyle::Field,
+                            label,
+                            options,
+                            selected: Some(selected),
+                            search_prompt: None,
+                        }
+                        .element(window, cx, move |&theme, _, cx| {
+                            Preferences::update(cx, |p| set_theme(p, theme));
+                        }),
+                    ),
+                )
+        };
+        view = view
+            .child(theme_row(
+                ElementId::from("light-theme"),
+                "Light theme",
+                Theme::LIGHT,
+                p.light_theme,
+                |p, t| p.light_theme = t,
+                window,
+                cx,
+            ))
+            .child(theme_row(
+                ElementId::from("dark-theme"),
+                "Dark theme",
+                Theme::DARK,
+                p.dark_theme,
+                |p, t| p.dark_theme = t,
+                window,
+                cx,
+            ));
+        let mut contrast = segmented_radios("contrast-options", "High contrast", window, cx);
+        for (i, (label, mode)) in [
+            ("Follow System", HighContrast::System),
+            ("Off", HighContrast::Off),
+            ("On", HighContrast::On),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let selected = p.high_contrast == mode;
+            let radio = base::Radio::new(("high-contrast", i))
+                .checked(selected)
+                .accessibility_label(label)
+                .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.high_contrast = mode));
+            contrast = contrast.child(segment(radio, label, selected, cx).flex_none().px_2());
+        }
+        view = view.child(
+            div()
+                .flex()
+                .items_center()
+                .child(div().flex_1().child("High contrast"))
+                .child(contrast),
+        );
+        let choice = |index: usize, label, checked: bool, set: fn(&mut Preferences, bool)| {
+            checkbox(("pref", index), label, checked, cx, move |_, _, cx| {
+                Preferences::update(cx, |prefs| set(prefs, !checked));
+            })
+        };
+        view.child(choice(
+            0,
+            "Show row numbers",
+            p.show_row_numbers,
+            |p, checked| p.show_row_numbers = checked,
+        ))
+        .child(
+            div().pl(CHECKBOX_INDENT).child(
+                choice(
+                    1,
+                    "Start row numbering at 1",
+                    p.row_number_base == 1,
+                    |p, checked| p.row_number_base = u64::from(checked),
+                )
+                .disabled(!p.show_row_numbers),
+            ),
+        )
+        .child(section("Copy and export", false))
+        .child(choice(
+            2,
+            "Include column names when copying",
+            p.copy_includes_headers,
+            |p, checked| p.copy_includes_headers = checked,
+        ))
+        .child(choice(
+            3,
+            "Remember last export format",
+            p.remember_export_format,
+            |p, checked| p.remember_export_format = checked,
+        ))
+        .child(section("Confirmation", false))
+        .child(choice(
+            4,
+            "Confirm hiding sorted or filtered columns",
+            !p.skip_hide_warning,
+            |p, checked| p.skip_hide_warning = !checked,
+        ))
+    }
+}
+
+#[cfg(test)]
+#[path = "window_tests.rs"]
+mod tests;

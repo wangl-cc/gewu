@@ -1,0 +1,13 @@
+[package]
+name = "gewu-build-info"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+semver.workspace = true
+serde.workspace = true

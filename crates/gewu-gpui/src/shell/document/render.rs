@@ -1,0 +1,187 @@
+//! Document layout, including the title bar, Inspector and status bar.
+use gewu_app::import::Load;
+use gpui_kit::{prelude::FluentBuilder, *};
+
+use super::Document;
+use crate::{
+    platform::window::DOCUMENT_BAR,
+    shell::{menus, open_paths},
+    table::TableView,
+    ui::style::RoleStyles,
+};
+
+const FOOTER_HEIGHT: Pixels = px(24.);
+
+impl Document {
+    fn titlebar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let colors = crate::theme::GewuPalette::get(cx);
+        // Outside macOS the system frame shows the name, leaving room here for menus.
+        let leading = if cx.platform_info().os == OperatingSystem::Mac {
+            self.frame.document_title(window, cx).into_any_element()
+        } else {
+            menus::toolbar(self.focus_target(cx), window, cx).into_any_element()
+        };
+        let bar = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(DOCUMENT_BAR)
+            .pr_3()
+            .bg(colors.surface)
+            .border_b_1()
+            .border_color(colors.border)
+            .text_body()
+            .child(leading);
+        let Some(table) = &self.table else {
+            return bar;
+        };
+        let inspector_visible = self.inspector_visible(cx);
+        bar.child(table.read(cx).find_bar().clone()).child(
+            crate::ui::ghost_button("show-inspector", "Inspector", inspector_visible, false, cx)
+                .aria_expanded(inspector_visible)
+                .size_control()
+                .rounded_control()
+                .child(
+                    div()
+                        .w(px(18.))
+                        .h(px(14.))
+                        .flex()
+                        .justify_end()
+                        .rounded(px(3.))
+                        .border_1()
+                        .border_color(colors.foreground)
+                        .child(div().mr(px(4.)).w(px(1.)).h_full().bg(colors.foreground)),
+                )
+                .on_click(cx.listener(|doc, _, _, cx| doc.toggle_inspector(cx))),
+        )
+    }
+
+    /// The table between the title bar and the status bar, beside the visible Inspector.
+    fn body(&self, table: &Entity<TableView>, cx: &App) -> Div {
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(div().flex_1().min_w_0().min_h_0().child(table.clone()))
+            .children(
+                self.inspector
+                    .clone()
+                    .filter(|panel| panel.read(cx).is_visible()),
+            )
+    }
+
+    fn status_bar(
+        &self,
+        table: &Entity<TableView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = crate::theme::GewuPalette::get(cx);
+        let items = table.read(cx).status_items(cx);
+        let summaries = TableView::condition_summaries(table, window, cx);
+        let tabs = self.worksheet_tabs.clone();
+        let status = div()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap_2()
+            .children(items)
+            .map(|status| {
+                if tabs.is_some() {
+                    // Keep a track for navigating tabs, alongside working summary controls at
+                    // narrow widths.
+                    status.max_w(relative(0.72)).justify_end()
+                } else {
+                    status.flex_1().child(div().flex_1())
+                }
+            })
+            .children(summaries)
+            .child(self.export.clone())
+            .id("footer-status")
+            .test_support();
+        div()
+            .id("document-footer")
+            .test_support()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_2()
+            .min_h(FOOTER_HEIGHT)
+            .border_t_1()
+            .border_color(colors.border)
+            .bg(colors.surface)
+            .text_color(colors.muted_foreground)
+            .text_secondary()
+            .font_features(crate::theme::tabular_digits())
+            .children(tabs.map(|tabs| div().flex_1().min_w_0().child(tabs)))
+            .child(status)
+    }
+}
+
+impl Render for Document {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = crate::theme::GewuPalette::get(cx);
+        let view = div()
+            .key_context(crate::keymap::context::DOCUMENT)
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(colors.canvas)
+            .text_color(colors.foreground)
+            .on_drop(|paths: &ExternalPaths, _, cx| open_paths(paths.paths().to_vec(), cx));
+        let view = self.bind_actions(view, cx);
+        let load = match self.import.load() {
+            Load::Ready => None,
+            Load::Changed => Some(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .text_body()
+                    .child(
+                        "Another window exported to this file. Reload to replace the current view.",
+                    )
+                    .child(
+                        crate::ui::button("reload-file", "Reload", false, cx)
+                            .on_click(cx.listener(|doc, _, w, cx| doc.reload(w, cx))),
+                    )
+                    .into_any_element(),
+            ),
+            Load::Pending => Some(
+                div()
+                    .flex_none()
+                    .px_3()
+                    .py_1()
+                    .text_body()
+                    .child("Opening…")
+                    .into_any_element(),
+            ),
+            Load::Failed(import, error) => Some(self.failed_open(import, error, cx)),
+        };
+        let view = view.child(self.titlebar(window, cx));
+        if let Some(table) = &self.table {
+            return view
+                .child(self.body(table, cx))
+                .child(self.status_bar(table, window, cx))
+                .children(load);
+        }
+        // A workbook with an unreadable first sheet still needs a route to its other sheets.
+        let tabs = self.worksheet_tabs.clone().map(|tabs| {
+            div()
+                .flex_none()
+                .px_2()
+                .bg(colors.surface)
+                .border_t_1()
+                .border_color(colors.border)
+                .child(tabs)
+        });
+        view.track_focus(&self.frame.focus)
+            .children(load)
+            .children(tabs)
+    }
+}

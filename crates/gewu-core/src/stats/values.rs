@@ -1,21 +1,21 @@
-//! Fixed-capacity inspector estimates. Only representative row IDs, never owned values,
-//! are retained.
+//! Fixed-capacity frequency sketch over native values. Arrow dictionary input additionally
+//! uses one temporary hash per dictionary entry, reused across both scans.
 
 use std::{cmp::Reverse, collections::BinaryHeap};
 
 use arrow::{
-    array::{downcast_dictionary_array, downcast_primitive_array, Array, AsArray, PrimitiveArray},
+    array::{Array, AsArray, PrimitiveArray, downcast_integer_array, downcast_primitive_array},
     datatypes::*,
 };
-use rapidhash::{v3::rapidhash_v3, RapidHashMap};
+use rapidhash::{RapidHashMap, v3::rapidhash_v3};
 
 use crate::{
     col_view::{ColView, Selection},
     column::Dictionary,
     format,
     stats::{
-        scan::{for_each_valid, for_each_valid_index},
         Result,
+        scan::{for_each_valid, for_each_valid_index},
     },
 };
 
@@ -26,7 +26,7 @@ pub struct ValueFrequency {
     pub count: u64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ValueSummary {
     /// Non-null distinct values, estimated with a fixed-capacity sketch.
     pub distinct_count: u64,
@@ -92,17 +92,55 @@ fn normalize_float_bits(value: f64) -> u64 {
     }
 }
 
-/// Hash every dictionary entry once; rows then follow their keys.
-fn entry_hashes(values: &dyn Array) -> Result<Vec<Option<u64>>> {
-    let mut hashes = vec![None; values.len()];
-    let all = Selection::Range(0..values.len());
-    for_each_hash(values, &all, |index, key| hashes[index] = Some(key))?;
-    Ok(hashes)
+/// Both passes read the same hashes for dictionary entries. Native arrays hash selected values
+/// directly, keeping memory independent of the number of rows.
+enum ValueHashes<'a> {
+    Native(&'a dyn Array),
+    Dictionary {
+        keys: &'a dyn Array,
+        entries: Vec<Option<u64>>,
+    },
 }
 
-/// Call `f(row, hash)` for every selected non-null value. Dispatch happens
-/// once; each arm is a monomorphic loop over native values and the validity bitmap.
-fn for_each_hash(
+impl<'a> ValueHashes<'a> {
+    fn prepare(array: &'a dyn Array) -> Result<Self> {
+        let Some(dictionary) = array.as_any_dictionary_opt() else {
+            return Ok(Self::Native(array));
+        };
+        let values = dictionary.values();
+        let mut entries = vec![None; values.len()];
+        Self::prepare(values.as_ref())?.visit(
+            &Selection::Range(0..values.len()),
+            |row, hash| {
+                entries[row] = Some(hash);
+            },
+        )?;
+        Ok(Self::Dictionary {
+            keys: dictionary.keys(),
+            entries,
+        })
+    }
+
+    fn visit(&self, selection: &Selection<'_>, mut f: impl FnMut(usize, u64)) -> Result<()> {
+        match self {
+            Self::Native(array) => for_each_native_hash(*array, selection, f),
+            Self::Dictionary { keys, entries } => {
+                let keys = *keys;
+                downcast_integer_array!(keys => {
+                    for_each_valid(keys, selection, |row, key| {
+                        if let Some(hash) = entries[key.as_usize()] {
+                            f(row, hash);
+                        }
+                    });
+                }, _ => unreachable!("Arrow dictionary keys are integers"));
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Dispatch once per native scan, then visit each selected non-null value.
+fn for_each_native_hash(
     array: &dyn Array,
     selection: &Selection<'_>,
     mut f: impl FnMut(usize, u64),
@@ -138,14 +176,6 @@ fn for_each_hash(
         }};
     }
     match array.data_type() {
-        Dictionary(..) => downcast_dictionary_array!(array => {
-            let entries = entry_hashes(array.values().as_ref())?;
-            for_each_valid(array.keys(), selection, |index, key| {
-                if let Some(Some(hash)) = entries.get(key.as_usize()) {
-                    f(index, *hash);
-                }
-            });
-        }, _ => unreachable!()),
         Float16 => real(array.as_primitive::<Float16Type>(), selection, &mut f),
         Float32 => real(array.as_primitive::<Float32Type>(), selection, &mut f),
         Float64 => real(array.as_primitive::<Float64Type>(), selection, &mut f),
@@ -168,7 +198,7 @@ fn for_each_hash(
                 "{} passed value-analysis support checking but cannot be hashed",
                 array.data_type()
             ))
-            .into())
+            .into());
         }
     }
     Ok(())
@@ -248,22 +278,23 @@ impl Sketch {
 
 pub(crate) fn analyze(view: ColView<'_>) -> Result<ValueSummary> {
     if !supports(view.data_type()) {
-        return Err(crate::AnalysisError::UnsupportedOperation {
+        return Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Values,
             data_type: view.data_type().clone(),
         });
     }
     // Low-cardinality columns already have (or cheaply build) a shared code
     // per row: count codes exactly instead of hashing values.
-    if let Ok(Some(dictionary)) = view.column().dictionary() {
-        return encoded(view, dictionary);
+    if let Some(dictionary) = view.column().dictionary()? {
+        return encoded(&view, dictionary);
     }
     let array = view.array().as_ref();
     let selection = view.selection();
+    let hashes = ValueHashes::prepare(array)?;
     let mut sketch = Sketch::default();
-    for_each_hash(array, &selection, |row, key| sketch.add(key, row))?;
+    hashes.visit(selection, |row, key| sketch.add(key, row))?;
     let mut counts = sketch.nominees();
-    for_each_hash(array, &selection, |_, key| {
+    hashes.visit(selection, |_, key| {
         if let Some(count) = counts.get_mut(&key) {
             count.0 += 1;
         }
@@ -280,7 +311,7 @@ pub(crate) fn analyze(view: ColView<'_>) -> Result<ValueSummary> {
 
 /// Exact counts from the column's value codes. Representative rows are the
 /// first occurrence in scan order, as in the sketch path.
-fn encoded(view: ColView<'_>, dictionary: &Dictionary) -> Result<ValueSummary> {
+fn encoded(view: &ColView<'_>, dictionary: &Dictionary) -> Result<ValueSummary> {
     let n = dictionary.all_counts().len();
     let codes = dictionary.codes();
     let nulls = dictionary.nulls();
@@ -305,7 +336,7 @@ fn encoded(view: ColView<'_>, dictionary: &Dictionary) -> Result<ValueSummary> {
         }
         selection => {
             let mut counts = vec![0_u64; n];
-            crate::stats::scan::for_each_valid_row(nulls, &selection, |row| {
+            crate::stats::scan::for_each_valid_row(nulls, selection, |row| {
                 let code = codes[row] as usize;
                 if counts[code] == 0 {
                     first[code] = row as u32;
@@ -345,230 +376,5 @@ fn ranked(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use arrow::array::{
-        ArrayRef, DictionaryArray, Float64Array, Int32Array, Int64Array, StringArray,
-    };
-
-    use super::*;
-
-    fn hash(value: usize) -> u64 {
-        hash_native(value as u64)
-    }
-
-    #[test]
-    fn bounded_sketch_preserves_heavy_hitters_and_recounts_candidates() {
-        let mut sketch = Sketch::default();
-        for row in 0..50_000 {
-            sketch.add(hash(0), row);
-        }
-        for row in 50_000..1_050_000 {
-            sketch.add(hash(row), row);
-        }
-        assert_eq!(sketch.samples.len(), DISTINCT_CAPACITY);
-        assert!(sketch.candidates.len() <= CANDIDATE_CAPACITY);
-        assert!(sketch.nominees().contains_key(&hash(0)));
-        assert!((950_000..1_050_000).contains(&sketch.distinct()));
-        // Counters lose mass during candidate selection; output counts must not.
-        let array: ArrayRef = Arc::new(Int64Array::from_iter_values(
-            (0..50_000).map(|_| 0).chain(1..100_001),
-        ));
-        let selected = crate::col_view::test::Fixture::all(&array);
-        let summary = analyze(selected.view()).unwrap();
-        assert_eq!(
-            (summary.values[0].label.as_str(), summary.values[0].count),
-            ("0", 50_000)
-        );
-        let mut unique = Sketch::default();
-        for row in 0..DISTINCT_CAPACITY {
-            unique.add(hash(row), row);
-        }
-        assert!(!unique.overflowed);
-        assert_eq!(unique.distinct(), DISTINCT_CAPACITY as u64);
-        // Complete MG eviction cycles still have representative fallback values.
-        let array: ArrayRef = Arc::new(Int64Array::from_iter_values(0..257 * 20));
-        let selected = crate::col_view::test::Fixture::all(&array);
-        let summary = analyze(selected.view()).unwrap();
-        assert_eq!(summary.values.len(), OUTPUT_LIMIT);
-        assert!(summary.values.iter().all(|value| value.count == 1));
-    }
-
-    #[test]
-    fn native_hashing_respects_float_and_dictionary_value_identity() {
-        let array: ArrayRef = Arc::new(Float64Array::from(vec![
-            Some(-0.0),
-            Some(0.0),
-            Some(f64::NAN),
-            Some(f64::from_bits(0x7ff8000000000001)),
-            None,
-        ]));
-        let all = crate::col_view::test::Fixture::all(&array);
-        let summary = analyze(all.view()).unwrap();
-        assert_eq!(summary.distinct_count, 2);
-        assert!(summary.values.iter().all(|value| value.count == 2));
-        let dictionary: ArrayRef = Arc::new(
-            DictionaryArray::<Int32Type>::try_new(
-                Int32Array::from(vec![Some(0), Some(1), Some(2), None, Some(3)]),
-                Arc::new(StringArray::from(vec![
-                    Some("same"),
-                    Some("same"),
-                    None,
-                    Some("other"),
-                ])),
-            )
-            .unwrap(),
-        );
-        let selected = crate::col_view::test::Fixture::new(&dictionary, vec![4, 2, 0, 1, 3]);
-        let summary = analyze(selected.view()).unwrap();
-        assert_eq!(summary.distinct_count, 2);
-        assert_eq!(
-            (summary.values[0].label.as_str(), summary.values[0].count),
-            ("same", 2)
-        );
-    }
-
-    /// Columns above the code-space limit take the hashing path. With fewer
-    /// than 4,096 distinct values it is exact, so it must agree with the
-    /// encoded path's semantics for every supported storage type.
-    #[test]
-    fn hashing_path_counts_every_storage_type_like_the_encoded_path() {
-        use arrow::array::{
-            BooleanArray, Decimal128Array, DurationSecondArray, Float32Array, LargeStringArray,
-            StringViewArray, TimestampMillisecondArray, UInt16Array,
-        };
-        const DISTINCT: usize = 300;
-        // Value `i % DISTINCT`, plus four extra rows of value 7, plus a null.
-        let ids: Vec<Option<usize>> = (0..2 * DISTINCT)
-            .map(|i| Some(i % DISTINCT))
-            .chain([Some(7); 4])
-            .chain([None])
-            .collect();
-        let text = |id: usize| format!("v{id:03}");
-        let arrays: Vec<ArrayRef> = vec![
-            Arc::new(Int64Array::from_iter(
-                ids.iter().map(|id| id.map(|id| id as i64)),
-            )),
-            Arc::new(Float32Array::from_iter(
-                ids.iter().map(|id| id.map(|id| id as f32)),
-            )),
-            // Signed zeros and NaN payloads are one value each.
-            Arc::new(Float64Array::from_iter(ids.iter().enumerate().map(
-                |(row, id)| {
-                    id.map(|id| match (id, row < DISTINCT) {
-                        (0, true) => -0.0,
-                        (0, false) => 0.0,
-                        (1, true) => f64::NAN,
-                        (1, false) => f64::from_bits(0x7ff8_0000_0000_0001),
-                        _ => id as f64,
-                    })
-                },
-            ))),
-            Arc::new(
-                Decimal128Array::from_iter(ids.iter().map(|id| id.map(|id| id as i128)))
-                    .with_precision_and_scale(10, 2)
-                    .unwrap(),
-            ),
-            Arc::new(DurationSecondArray::from_iter(
-                ids.iter().map(|id| id.map(|id| id as i64)),
-            )),
-            Arc::new(TimestampMillisecondArray::from_iter(
-                ids.iter().map(|id| id.map(|id| id as i64)),
-            )),
-            Arc::new(StringArray::from_iter(ids.iter().map(|id| id.map(text)))),
-            Arc::new(LargeStringArray::from_iter(
-                ids.iter().map(|id| id.map(text)),
-            )),
-            Arc::new(StringViewArray::from_iter(
-                ids.iter().map(|id| id.map(text)),
-            )),
-            Arc::new(arrow::array::Float16Array::from_iter(
-                ids.iter()
-                    .map(|id| id.map(|id| half::f16::from_f32(id as f32))),
-            )),
-            Arc::new(
-                arrow::array::Decimal256Array::from_iter(
-                    ids.iter().map(|id| id.map(|id| i256::from(id as i64))),
-                )
-                .with_precision_and_scale(40, 1)
-                .unwrap(),
-            ),
-            Arc::new(arrow::array::DurationMillisecondArray::from_iter(
-                ids.iter().map(|id| id.map(|id| id as i64)),
-            )),
-            // A native dictionary with more entries than the compact code space:
-            // keys repeat entries, and two entries share one value.
-            Arc::new(
-                DictionaryArray::<Int32Type>::try_new(
-                    Int32Array::from_iter(ids.iter().map(|id| id.map(|id| id as i32))),
-                    Arc::new(StringArray::from_iter_values(
-                        (0..DISTINCT).map(|id| text(if id == 299 { 298 } else { id })),
-                    )),
-                )
-                .unwrap(),
-            ),
-        ];
-        for array in arrays {
-            let expected_distinct = match array.data_type() {
-                DataType::Dictionary(..) => DISTINCT as u64 - 1,
-                _ => DISTINCT as u64,
-            };
-            let all = crate::col_view::test::Fixture::all(&array);
-            let summary = analyze(all.view()).unwrap();
-            assert_eq!(
-                summary.distinct_count,
-                expected_distinct,
-                "{}",
-                array.data_type()
-            );
-            assert_eq!(summary.values[0].count, 6, "{}", array.data_type());
-            assert_eq!(summary.values.len(), OUTPUT_LIMIT);
-            // Explicit rows, including the null row, scan only the selection.
-            let null_row = ids.len() as u32 - 1;
-            let selected = crate::col_view::test::Fixture::new(&array, vec![null_row, 7, 307, 8]);
-            let summary = analyze(selected.view()).unwrap();
-            assert_eq!(summary.distinct_count, 2, "{}", array.data_type());
-            assert_eq!(summary.values[0].count, 2, "{}", array.data_type());
-            assert_eq!(summary.values[1].count, 1, "{}", array.data_type());
-        }
-        // A native dictionary of booleans larger than the code space hashes
-        // its two values once per entry.
-        let array: ArrayRef = Arc::new(
-            DictionaryArray::<Int32Type>::try_new(
-                Int32Array::from_iter_values((0..600).map(|i| i % 300)),
-                Arc::new(BooleanArray::from_iter((0..300).map(|i| Some(i % 3 == 0)))),
-            )
-            .unwrap(),
-        );
-        let summary = analyze(crate::col_view::test::Fixture::all(&array).view()).unwrap();
-        assert_eq!(summary.distinct_count, 2);
-        assert_eq!(
-            (summary.values[0].label.as_str(), summary.values[0].count),
-            ("false", 400)
-        );
-        // Low-cardinality storage types use exact codes, also over explicit
-        // rows with nulls.
-        let array: ArrayRef = Arc::new(BooleanArray::from(vec![
-            Some(true),
-            None,
-            Some(false),
-            Some(true),
-        ]));
-        let selected = crate::col_view::test::Fixture::new(&array, vec![3, 1, 0]);
-        let summary = analyze(selected.view()).unwrap();
-        assert_eq!(summary.distinct_count, 1);
-        assert_eq!(
-            (summary.values[0].label.as_str(), summary.values[0].count),
-            ("true", 2)
-        );
-        let array: ArrayRef = Arc::new(UInt16Array::from(vec![Some(1), None, Some(1)]));
-        assert_eq!(
-            analyze(crate::col_view::test::Fixture::all(&array).view())
-                .unwrap()
-                .values[0]
-                .count,
-            2
-        );
-    }
-}
+#[path = "values_tests.rs"]
+mod tests;

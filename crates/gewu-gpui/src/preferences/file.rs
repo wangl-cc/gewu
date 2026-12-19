@@ -1,0 +1,185 @@
+//! The settings file: preferences under stable names; missing or unknown values fall back to
+//! the defaults.
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use super::*;
+use crate::platform::storage::{StorageError, read_json, update_json_at};
+
+const FORMATS: &[(&str, FileType)] = &[
+    ("parquet", FileType::Parquet),
+    ("csv", FileType::Csv),
+    ("tsv", FileType::Tsv),
+    ("xlsx", FileType::Xlsx),
+];
+const CONTRAST: &[(&str, HighContrast)] = &[
+    ("system", HighContrast::System),
+    ("off", HighContrast::Off),
+    ("on", HighContrast::On),
+];
+const CODECS: &[(&str, ParquetCompression)] = &[
+    ("zstd", ParquetCompression::Zstd),
+    ("snappy", ParquetCompression::Snappy),
+    ("gzip", ParquetCompression::Gzip),
+    ("brotli", ParquetCompression::Brotli),
+    ("lz4", ParquetCompression::Lz4),
+    ("uncompressed", ParquetCompression::Uncompressed),
+];
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct SettingsFile {
+    light_theme: Option<String>,
+    dark_theme: Option<String>,
+    high_contrast: Option<String>,
+    font_size: Option<f32>,
+    row_height: Option<f32>,
+    show_row_numbers: Option<bool>,
+    row_number_base: Option<u64>,
+    copy_includes_headers: Option<bool>,
+    statistics_digits: Option<usize>,
+    remember_export_format: Option<bool>,
+    last_export_format: Option<String>,
+    parquet_compression: Option<String>,
+    show_inspector: Option<bool>,
+    skip_hide_warning: Option<bool>,
+    automatic_update_checks: Option<bool>,
+    automatic_update_download: Option<bool>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+fn decode_choice<T: Copy>(value: Option<&str>, items: &[(&str, T)], fallback: T) -> T {
+    value
+        .and_then(|name| items.iter().find(|(label, _)| *label == name))
+        .map_or(fallback, |(_, item)| *item)
+}
+
+fn encode_choice<T: PartialEq>(value: T, items: &[(&str, T)]) -> Option<String> {
+    items
+        .iter()
+        .find(|(_, item)| *item == value)
+        .map(|(label, _)| (*label).to_owned())
+}
+
+fn decode_theme(
+    value: Option<&str>,
+    choices: &[&'static Theme],
+    fallback: &'static Theme,
+) -> &'static Theme {
+    value
+        .and_then(|id| choices.iter().copied().find(|theme| theme.id == id))
+        .unwrap_or(fallback)
+}
+
+pub(super) fn load_from(path: &Path) -> Preferences {
+    decode(&read_json(path).ok().flatten().unwrap_or_default())
+}
+
+fn decode(file: &SettingsFile) -> Preferences {
+    let d = Preferences::default();
+    Preferences {
+        light_theme: decode_theme(file.light_theme.as_deref(), Theme::LIGHT, d.light_theme),
+        dark_theme: decode_theme(file.dark_theme.as_deref(), Theme::DARK, d.dark_theme),
+        high_contrast: decode_choice(file.high_contrast.as_deref(), CONTRAST, d.high_contrast),
+        font_size: file
+            .font_size
+            .filter(|v| v.is_finite())
+            .map_or(d.font_size, |v| v.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)),
+        row_height: file
+            .row_height
+            .filter(|v| ROW_HEIGHTS.contains(v))
+            .unwrap_or(d.row_height),
+        show_row_numbers: file.show_row_numbers.unwrap_or(d.show_row_numbers),
+        row_number_base: file.row_number_base.map_or(d.row_number_base, |v| v.min(1)),
+        copy_includes_headers: file
+            .copy_includes_headers
+            .unwrap_or(d.copy_includes_headers),
+        statistics_digits: file.statistics_digits.map_or(d.statistics_digits, |v| {
+            v.clamp(MIN_STATISTICS_DIGITS, MAX_STATISTICS_DIGITS)
+        }),
+        remember_export_format: file
+            .remember_export_format
+            .unwrap_or(d.remember_export_format),
+        last_export_format: decode_choice(
+            file.last_export_format.as_deref(),
+            FORMATS,
+            d.last_export_format,
+        ),
+        parquet_compression: decode_choice(
+            file.parquet_compression.as_deref(),
+            CODECS,
+            d.parquet_compression,
+        ),
+        show_inspector: file.show_inspector.unwrap_or(d.show_inspector),
+        skip_hide_warning: file.skip_hide_warning.unwrap_or(d.skip_hide_warning),
+        automatic_update_checks: file
+            .automatic_update_checks
+            .unwrap_or(d.automatic_update_checks),
+        automatic_update_download: file
+            .automatic_update_download
+            .unwrap_or(d.automatic_update_download),
+    }
+}
+
+pub(super) fn update_at(
+    path: &Path,
+    edit: impl FnOnce(&mut Preferences),
+) -> Result<Preferences, StorageError> {
+    let file = update_json_at(path, |path| {
+        let mut file: SettingsFile = read_json(path)?.unwrap_or_default();
+        let before = decode(&file);
+        let mut after = before;
+        edit(&mut after);
+        file.apply_changes(before, after);
+        Ok(file)
+    })?;
+    Ok(decode(&file))
+}
+
+impl SettingsFile {
+    // Preserve the original representation of unrelated settings, even when
+    // decoding used a fallback for an unknown theme or an out-of-range number.
+    fn apply_changes(&mut self, before: Preferences, after: Preferences) {
+        macro_rules! copy_changed {
+            ($($field:ident),+ $(,)?) => {
+                $(if before.$field != after.$field {
+                    self.$field = Some(after.$field);
+                })+
+            };
+        }
+        copy_changed!(
+            font_size,
+            row_height,
+            show_row_numbers,
+            row_number_base,
+            copy_includes_headers,
+            statistics_digits,
+            remember_export_format,
+            show_inspector,
+            skip_hide_warning,
+            automatic_update_checks,
+            automatic_update_download,
+        );
+        if before.light_theme != after.light_theme {
+            self.light_theme = Some(after.light_theme.id.to_owned());
+        }
+        if before.dark_theme != after.dark_theme {
+            self.dark_theme = Some(after.dark_theme.id.to_owned());
+        }
+        if before.high_contrast != after.high_contrast {
+            self.high_contrast = encode_choice(after.high_contrast, CONTRAST);
+        }
+        if before.last_export_format != after.last_export_format {
+            self.last_export_format = encode_choice(after.last_export_format, FORMATS);
+        }
+        if before.parquet_compression != after.parquet_compression {
+            self.parquet_compression = encode_choice(after.parquet_compression, CODECS);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "file_tests.rs"]
+mod tests;

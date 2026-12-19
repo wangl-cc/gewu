@@ -1,13 +1,18 @@
+//! The engine's error type, divided by the module whose operation failed. A module error
+//! may carry another module's error or a broken contract met inside its computation;
+//! converting into [`Error`] moves those to their own variant, so a failure has the same
+//! form whichever path found it. Only broken contracts are internal.
 use std::path::PathBuf;
 
 use thiserror::Error;
 
 use crate::{AnalysisError, ColumnError, ExportError, FileError, FilterError, FindError};
 
+/// The cause of an engine operation's failure.
+/// Column and filter errors keep their own variants even during analysis.
+/// I/O errors stay with the file or export operation that attempted the I/O.
 #[derive(Debug, Error)]
 pub enum Error {
-    #[error(transparent)]
-    Io(#[from] IoError),
     #[error(transparent)]
     File(FileError),
     #[error(transparent)]
@@ -22,15 +27,11 @@ pub enum Error {
     Export(ExportError),
     #[error(transparent)]
     Internal(#[from] InternalError),
-    /// The export was cancelled before destination commit.
-    #[error("cancelled")]
-    Cancelled,
 }
 
 impl From<FileError> for Error {
     fn from(error: FileError) -> Self {
         match error {
-            FileError::Io(error) => Self::Io(error),
             FileError::Internal(error) => Self::Internal(error),
             other => Self::File(other),
         }
@@ -69,6 +70,7 @@ impl From<FindError> for Error {
 impl From<AnalysisError> for Error {
     fn from(error: AnalysisError) -> Self {
         match error {
+            AnalysisError::Filter(error) => error.into(),
             AnalysisError::Column(error) => error.into(),
             AnalysisError::Internal(error) => Self::Internal(error),
             other => Self::Analysis(other),
@@ -79,8 +81,6 @@ impl From<AnalysisError> for Error {
 impl From<ExportError> for Error {
     fn from(error: ExportError) -> Self {
         match error {
-            ExportError::Io(error) => Self::Io(error),
-            ExportError::Cancelled => Self::Cancelled,
             ExportError::Internal(error) => Self::Internal(error),
             other => Self::Export(other),
         }
@@ -124,10 +124,8 @@ pub enum IoOperation {
 
 #[derive(Debug, Error)]
 pub enum InternalError {
-    #[error("Arrow error: {0}")]
-    Arrow(arrow::error::ArrowError),
     #[error(transparent)]
-    Codec(crate::CodecError),
+    Arrow(arrow::error::ArrowError),
     #[error("internal invariant violated: {0}")]
     Invariant(String),
 }

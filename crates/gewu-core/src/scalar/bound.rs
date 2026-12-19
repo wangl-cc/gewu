@@ -7,7 +7,7 @@ use std::{cmp::Ordering, sync::Arc};
 use arrow::{
     array::{ArrayRef, Int32Array, Int64Array},
     compute::cast,
-    datatypes::{i256, DataType},
+    datatypes::{DataType, i256},
 };
 use num_traits::ToPrimitive;
 
@@ -35,25 +35,28 @@ pub enum BoundError {
     Arrow(#[from] arrow::error::ArrowError),
 }
 
-/// A parsed endpoint for one column's logical type. Construct through [`Self::parse`]
-/// for text inputs or a native constructor for numerical controls. Bounds are
-/// not interchangeable between different units, scales, widths or time zones.
+/// An inclusive endpoint bound to one column's logical type. Convert a histogram endpoint
+/// to [`crate::RangeInput`] to use it in a filter. Different units, scales, widths and
+/// time zones are not interchangeable.
 /// Cloning shares immutable parsed state; it does not copy labels or digits.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Bound {
+pub struct Bound {
     inner: Arc<BoundData>,
 }
 
+// All constructors reject NaN, including for the approximate axis coordinate.
+impl Eq for Bound {}
+
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct BoundData {
-    pub(crate) data_type: DataType,
-    pub(crate) value: Value,
-    pub(crate) display: String,
-    pub(crate) axis: f64,
+struct BoundData {
+    data_type: DataType,
+    value: Value,
+    display: String,
+    axis: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Value {
+enum Value {
     Exact {
         literal: Literal,
         lower: Endpoint,
@@ -69,7 +72,7 @@ pub(crate) enum Value {
 }
 
 impl Bound {
-    pub(crate) fn new(inner: BoundData) -> Self {
+    fn new(inner: BoundData) -> Self {
         Self {
             inner: Arc::new(inner),
         }
@@ -80,25 +83,25 @@ impl Bound {
     /// Invalid inputs, NaN and unsupported types return an error.
     pub(crate) fn parse(data_type: &DataType, text: &str) -> Result<Self> {
         let text = text.trim();
-        if let Some(ticks) = text.strip_prefix('@') {
-            if matches!(
+        if let Some(ticks) = text.strip_prefix('@')
+            && matches!(
                 data_type,
                 DataType::Date32
                     | DataType::Date64
                     | DataType::Time32(_)
                     | DataType::Time64(_)
                     | DataType::Timestamp(..)
-            ) {
-                let value = ticks
-                    .parse::<i64>()
-                    .map_err(|_| invalid_text(data_type, text))?;
-                return Ok(Self::new(BoundData {
-                    data_type: data_type.clone(),
-                    value: Value::Temporal(value),
-                    display: text.into(),
-                    axis: value as f64,
-                }));
-            }
+            )
+        {
+            let value = ticks
+                .parse::<i64>()
+                .map_err(|_| invalid_text(data_type, text))?;
+            return Ok(Self::new(BoundData {
+                data_type: data_type.clone(),
+                value: Value::Temporal(value),
+                display: text.into(),
+                axis: value as f64,
+            }));
         }
         match data_type {
             DataType::Int8
@@ -283,8 +286,8 @@ impl Bound {
         )
     }
 
-    /// Lossless filter protocol text, independent of display formatting.
-    pub(crate) fn filter_text(&self) -> String {
+    /// Lossless filter input text, independent of display formatting.
+    pub fn filter_text(&self) -> String {
         match &self.inner.value {
             Value::Exact { literal, .. } => literal.filter_text(),
             Value::Float { .. } => self.inner.display.clone(),
@@ -293,13 +296,13 @@ impl Bound {
     }
 
     /// Label to restore in a text editor. It is not used to execute a filter.
-    pub(crate) fn display(&self) -> &str {
+    pub fn display(&self) -> &str {
         &self.inner.display
     }
 
     /// Approximate histogram coordinate. Adjacent large integer/decimal values
     /// can share this coordinate while remaining distinct filter endpoints.
-    pub(crate) fn axis_value(&self) -> f64 {
+    pub fn axis_value(&self) -> f64 {
         self.inner.axis
     }
 
@@ -467,7 +470,7 @@ pub(crate) fn rescale_coefficient(coefficient: i256, power: i16) -> (Endpoint, E
     (Endpoint::Finite(lower), Endpoint::Finite(upper))
 }
 
-pub(crate) fn compare(left: &Value, right: &Value) -> Ordering {
+fn compare(left: &Value, right: &Value) -> Ordering {
     match (left, right) {
         (Value::Exact { literal: left, .. }, Value::Exact { literal: right, .. }) => {
             left.compare(right)
@@ -552,62 +555,5 @@ fn format_decimal(coefficient: i256, scale: i8) -> String {
 }
 
 #[cfg(test)]
-mod projection_tests {
-    use arrow::datatypes::TimeUnit;
-
-    use super::*;
-
-    #[test]
-    fn parsed_coordinates_preserve_units_without_narrowing_input() {
-        for (data_type, text, coordinate) in [
-            (DataType::Int8, "1.2", 1.2),
-            (DataType::Int8, "128", 128.0),
-            (DataType::Float32, "0.1", 0.1),
-            (DataType::Date32, "1970-01-02", 1.0),
-            (DataType::Date32, "2024-01-02", 19724.0),
-            (DataType::Time32(TimeUnit::Millisecond), "00:00:00.001", 1.0),
-            (
-                DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
-                "1970-01-01T00:00:00.000001Z",
-                1.0,
-            ),
-            (
-                DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
-                "2024-01-01T10:00:00Z",
-                1704103200000000.0,
-            ),
-        ] {
-            assert_eq!(
-                Bound::parse(&data_type, text).unwrap().axis_value(),
-                coordinate
-            );
-        }
-    }
-
-    #[test]
-    fn adjacent_exact_endpoints_can_share_only_their_plot_coordinate() {
-        for (data_type, first, second) in [
-            (
-                DataType::UInt64,
-                (u64::MAX - 1).to_string(),
-                u64::MAX.to_string(),
-            ),
-            (
-                DataType::Decimal128(16, 0),
-                "9007199254740992".into(),
-                "9007199254740993".into(),
-            ),
-            (
-                DataType::Decimal256(16, 0),
-                "9007199254740992".into(),
-                "9007199254740993".into(),
-            ),
-        ] {
-            let first = Bound::parse(&data_type, &first).unwrap();
-            let second = Bound::parse(&data_type, &second).unwrap();
-            assert_eq!(first.axis_value(), second.axis_value());
-            assert_ne!(first.filter_text(), second.filter_text());
-            assert_eq!(first.compare(&second), Ordering::Less);
-        }
-    }
-}
+#[path = "bound_tests.rs"]
+mod tests;

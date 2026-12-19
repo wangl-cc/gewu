@@ -1,4 +1,7 @@
-#![cfg(all(feature = "parquet", feature = "csv"))]
+#![cfg(feature = "parquet")]
+
+#[path = "common/display.rs"]
+mod display;
 
 use std::{fs, sync::Arc};
 
@@ -14,7 +17,7 @@ use gewu_core::{
     ColumnFilter, ColumnId, ColumnSort, Error, ExportOptions, FileType, Filter, OrderedView,
     ParquetCompression,
 };
-use parquet::arrow::{arrow_reader::ParquetRecordBatchReaderBuilder, ArrowWriter};
+use parquet::arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder};
 use tempfile::TempDir;
 
 fn sample() -> (TempDir, Arc<gewu_core::Dataset>) {
@@ -154,11 +157,12 @@ fn flat_formats_reject_nested_columns_but_parquet_preserves_native_values() {
             })) if columns == [c2]
         ));
         assert!(!destination.exists());
-        assert!(doc
-            .export(&[c0], format)
-            .unwrap()
-            .write(&destination)
-            .is_ok());
+        assert!(
+            doc.export(&[c0], format)
+                .unwrap()
+                .write(&destination)
+                .is_ok()
+        );
     }
     let path = directory.path().join("native.parquet");
     doc.export(&[c0, c1, c2, c3], FileType::Parquet)
@@ -189,6 +193,7 @@ fn filtered(doc: &Arc<gewu_core::Dataset>) -> Arc<OrderedView> {
     .unwrap()
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn delimited_export_uses_snapshot_row_order_column_order_and_exact_values() {
     let (directory, doc) = sample();
@@ -246,12 +251,14 @@ fn parquet_roundtrip_preserves_types_nulls_and_captured_view() {
     let path = directory.path().join("result.parquet");
     export.write(&path).unwrap();
     let builder = ParquetRecordBatchReaderBuilder::try_new(fs::File::open(&path).unwrap()).unwrap();
-    assert!(builder
-        .metadata()
-        .row_groups()
-        .iter()
-        .flat_map(|group| group.columns())
-        .all(|column| { matches!(column.compression(), parquet::basic::Compression::ZSTD(_)) }));
+    assert!(
+        builder
+            .metadata()
+            .row_groups()
+            .iter()
+            .flat_map(|group| group.columns())
+            .all(|column| { matches!(column.compression(), parquet::basic::Compression::ZSTD(_)) })
+    );
     let mut reader = builder.build().unwrap();
     let batch = reader.next().unwrap().unwrap();
     assert_eq!(batch.num_rows(), 4);
@@ -307,17 +314,13 @@ fn parquet_export_honors_explicit_compression() {
     let reopened = gewu_core::Dataset::open(path)
         .map(std::sync::Arc::new)
         .unwrap();
-    let info = reopened.info();
-    let gewu_core::FileMetadata::Parquet { compression, .. } = &info.metadata else {
+    let gewu_core::FileMetadata::Parquet { compression, .. } = reopened.metadata() else {
         panic!("expected Parquet metadata");
     };
     assert_eq!(compression, &["SNAPPY"]);
     let reopened = reopened.unfiltered().unsorted();
     for column in [c0, c1] {
-        assert_eq!(
-            reopened.format_column(column, 0, 5).unwrap(),
-            doc.format_column(column, 0, 5).unwrap()
-        );
+        crate::display::assert_same_column(&reopened, column, &doc, column);
     }
 }
 
@@ -332,7 +335,10 @@ fn empty_results_keep_headers_and_parquet_schema() {
         }])
         .unwrap()
         .unsorted();
-    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet] {
+    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet]
+        .into_iter()
+        .filter(|format| format.is_enabled())
+    {
         let path = directory.path().join(format!("empty.{format:?}"));
         doc.export(&[c0], format).unwrap().write(&path).unwrap();
         if format == FileType::Parquet {
@@ -346,6 +352,7 @@ fn empty_results_keep_headers_and_parquet_schema() {
     }
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     let (_directory, doc) = sample();
@@ -375,6 +382,7 @@ fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     }
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_files() {
     let (directory, doc) = sample();
@@ -384,7 +392,10 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     fs::write(&path, "keep me").unwrap();
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     export.cancel();
-    assert!(matches!(export.write(&path), Err(Error::Cancelled)));
+    assert!(matches!(
+        export.write(&path),
+        Err(Error::Export(gewu_core::ExportError::Cancelled))
+    ));
     assert_eq!(fs::read_to_string(&path).unwrap(), "keep me");
     assert!(matches!(
         export.write(&path),
@@ -396,26 +407,31 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     assert!(matches!(
         export.write(&target_directory),
-        Err(Error::Io { .. })
+        Err(Error::Export(gewu_core::ExportError::Io(_)))
     ));
     assert!(target_directory.is_dir());
-    assert!(fs::read_dir(directory.path()).unwrap().all(|entry| !entry
-        .unwrap()
-        .file_name()
-        .to_string_lossy()
-        .starts_with(".gewu-export-")));
+    assert!(fs::read_dir(directory.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".gewu-export-")
+    }));
     // Successful export can replace a destination once, after all rows exist.
     let export = doc.export(&[c0], FileType::Csv).unwrap();
     export.write(&path).unwrap();
-    assert!(fs::read_to_string(&path)
-        .unwrap()
-        .starts_with("id\r\n3\r\n1\r\n"));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .starts_with("id\r\n3\r\n1\r\n")
+    );
     assert!(matches!(
         export.write(&path),
         Err(Error::Column(_) | Error::Export(_))
     ));
 }
 
+#[cfg(feature = "csv")]
 #[test]
 fn formatting_failure_does_not_publish_a_partial_file() {
     let directory = tempfile::tempdir().unwrap();
@@ -446,6 +462,40 @@ fn formatting_failure_does_not_publish_a_partial_file() {
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
 
+#[cfg(any(unix, windows))]
+#[test]
+fn export_protects_the_opened_file_after_rename_and_path_reuse() {
+    let (directory, dataset) = sample();
+    let source = dataset.path().to_owned();
+    let original = fs::read(&source).unwrap();
+    let moved = directory.path().join("moved.parquet");
+    let view = dataset.unfiltered().unsorted();
+    let export = || {
+        view.export(&[ColumnId::from_raw(0)], FileType::Parquet)
+            .unwrap()
+    };
+    let before = export();
+    fs::rename(&source, &moved).unwrap();
+    assert!(matches!(
+        before.write(&moved),
+        Err(Error::Export(
+            gewu_core::ExportError::SourceIsDestination { .. }
+        ))
+    ));
+    fs::write(&source, b"replacement").unwrap();
+    let after = export();
+    drop(view);
+    drop(dataset);
+    assert!(matches!(
+        after.write(&moved),
+        Err(Error::Export(
+            gewu_core::ExportError::SourceIsDestination { .. }
+        ))
+    ));
+    assert_eq!(fs::read(moved).unwrap(), original);
+    assert_eq!(fs::read(source).unwrap(), b"replacement");
+}
+
 #[test]
 fn source_file_and_aliases_cannot_be_overwritten() {
     let (directory, doc) = sample();
@@ -453,19 +503,22 @@ fn source_file_and_aliases_cannot_be_overwritten() {
     let c0 = ColumnId::from_raw(0);
     let source = directory.path().join("source.parquet");
     let original = fs::read(&source).unwrap();
-    let mut paths = vec![
+    let paths = [
         source.clone(),
         directory.path().join(".").join("source.parquet"),
+        #[cfg(any(unix, windows))]
+        {
+            let link = directory.path().join("别名 hard-link.parquet");
+            fs::hard_link(&source, &link).unwrap();
+            link
+        },
+        #[cfg(unix)]
+        {
+            let link = directory.path().join("link.parquet");
+            std::os::unix::fs::symlink(&source, &link).unwrap();
+            link
+        },
     ];
-    #[cfg(unix)]
-    {
-        let link = directory.path().join("link.parquet");
-        std::os::unix::fs::symlink(&source, &link).unwrap();
-        paths.push(link);
-        let hard_link = directory.path().join("hard-link.parquet");
-        fs::hard_link(&source, &hard_link).unwrap();
-        paths.push(hard_link);
-    }
     for path in paths {
         let export = doc.export(&[c0], FileType::Parquet).unwrap();
         assert!(matches!(
@@ -478,34 +531,7 @@ fn source_file_and_aliases_cannot_be_overwritten() {
     assert_eq!(fs::read(source).unwrap(), original);
 }
 
-#[test]
-fn analysis_distribution_includes_the_columns_own_filter() {
-    let (_directory, doc) = sample();
-    let c0 = ColumnId::from_raw(0);
-    let filters = [ColumnFilter {
-        column: c0,
-        filter: Filter::range(Some("2".into()), Some("4".into()), false),
-    }];
-    let view = doc.filter(&filters).unwrap();
-    let filter_histogram = view
-        .filter_distribution(c0, 8, gewu_core::AxisScale::Linear)
-        .map(|result| result.expect("histogram domain").histogram)
-        .unwrap();
-    let view_histogram = view
-        .distribution(c0, 8, gewu_core::AxisScale::Linear)
-        .unwrap();
-    // The editor's histogram ignores the column's own filter; analysis does not.
-    assert_eq!(filter_histogram.counts.iter().sum::<u64>(), 5);
-    assert_eq!(view_histogram.counts.iter().sum::<u64>(), 3);
-    let _other = doc.filter(&[]).unwrap();
-    assert_eq!(
-        view.distribution(c0, 8, gewu_core::AxisScale::Linear)
-            .unwrap()
-            .counts,
-        view_histogram.counts
-    );
-}
-
+#[cfg(feature = "csv")]
 #[test]
 fn nested_columns_can_be_written_as_their_display_text() {
     let batch = nested_sample();
@@ -515,7 +541,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
         nested_as_text: true,
         ..ExportOptions::default()
     };
-    let display = doc.format_column(c1, 0, 4).unwrap();
+    let mut display = doc.reader(c1).unwrap();
     let text = doc
         .export(&[c0, c1], FileType::Tsv)
         .unwrap()
@@ -523,7 +549,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
         .unwrap();
     let text = String::from_utf8(text).unwrap();
     // The nested column carries the same text the table shows.
-    let first = display.cell(0).unwrap();
+    let first = display.text(gewu_core::ViewRow(0)).unwrap().unwrap();
     assert!(text.contains(&first.replace('"', "\"\"")) || text.contains(first));
     let path = directory.path().join("nested.csv");
     doc.export(&[c0, c1], FileType::Csv)
@@ -533,6 +559,7 @@ fn nested_columns_can_be_written_as_their_display_text() {
     assert!(fs::read_to_string(&path).unwrap().lines().count() > 1);
 }
 
+#[cfg(feature = "csv")]
 #[test]
 #[expect(
     clippy::single_range_in_vec_init,
@@ -557,6 +584,15 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
         String::from_utf8(text).unwrap(),
         "id\r\n1\r\n2\r\n9007199254740993\r\n"
     );
+    let repeated = ordered
+        .export_rows(&[3..5, 0..2, 1..2, 0..0, 6..u64::MAX], &[id], FileType::Tsv)
+        .unwrap();
+    assert_eq!(repeated.progress().total_rows, 5);
+    let text = repeated
+        .write_to_memory(&ExportOptions::default(), 1024)
+        .unwrap();
+    assert_eq!(text, b"id\r\n4\r\n9007199254740993\r\n1\r\n2\r\n2\r\n");
+    assert_eq!(repeated.progress().rows_written, 5);
     let headless = ordered
         .export_rows(&[1..2], &[id], FileType::Tsv)
         .unwrap()
@@ -579,29 +615,80 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
             limit: 8
         }))
     ));
-    assert!(ordered
-        .export(&[id], FileType::Parquet)
-        .unwrap()
-        .write_to_memory(&ExportOptions::default(), 1024)
-        .is_err());
+    assert!(
+        ordered
+            .export(&[id], FileType::Parquet)
+            .unwrap()
+            .write_to_memory(&ExportOptions::default(), 1024)
+            .is_err()
+    );
 }
 
+#[cfg(feature = "xlsx")]
 #[test]
-fn ordered_views_lend_their_source_rows() {
-    let (_directory, doc) = sample();
-    assert_eq!(
-        doc.unfiltered().unsorted().row_ids(),
-        gewu_core::SourceRows::All(5)
-    );
-    let sorted = doc
-        .unfiltered()
-        .sort(&[ColumnSort {
-            column: ColumnId::from_raw(0),
-            descending: true,
-        }])
+fn xlsx_cell_types_follow_logical_values_across_parquet_encodings() {
+    use arrow::{
+        array::{DictionaryArray, Int32Array},
+        datatypes::Int32Type,
+    };
+    use calamine::{Data, Reader, Xlsx};
+
+    let encoded = |values: ArrayRef| -> ArrayRef {
+        let keys = Int32Array::from(vec![Some(1), None, Some(0), Some(2)]);
+        Arc::new(DictionaryArray::<Int32Type>::try_new(keys, values).unwrap())
+    };
+    let batch = RecordBatch::try_from_iter(vec![
+        (
+            "integer",
+            Arc::new(Int64Array::from(vec![
+                Some(17),
+                None,
+                Some(32),
+                Some(i64::MAX),
+            ])) as ArrayRef,
+        ),
+        (
+            "dict_i",
+            encoded(Arc::new(Int64Array::from(vec![32, 17, i64::MAX]))),
+        ),
+        (
+            "float",
+            Arc::new(Float64Array::from(vec![
+                Some(1.25),
+                None,
+                Some(2.5),
+                Some(f64::INFINITY),
+            ])) as ArrayRef,
+        ),
+        (
+            "dict_f",
+            encoded(Arc::new(Float64Array::from(vec![2.5, 1.25, f64::INFINITY]))),
+        ),
+    ])
+    .unwrap();
+    let (dir, view) = document_from_batch(&batch);
+    let path = dir.path().join("values.xlsx");
+    view.export(&[0, 1, 2, 3].map(ColumnId::from_raw), FileType::Xlsx)
+        .unwrap()
+        .write(&path)
         .unwrap();
-    assert_eq!(
-        sorted.row_ids(),
-        gewu_core::SourceRows::Selected(&[4, 2, 0, 3, 1])
-    );
+    let mut workbook = Xlsx::new(fs::File::open(path).unwrap()).unwrap();
+    let sheet = workbook.worksheet_range_at(0).unwrap().unwrap();
+    for (i, (integer, float)) in [
+        (Data::Float(17.), Data::Float(1.25)),
+        (Data::Empty, Data::Empty),
+        (Data::Float(32.), Data::Float(2.5)),
+        (
+            Data::String(i64::MAX.to_string()),
+            Data::String("inf".into()),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for column in [0, 1] {
+            assert_eq!(sheet.get((i + 1, column)), Some(&integer));
+            assert_eq!(sheet.get((i + 1, column + 2)), Some(&float));
+        }
+    }
 }

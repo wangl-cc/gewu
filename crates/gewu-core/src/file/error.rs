@@ -1,3 +1,4 @@
+//! Errors of reading and writing files, and of the codecs behind them.
 use arrow::datatypes::DataType;
 use thiserror::Error;
 
@@ -42,19 +43,6 @@ pub enum FileError {
     Internal(#[from] InternalError),
 }
 
-impl FileError {
-    pub(crate) fn decode(format: crate::FileType, error: Self) -> Self {
-        match error {
-            Self::Internal(InternalError::Arrow(source)) => Self::Decode {
-                format,
-                source: CodecError::Arrow(source),
-            },
-            Self::Internal(InternalError::Codec(source)) => Self::Decode { format, source },
-            other => other,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileOperation {
     SheetListing,
@@ -97,87 +85,117 @@ pub enum ExportError {
     Internal(#[from] InternalError),
 }
 
-impl ExportError {
-    pub(crate) fn encode(format: crate::FileType, error: Self) -> Self {
-        match error {
-            Self::Internal(InternalError::Arrow(source)) => Self::Encode {
-                format,
-                source: CodecError::Arrow(source),
-            },
-            Self::Internal(InternalError::Codec(source)) => Self::Encode { format, source },
-            other => other,
+/// The library failure behind [`FileError::Decode`] or [`ExportError::Encode`].
+#[derive(Debug, Error)]
+pub enum CodecError {
+    #[error(transparent)]
+    Arrow(arrow::error::ArrowError),
+    #[cfg(feature = "csv")]
+    #[error(transparent)]
+    Csv(csv::Error),
+    #[cfg(feature = "parquet")]
+    #[error(transparent)]
+    Parquet(parquet::errors::ParquetError),
+    #[cfg(feature = "xlsx")]
+    #[error(transparent)]
+    XlsxRead(calamine::XlsxError),
+    #[cfg(feature = "xlsx")]
+    #[error(transparent)]
+    XlsxWrite(rust_xlsxwriter::XlsxError),
+}
+
+/// A failure inside a format reader. A codec failure has no format of its own, so the
+/// reader's caller attaches one with [`Self::with_format`]; the type keeps a codec failure
+/// from reaching callers as anything but [`FileError::Decode`].
+#[derive(Debug)]
+pub(super) enum ReadError {
+    Codec(CodecError),
+    File(FileError),
+}
+
+impl ReadError {
+    pub(super) fn with_format(self, format: crate::FileType) -> FileError {
+        match self {
+            Self::Codec(source) => FileError::Decode { format, source },
+            Self::File(error) => error,
         }
     }
 }
 
-#[derive(Debug, Error)]
-pub enum CodecError {
-    #[error("Arrow error: {0}")]
-    Arrow(arrow::error::ArrowError),
-    #[cfg(feature = "csv")]
-    #[error("CSV/TSV error: {0}")]
-    Csv(csv::Error),
-    #[cfg(feature = "parquet")]
-    #[error("Parquet error: {0}")]
-    Parquet(parquet::errors::ParquetError),
-    #[cfg(feature = "xlsx")]
-    #[error("XLSX read error: {0}")]
-    XlsxRead(calamine::XlsxError),
-    #[cfg(feature = "xlsx")]
-    #[error("XLSX write error: {0}")]
-    XlsxWrite(rust_xlsxwriter::XlsxError),
+/// A failure inside a format writer; [`Self::with_format`] makes a codec failure
+/// [`ExportError::Encode`].
+#[derive(Debug)]
+pub(super) enum WriteError {
+    Codec(CodecError),
+    Export(ExportError),
 }
 
-impl From<arrow::error::ArrowError> for FileError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
+impl WriteError {
+    pub(super) fn with_format(self, format: crate::FileType) -> ExportError {
+        match self {
+            Self::Codec(source) => ExportError::Encode { format, source },
+            Self::Export(error) => error,
+        }
     }
 }
 
-impl From<arrow::error::ArrowError> for ExportError {
+macro_rules! adapter_error_from {
+    ($adapter:ident, $wrapped:ident: $($source:ty),*) => {
+        $(impl From<$source> for $adapter {
+            fn from(source: $source) -> Self {
+                Self::$wrapped(source.into())
+            }
+        })*
+    };
+}
+
+adapter_error_from!(ReadError, File: FileError, IoError);
+adapter_error_from!(WriteError, Export: ExportError, IoError, InternalError);
+adapter_error_from!(ReadError, Codec: arrow::error::ArrowError);
+adapter_error_from!(WriteError, Codec: arrow::error::ArrowError);
+#[cfg(feature = "csv")]
+adapter_error_from!(ReadError, Codec: csv::Error);
+#[cfg(feature = "csv")]
+adapter_error_from!(WriteError, Codec: csv::Error);
+#[cfg(feature = "parquet")]
+adapter_error_from!(ReadError, Codec: parquet::errors::ParquetError);
+#[cfg(feature = "parquet")]
+adapter_error_from!(WriteError, Codec: parquet::errors::ParquetError);
+#[cfg(feature = "xlsx")]
+adapter_error_from!(ReadError, Codec: calamine::XlsxError);
+#[cfg(feature = "xlsx")]
+adapter_error_from!(WriteError, Codec: rust_xlsxwriter::XlsxError);
+
+impl From<arrow::error::ArrowError> for CodecError {
     fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
+        Self::Arrow(source)
     }
 }
 
 #[cfg(feature = "csv")]
-impl From<csv::Error> for FileError {
+impl From<csv::Error> for CodecError {
     fn from(source: csv::Error) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::Csv(source)))
-    }
-}
-
-#[cfg(feature = "csv")]
-impl From<csv::Error> for ExportError {
-    fn from(source: csv::Error) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::Csv(source)))
+        Self::Csv(source)
     }
 }
 
 #[cfg(feature = "parquet")]
-impl From<parquet::errors::ParquetError> for FileError {
+impl From<parquet::errors::ParquetError> for CodecError {
     fn from(source: parquet::errors::ParquetError) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::Parquet(source)))
-    }
-}
-
-#[cfg(feature = "parquet")]
-impl From<parquet::errors::ParquetError> for ExportError {
-    fn from(source: parquet::errors::ParquetError) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::Parquet(source)))
+        Self::Parquet(source)
     }
 }
 
 #[cfg(feature = "xlsx")]
-impl From<calamine::XlsxError> for FileError {
+impl From<calamine::XlsxError> for CodecError {
     fn from(source: calamine::XlsxError) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::XlsxRead(source)))
+        Self::XlsxRead(source)
     }
 }
 
 #[cfg(feature = "xlsx")]
-impl From<rust_xlsxwriter::XlsxError> for ExportError {
+impl From<rust_xlsxwriter::XlsxError> for CodecError {
     fn from(source: rust_xlsxwriter::XlsxError) -> Self {
-        Self::Internal(InternalError::Codec(CodecError::XlsxWrite(source)))
+        Self::XlsxWrite(source)
     }
 }

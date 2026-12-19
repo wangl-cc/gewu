@@ -2,7 +2,7 @@
 
 pub mod filter;
 
-pub use filter::{Filter, FilterCondition, TextMatch};
+pub use filter::{Filter, FilterCondition, RangeInput, TextMatch};
 
 use crate::ColumnId;
 

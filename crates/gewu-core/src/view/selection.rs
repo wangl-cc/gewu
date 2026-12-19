@@ -1,64 +1,101 @@
-//! Filter membership as packed selection bitmaps.
-//!
-//! A filtered view keeps one bitmap per filter condition over all source rows, plus their
-//! intersection. Row IDs are materialized once from the intersection for display order and
-//! row-addressed consumers; facets and selection-aware scans combine bitmaps instead of
-//! re-running predicates.
+//! Filtered views own the condition bitmaps. Editors borrow them to compute membership.
 
 use std::sync::Arc;
 
 use arrow::buffer::BooleanBuffer;
 
-use crate::ColumnId;
+use super::FilteredView;
+use crate::{ColumnId, Dataset, Result, row_ids::RowIds};
 
-/// Bitmaps of the filter conditions applied to one view. Cheap to clone.
-#[derive(Clone, Default)]
-pub(crate) struct FilterSelection {
-    /// One bitmap per filtered column, each over every source row.
-    conditions: Arc<[(ColumnId, BooleanBuffer)]>,
-    /// Intersection of `conditions`. `None` selects every row.
-    mask: Option<BooleanBuffer>,
-}
-
-impl FilterSelection {
-    pub(crate) fn new(conditions: Vec<(ColumnId, BooleanBuffer)>) -> Self {
-        let mask = intersect(conditions.iter().map(|(_, bits)| bits));
-        Self {
-            conditions: conditions.into(),
+impl FilteredView {
+    pub(crate) fn from_conditions(
+        dataset: Arc<Dataset>,
+        conditions: Vec<(ColumnId, BooleanBuffer)>,
+    ) -> Arc<Self> {
+        let mut rows = RowIds::All(dataset.n_rows());
+        let mut mask = None;
+        if let Some(bits) = intersect(conditions.iter()) {
+            let count = bits.count_set_bits();
+            if count != dataset.n_rows() {
+                let mut ids = Vec::with_capacity(count);
+                ids.extend(bits.set_indices_u32());
+                rows = RowIds::Selected(ids.into());
+                mask = Some(bits);
+            }
+        }
+        Arc::new(Self {
+            dataset,
+            rows,
+            conditions,
             mask,
+        })
+    }
+
+    /// Derive a view of the source rows matching all filters in this snapshot
+    /// except the one on `column`. The result may include rows absent from `self`.
+    /// Returns the same view if `column` has no filter. Calling `facet` on the
+    /// derived view removes another filter without restoring the first.
+    ///
+    /// This can allocate a row index for the result. For a filter editor use
+    /// [`Self::filter_choices`] or [`Self::filter_distribution`] to scan the masks directly.
+    pub fn facet(self: &Arc<Self>, column: ColumnId) -> Result<Arc<Self>> {
+        self.dataset.column(column)?;
+        let Some(others) = self.excluding(column) else {
+            return Ok(self.clone());
+        };
+        Ok(Self::from_conditions(
+            self.dataset.clone(),
+            others.cloned().collect(),
+        ))
+    }
+
+    /// Editors only need membership, so skip building a view and its row IDs.
+    pub(super) fn facet_mask(&self, column: ColumnId) -> Option<BooleanBuffer> {
+        match self.excluding(column) {
+            Some(others) => intersect(others),
+            None => self.mask.clone(),
         }
     }
 
-    /// Rows passing every condition, or `None` for all rows.
-    pub(crate) fn mask(&self) -> Option<&BooleanBuffer> {
-        self.mask.as_ref()
-    }
-
-    pub(crate) fn constrains(&self, column: ColumnId) -> bool {
-        self.conditions.iter().any(|(c, _)| *c == column)
-    }
-
-    /// The selection without `column`'s condition: the rows a filter editor
-    /// for `column` chooses from.
-    pub(crate) fn without(&self, column: ColumnId) -> Self {
-        Self::new(
-            self.conditions
-                .iter()
-                .filter(|(c, _)| *c != column)
-                .cloned()
-                .collect(),
-        )
-    }
-
-    /// Source row IDs of the selected rows, in source order.
-    pub(crate) fn row_ids(mask: &BooleanBuffer) -> Vec<u32> {
-        let mut rows = Vec::with_capacity(mask.count_set_bits());
-        rows.extend(mask.set_indices_u32());
-        rows
+    /// Each filtered column occurs once. None means the current selection already applies.
+    fn excluding(
+        &self,
+        column: ColumnId,
+    ) -> Option<impl Iterator<Item = &(ColumnId, BooleanBuffer)>> {
+        let i = self.conditions.iter().position(|(id, _)| *id == column)?;
+        Some(self.conditions[..i].iter().chain(&self.conditions[i + 1..]))
     }
 }
 
-fn intersect<'a>(mut bitmaps: impl Iterator<Item = &'a BooleanBuffer>) -> Option<BooleanBuffer> {
-    let first = bitmaps.next()?.clone();
-    Some(bitmaps.fold(first, |acc, bits| &acc & bits))
+fn intersect<'a>(
+    conditions: impl Iterator<Item = &'a (ColumnId, BooleanBuffer)>,
+) -> Option<BooleanBuffer> {
+    let mut masks = conditions.map(|(_, bits)| bits);
+    let first = masks.next()?.clone();
+    Some(masks.fold(first, |acc, bits| &acc & bits))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{ColumnFilter, Filter, row_ids::RowIds};
+
+    #[test]
+    fn all_passing_conditions_preserve_facets_without_materializing_row_ids() {
+        let data = crate::dataset::fixture::sample();
+        let id = data.column_id("id").unwrap();
+        let selected = data
+            .filter(&[ColumnFilter {
+                column: id,
+                filter: Filter::NotNull,
+            }])
+            .unwrap();
+        assert!(matches!(selected.rows, RowIds::All(6)));
+        assert!(!std::sync::Arc::ptr_eq(
+            &selected,
+            &selected.facet(id).unwrap()
+        ));
+        let ordered = selected.unsorted();
+        assert!(std::sync::Arc::ptr_eq(ordered.filtered(), &selected));
+        assert!(std::sync::Arc::ptr_eq(ordered.filtered().dataset(), &data));
+    }
 }

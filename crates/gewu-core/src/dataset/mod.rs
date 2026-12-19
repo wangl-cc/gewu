@@ -1,36 +1,35 @@
 //! Immutable tabular data, column schema and dataset metadata.
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{path::Path, sync::Arc};
 
 use arrow::datatypes::SchemaRef;
 
-use crate::{column::Column, file, ColumnId, FileMetadata, FileType, OpenOptions, Result};
+use crate::{
+    ColumnId, ColumnInfo, FileError, FileMetadata, FileType, IoError, IoOperation, OpenOptions,
+    Result, column::Column, file,
+};
 
 mod filter;
-mod info;
 
-pub use info::DatasetInfo;
-
-/// An immutable tabular dataset loaded into memory.
+/// An immutable table loaded into memory, with column caches shared by its views.
+/// Each open decodes a new table, or the selected worksheet for XLSX.
+/// Tables larger than [`u32::MAX`] rows fail with [`FileError::DatasetRows`].
 pub struct Dataset {
-    pub(crate) source_path: PathBuf,
-    pub(crate) schema: SchemaRef,
-    pub(crate) columns: Vec<Column>,
-    pub(crate) n_rows: usize,
-    pub(crate) file_size: u64,
-    pub(crate) format: FileType,
-    pub(crate) metadata: FileMetadata,
+    pub(crate) source: Arc<file::Source>,
+    schema: SchemaRef,
+    columns: Vec<Column>,
+    n_rows: usize,
+    format: FileType,
+    metadata: FileMetadata,
 }
 
 impl Dataset {
     /// A full-data unfiltered view. Existing views remain valid independently of this handle.
     pub fn unfiltered(self: &Arc<Self>) -> Arc<crate::FilteredView> {
-        crate::FilteredView::all(self.clone())
+        crate::FilteredView::from_conditions(self.clone(), Vec::new())
     }
 
+    /// Read nested field metadata from the schema without scanning rows.
     pub fn column_structure(&self, column: ColumnId) -> Result<Vec<crate::AnalysisField>> {
         Ok(crate::stats::analysis::structure(
             self.column(column)?.array().data_type(),
@@ -48,19 +47,27 @@ impl Dataset {
         let path = path.as_ref();
         let source_path = path
             .canonicalize()
-            .map_err(|error| crate::IoError::new(crate::IoOperation::Canonicalize, path, error))?;
-        let file_size = std::fs::metadata(path)
-            .map_err(|error| crate::IoError::new(crate::IoOperation::ReadMetadata, path, error))?
-            .len();
-        let (format, loaded) = file::read(path, options)?;
+            .map_err(|error| FileError::Io(IoError::new(IoOperation::Canonicalize, path, error)))?;
+        let file = std::fs::File::open(&source_path)
+            .map_err(|error| FileError::Io(IoError::new(IoOperation::Open, path, error)))?;
+        let source = file::Source::capture(source_path, &file).map_err(FileError::Io)?;
+        let (format, loaded) = file::read(path, file, options)?;
+        Self::from_loaded(source, format, loaded)
+    }
+
+    fn from_loaded(
+        source: file::Source,
+        format: FileType,
+        loaded: file::LoadedFile,
+    ) -> Result<Self> {
         let batch = loaded.batch;
         let schema = batch.schema();
 
         let n_rows = batch.num_rows();
-        if n_rows > u32::MAX as usize {
+        if n_rows > crate::row_ids::MAX_ROWS {
             return Err(crate::FileError::DatasetRows {
                 actual: n_rows as u64,
-                limit: u32::MAX as u64,
+                limit: crate::row_ids::MAX_ROWS as u64,
             }
             .into());
         }
@@ -73,11 +80,10 @@ impl Dataset {
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(Self {
-            source_path,
+            source: Arc::new(source),
             schema,
             columns,
             n_rows,
-            file_size,
             format,
             metadata: loaded.metadata,
         })
@@ -91,23 +97,35 @@ impl Dataset {
         self.n_rows
     }
 
-    pub fn info(&self) -> DatasetInfo {
-        DatasetInfo {
-            path: self.source_path.display().to_string(),
-            row_count: self.n_rows as u64,
-            columns: self
-                .columns
-                .iter()
-                .enumerate()
-                .map(|(i, col)| col.info(ColumnId::new(i as u32)))
-                .collect(),
-            file_size: self.file_size,
-            format: self.format,
-            metadata: self.metadata.clone(),
-        }
+    /// Canonical source path, preserving the platform's native path representation.
+    pub fn path(&self) -> &Path {
+        &self.source.path
     }
 
-    /// Identifier of the column with this name.
+    pub fn format(&self) -> FileType {
+        self.format
+    }
+
+    pub fn metadata(&self) -> &FileMetadata {
+        &self.metadata
+    }
+
+    /// Size of the file in bytes when opened.
+    pub fn file_size(&self) -> u64 {
+        self.source.size
+    }
+
+    /// Metadata and capabilities of every column in schema order, read without scanning rows.
+    pub fn column_infos(&self) -> Vec<ColumnInfo> {
+        self.schema
+            .fields()
+            .iter()
+            .enumerate()
+            .map(|(i, field)| ColumnInfo::from_field(ColumnId::new(i as u32), field))
+            .collect()
+    }
+
+    /// First column in schema order with this exact name, or `None` if absent.
     pub fn column_id(&self, name: &str) -> Option<ColumnId> {
         self.schema
             .fields()
@@ -125,3 +143,14 @@ impl Dataset {
             })
     }
 }
+
+#[cfg(test)]
+#[path = "dataset_fixture.rs"]
+pub(crate) mod fixture;
+
+#[cfg(test)]
+mod filter_nulls_tests;
+#[cfg(test)]
+mod filter_spec_tests;
+#[cfg(test)]
+mod query_tests;

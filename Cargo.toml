@@ -1,19 +1,49 @@
 [workspace]
 resolver = "2"
-members = ["crates/gewu-core", "crates/gewu-uniffi", "tools/data-gen"]
+members = [
+    "crates/gewu-app",
+    "crates/gewu-build-info",
+    "crates/gewu-core",
+    "crates/gewu-gpui",
+    "crates/gewu-update",
+    "tools/data-gen",
+    "tools/ui-capture",
+]
+
+default-members = ["crates/gewu-gpui"]
 
 [workspace.package]
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/wangl-cc/gewu"
 
 [workspace.dependencies]
-arrow = { version = "60", default-features = false, features = ["chrono-tz"] }
-parquet = { version = "60", default-features = false, features = ["arrow", "snap", "zstd", "lz4", "flate2-zlib-rs", "brotli", "simdutf8"] }
-thiserror = "2"
-chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+gewu-build-info = { path = "crates/gewu-build-info" }
 gewu-core = { path = "crates/gewu-core" }
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["component", "x11"] }
+
+arrow = { version = "60", default-features = false, features = ["chrono-tz"] }
+arrow-array = "60"
+arrow-schema = "60"
+parquet = { version = "60.2", default-features = false, features = ["arrow", "zstd"] }
+
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+same-file = "1"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+windows-sys = "0.61"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+todo = "deny"
+dbg_macro = "deny"
+self_named_module_files = "warn"
 
 [profile.release]
 opt-level = 3

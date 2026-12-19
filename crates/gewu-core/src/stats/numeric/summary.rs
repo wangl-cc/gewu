@@ -1,8 +1,12 @@
 //! Native extrema and moments, with scalar conversion for mean and variance.
 
-use arrow::{array::PrimitiveArray, datatypes::ArrowPrimitiveType};
+use arrow::{
+    array::PrimitiveArray,
+    datatypes::{ArrowPrimitiveType, DecimalType, i256},
+};
+use num_traits::ToPrimitive;
 
-use super::{IntegerColumn, RealColumn, RealType};
+use super::{DecimalColumn, FloatColumn, IntegerColumn};
 use crate::col_view::Selection;
 
 impl<'a, T: ArrowPrimitiveType> IntegerColumn<'a, T>
@@ -10,13 +14,81 @@ where
     T::Native: Into<i128>,
 {
     pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
-        summarize(self.0, selection, |v| v.into() as f64)
+        // Variance is translation invariant. Subtract before converting a
+        // cluster of large integers to preserve small differences. Accumulate
+        // the original values in i128 for the mean to avoid cancellation.
+        let mut origin = None;
+        let mut sum = 0_i128;
+        let mut summary = summarize(self.0, selection, |v| {
+            let value = v.into();
+            sum += value;
+            (value - *origin.get_or_insert(value)) as f64
+        });
+        summary.mean = origin.map(|_| sum as f64 / summary.count as f64);
+        summary
     }
 }
 
-impl<'a, T: RealType> RealColumn<'a, T> {
+impl<T: ArrowPrimitiveType> FloatColumn<'_, T>
+where
+    T::Native: Into<f64>,
+{
     pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
-        summarize(self.array, selection, |v| T::as_float(v, self.scale))
+        summarize(self.0, selection, Into::into)
+    }
+}
+
+impl<T: DecimalType> DecimalColumn<'_, T>
+where
+    T::Native: Into<i256>,
+{
+    pub(super) fn summarize(self, selection: &Selection<'_>) -> NumericSummary {
+        let mut origin = None;
+        let mut sum = DecimalSum::default();
+        let mut summary = summarize(self.array, selection, |v| {
+            let coefficient = v.into();
+            sum.add(coefficient);
+            // Even opposite 76-digit coefficients have a difference that fits
+            // in i256. Only out-of-precision data can exceed that span, and
+            // then the signs differ so floating subtraction cannot cancel.
+            let first = *origin.get_or_insert(coefficient);
+            match coefficient.checked_sub(first) {
+                Some(delta) => as_float(delta),
+                None => as_float(coefficient) - as_float(first),
+            }
+        });
+        let divisor = 10_f64.powi(i32::from(self.scale));
+        summary.mean = origin.map(|_| sum.value() / summary.count as f64 / divisor);
+        summary.std_dev = summary.std_dev.map(|deviation| deviation / divisor);
+        summary
+    }
+}
+
+fn as_float(value: i256) -> f64 {
+    value
+        .to_f64()
+        .expect("decimal coefficients fit in f64's exponent range")
+}
+
+/// Exact sum of at most usize::MAX coefficients. The signed low part plus
+/// `carry * 2^256` preserves cancellation even after a subtotal exceeds i256.
+#[derive(Default)]
+struct DecimalSum {
+    low: i256,
+    carry: i64,
+}
+
+impl DecimalSum {
+    fn add(&mut self, value: i256) {
+        let (low, overflow) = self.low.overflowing_add(value);
+        self.low = low;
+        if overflow {
+            self.carry += if value < i256::ZERO { -1 } else { 1 };
+        }
+    }
+
+    fn value(&self) -> f64 {
+        self.carry as f64 * 2_f64.powi(256) + as_float(self.low)
     }
 }
 
@@ -24,6 +96,7 @@ impl<'a, T: RealType> RealColumn<'a, T> {
 /// policies.
 #[derive(Default)]
 pub(super) struct NumericSummary {
+    count: u64,
     pub mean: Option<f64>,
     pub std_dev: Option<f64>,
     pub nan_count: u64,
@@ -35,15 +108,15 @@ pub(super) struct NumericSummary {
 fn summarize<T, F>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
-    as_float: F,
+    mut as_float: F,
 ) -> NumericSummary
 where
     T: ArrowPrimitiveType,
-    F: Fn(T::Native) -> f64,
+    F: FnMut(T::Native) -> f64,
 {
     let mut summary = NumericSummary::default();
     let mut infinite_count = 0;
-    let (mut n, mut mean, mut m2) = (0u64, 0.0, 0.0);
+    let (mut mean, mut residual, mut m2) = (0.0, 0.0, 0.0);
     let mut scale = f64::MIN_POSITIVE;
     // (value, row) of the smallest and largest so far.
     let mut min: Option<(T::Native, usize)> = None;
@@ -55,23 +128,29 @@ where
             return;
         }
         infinite_count += u64::from(value.is_infinite());
-        // Welford in power-of-two units keeps differences and squared differences
-        // bounded, without rounding away low bits of large, nearby values. Use
-        // the smallest normal scale for subnormals; never normalize by infinity.
+        // Keep differences and squares bounded in power-of-two units.
+        // Use the smallest normal scale for subnormals.
         if value.is_finite() {
             let next_scale = f64::from_bits(value.to_bits() & 0x7ff0_0000_0000_0000);
             if next_scale > scale {
                 let ratio = scale / next_scale;
                 mean *= ratio;
+                residual *= ratio;
                 m2 = (m2 * ratio) * ratio;
                 scale = next_scale;
             }
         }
         let value = value / scale;
-        n += 1;
-        let delta = value - mean;
-        mean += delta / n as f64;
-        m2 += delta * (value - mean);
+        summary.count += 1;
+        // Welford needs both distances to the running mean, which can lie
+        // between adjacent floats. Carry the part of each update lost to
+        // rounding and include it in both distances.
+        let delta = (value - mean) - residual;
+        let step = delta / summary.count as f64 + residual;
+        let next = mean + step;
+        residual = step - (next - mean);
+        mean = next;
+        m2 += delta * ((value - mean) - residual);
         if min.is_none_or(|(min, _)| native < min) {
             min = Some((native, row));
         }
@@ -79,6 +158,7 @@ where
             max = Some((native, row));
         }
     });
+    let n = summary.count;
     if n > 0 {
         summary.mean = Some(mean * scale);
         summary.std_dev = Some(if n > 1 {
@@ -98,59 +178,5 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-    use arrow::array::Float64Array;
-
-    use super::*;
-
-    fn summary(values: &[f64]) -> NumericSummary {
-        let array = Float64Array::from(values.to_vec());
-        RealColumn::new(&array).summarize(&Selection::Range(0..values.len()))
-    }
-
-    #[test]
-    fn moments_preserve_representable_results_across_float_scales() {
-        let large = 2.0f64.powi(1000);
-        let ulp = 2.0f64.powi(948);
-        let tiny = f64::from_bits(1);
-        for (values, mean, deviation) in [
-            (vec![1e308, -1e308], 0.0, 1e308 * 2.0f64.sqrt()),
-            (vec![1e200, -1e200], 0.0, 1e200 * 2.0f64.sqrt()),
-            (vec![0.0, 1e200, -1e200], 0.0, 1e200),
-            (
-                vec![large, large + 4.0 * ulp],
-                large + 2.0 * ulp,
-                2.0f64.sqrt() * 2.0 * ulp,
-            ),
-            (vec![f64::MAX, f64::MAX], f64::MAX, 0.0),
-            (vec![tiny, 3.0 * tiny], 2.0 * tiny, tiny),
-        ] {
-            let result = summary(&values);
-            assert_eq!(result.mean, Some(mean), "{values:?}");
-            let actual = result.std_dev.unwrap();
-            assert!(actual.is_finite(), "{values:?}: {actual}");
-            assert!(
-                (actual - deviation).abs() <= deviation * 1e-14,
-                "{values:?}: {actual} != {deviation}"
-            );
-        }
-    }
-
-    #[test]
-    fn moments_keep_nan_exclusion_and_infinity_propagation() {
-        let result = summary(&[1.0, f64::NAN, 3.0]);
-        assert_eq!((result.nan_count, result.mean), (1, Some(2.0)));
-        assert_eq!(result.std_dev, Some(2.0f64.sqrt()));
-        let result = summary(&[f64::INFINITY]);
-        assert_eq!(
-            (result.mean, result.std_dev),
-            (Some(f64::INFINITY), Some(0.0))
-        );
-        let result = summary(&[1.0, f64::INFINITY]);
-        assert_eq!(result.mean, Some(f64::INFINITY));
-        assert!(result.std_dev.unwrap().is_nan());
-        let result = summary(&[f64::INFINITY, 1.0]);
-        assert!(result.mean.unwrap().is_nan());
-        assert!(result.std_dev.unwrap().is_nan());
-    }
-}
+#[path = "summary_tests.rs"]
+mod tests;

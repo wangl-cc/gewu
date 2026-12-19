@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gewu · Visual review</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --base: light-dark(#f3f5f7, #17191d);
+  --panel: light-dark(#fff, #22252b);
+  --ink: light-dark(#202932, #eef1f5);
+  --muted: light-dark(#566472, #acb7c3);
+  --line: light-dark(#d6dce2, #393f48);
+  --accent: light-dark(#006962, #7ce4ce);
+  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--base);
+}
+* { box-sizing: border-box }
+body, figure { margin: 0 }
+header, nav, section, figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+header, nav, main { padding: 14px clamp(12px, 2vw, 36px) }
+header { justify-content: space-between }
+strong { font-size: 16px; letter-spacing: -.03em }
+small, label, output { color: var(--muted); font-size: 12px }
+nav { background: var(--panel); border-block: 1px solid var(--line); position: sticky; top: 0; z-index: 1 }
+section { flex: 1; flex-wrap: nowrap; min-width: min(310px, 100%) }
+button, select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; height: 35px }
+button, select, input { cursor: pointer; accent-color: var(--accent) }
+button:hover:enabled, select:hover, :focus-visible { border-color: var(--accent) }
+button:disabled { opacity: .45; cursor: default }
+#scene { flex: 1; width: 0; font-weight: 600 }
+main { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+figure { min-width: 0; align-self: start }
+figure:first-child:last-child { grid-column: 1 / -1 }
+figcaption { margin-bottom: 7px; font-weight: 600 }
+figcaption small { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums }
+em { font: 600 12px system-ui; color: var(--accent) }
+.shot { display: block; width: 100%; height: auto; overflow: hidden; padding: 0; cursor: zoom-in }
+.shot img { display: block; width: 100%; height: auto }
+dialog { width: 98vw; height: 96dvh; max-width: none; max-height: none; padding: 0; color: inherit; background: var(--panel); border: 0; border-radius: 10px }
+dialog[open] { display: flex; flex-direction: column }
+dialog::backdrop { background: #070b12ce }
+dialog header { padding: 10px 14px }
+#title { flex: 1; min-width: 180px }
+#viewport { flex: 1; overflow: auto; background: var(--base) }
+#viewport img { display: block; margin: auto; cursor: zoom-out }
+#viewport.fit img { width: 100%; height: 100%; object-fit: contain; cursor: zoom-in }
+@media (max-width: 760px) {
+  main { grid-template-columns: minmax(0, 1fr) }
+  nav { position: static }
+  section { flex-basis: 100% }
+}
+</style>
+<header><strong><a style="color:var(--accent)" href="index.html">← Review</a> · All screenshots</strong><output id="count" aria-live="polite"></output></header>
+<nav aria-label="Review controls">
+  <section>
+    <button id="back" aria-label="Previous scene" title="Previous scene (←)">←</button>
+    <select id="scene" aria-label="Scene"></select>
+    <button id="next" aria-label="Next scene" title="Next scene (→)">→</button>
+  </section>
+  <select id="platform" aria-label="Platform"><option value="">All platforms</option></select>
+  <select id="theme" aria-label="Theme"><option value="">All themes</option></select>
+  <select id="state" aria-label="Window"><option value="">All windows</option><option value="true">Active</option><option value="false">Inactive</option></select>
+  <label>Pair by <select id="pair"></select></label>
+  <label id="comparison" hidden><input type="checkbox" id="changes"> Changes only</label>
+</nav>
+<main></main>
+<dialog aria-labelledby="title">
+  <header>
+    <b id="title"></b>
+    <button id="prevImage" aria-label="Previous image">←</button>
+    <button id="nextImage" aria-label="Next image">→</button>
+    <button id="zoom">1:1</button>
+    <button id="close">Close</button>
+  </header>
+  <div id="viewport" class="fit"><img alt=""></div>
+</dialog>
+<script>
+const {frames} = __MANIFEST__;
+const $ = selector => document.querySelector(selector);
+const scene = $('#scene'), platform = $('#platform'), theme = $('#theme'), state = $('#state'), pair = $('#pair');
+const gallery = $('main'), dialog = $('dialog'), viewport = $('#viewport');
+const names = {macos: 'macOS', linux: 'Linux', flatpak: 'Flatpak', frappe: 'Frappé'};
+const label = id => id.split('-').map(word => names[word] || word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+const unique = values => [...new Set(values)];
+const platforms = unique(frames.map(f => f.platform));
+for (const id of platforms) platform.add(new Option(label(id), id));
+for (const id of unique(frames.map(f => f.theme))) theme.add(new Option(label(id), id));
+if (frames.some(f => f.status)) {
+  pair.add(new Option('Revision', 'revision'));
+  $('#comparison').hidden = false;
+}
+if (platforms.length > 1) pair.add(new Option('Platform', 'platform'));
+pair.add(new Option('Theme', 'theme'));
+pair.add(new Option('Window', 'active'));
+
+let filtered, images, current;
+function filter() {
+  const previous = scene.value;
+  filtered = frames.filter(f => (!platform.value || f.platform === platform.value)
+    && (!theme.value || f.theme === theme.value) && (!state.value || String(f.active) === state.value)
+    && (!$('#changes').checked || ['changed', 'removed', 'added'].includes(f.status)));
+  const scenes = new Map(filtered.map(f => [f.scene, label(f.group) + ' / ' + label(f.scene)]));
+  scene.replaceChildren(...Array.from(scenes, ([id, title]) => new Option(title, id)));
+  if (scenes.has(previous)) scene.value = previous;
+  render();
+}
+
+function render() {
+  gallery.replaceChildren();
+  images = [];
+  $('#back').disabled = scene.selectedIndex <= 0;
+  $('#next').disabled = scene.selectedIndex >= scene.length - 1;
+  const rows = new Map();
+  for (const f of filtered) {
+    if (f.scene !== scene.value) continue;
+    const key = ['platform', 'active', 'theme'].filter(k => k !== pair.value).map(k => f[k]).join('/');
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(f);
+  }
+  $('#count').textContent = 'Scene ' + (scene.selectedIndex + 1) + ' of ' + scene.length + ' · ' + filtered.length + ' matching frames';
+  if (!rows.size) gallery.textContent = 'No matching frames. Try changing a filter.';
+  for (const row of rows.values()) {
+    // Keep matching variants on the same row even if an earlier pair is incomplete.
+    const start = gallery.childElementCount;
+    if (pair.value === 'theme') row.sort((a, b) => themeOrder(a).localeCompare(themeOrder(b)));
+    for (const f of row) {
+      if (pair.value === 'revision' && f.baseline && f.status !== 'removed') addImage(f, f.baseline, 'Previous');
+      addImage(f, f.path, f.status === 'removed' ? 'Previous' : pair.value === 'revision' ? 'Current' : '');
+    }
+    gallery.children[start].style.gridColumnStart = '1';
+  }
+}
+function themeOrder(f) {
+  return (f.theme.startsWith('default-') ? '0' : f.theme.split('-')[0]) + (f.appearance === 'light' ? '0' : '1') + f.theme;
+}
+function addImage(f, path, version) {
+  const caption = [version, label(f.platform), label(f.theme), f.active ? 'Active' : 'Inactive'].filter(Boolean).join(' · ');
+  const figure = document.createElement('figure');
+  const heading = document.createElement('figcaption');
+  heading.textContent = caption;
+  if (f.status && f.status !== 'unchanged') heading.append(Object.assign(document.createElement('em'), {textContent: label(f.status)}));
+  const size = f.width + ' × ' + f.height + ' · ' + f.scale + '×';
+  heading.append(Object.assign(document.createElement('small'), {textContent: path === f.path ? size : ''}));
+  const button = document.createElement('button');
+  button.className = 'shot';
+  const index = images.push({path, caption}) - 1;
+  button.onclick = () => inspect(index);
+  const img = new Image();
+  img.loading = 'lazy';
+  img.style.aspectRatio = 'auto ' + f.width + ' / ' + f.height;
+  img.alt = caption;
+  img.src = path;
+  button.append(img);
+  figure.append(heading, button);
+  gallery.append(figure);
+}
+
+function zoom(fit) {
+  viewport.classList.toggle('fit', fit);
+  $('#zoom').textContent = fit ? '1:1' : 'Fit';
+}
+function inspect(i) {
+  current = i;
+  const {path, caption} = images[i];
+  $('#title').textContent = label(scene.value) + ' / ' + caption;
+  $('#prevImage').disabled = i === 0;
+  $('#nextImage').disabled = i === images.length - 1;
+  $('#viewport img').src = path;
+  if (!dialog.open) { zoom(true); dialog.showModal(); }
+}
+function move(step) {
+  if (dialog.open) {
+    if (images[current + step]) inspect(current + step);
+  } else if (scene.options[scene.selectedIndex + step]) {
+    scene.selectedIndex += step;
+    render();
+    window.scrollTo(0, 0);
+  }
+}
+for (const input of [platform, theme, state, $('#changes')]) input.onchange = filter;
+scene.onchange = pair.onchange = render;
+$('#back').onclick = $('#prevImage').onclick = () => move(-1);
+$('#next').onclick = $('#nextImage').onclick = () => move(1);
+$('#close').onclick = () => dialog.close();
+$('#zoom').onclick = $('#viewport img').onclick = () => zoom(!viewport.classList.contains('fit'));
+document.onkeydown = event => {
+  if (event.target.tagName === 'SELECT' || event.altKey || event.metaKey || event.ctrlKey) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    move(event.key === 'ArrowLeft' ? -1 : 1);
+  }
+};
+filter();
+const requested = decodeURIComponent(location.hash.slice(1));
+if (frames.some(f => f.scene === requested)) { scene.value = requested; render(); }
+</script>
+</html>

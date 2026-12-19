@@ -1,94 +1,108 @@
 # Development
 
-Choose the path that matches the code you are changing. Run all commands from the repository root. For Markdown-only changes, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
+Run commands from the repository root. The workspace uses one Cargo lockfile. Building the macOS application requires stable Rust and Xcode with Metal Toolchain support. The minimum deployment target is macOS 15. The Core and application model crates can be built and tested independently on Linux.
 
-## Rust Core
-
-Building requires stable Rust and a native compiler/linker; on macOS, Command Line Tools are sufficient.
-
-### Build and run
-
-Core is a library. Build it directly:
+## Build and run
 
 ```sh
-cargo build --locked -p gewu-core
+cargo run --locked -p gewu-gpui -- path/to/data.parquet
+cargo build --locked --release -p gewu-gpui
 ```
 
-See the [Core README](crates/gewu-core/README.md) for architecture, APIs and benchmarks. Generate the API reference with `cargo doc --locked -p gewu-core --no-deps --open`.
+The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
 
-### Test and format
+Cargo unifies features across selected packages. The capture tool enables `gewu-gpui/dev-tools` and GPUI test support. Build the application on its own for distribution. Both the `scroll` and `scatter_hover` examples require `--features dev-tools`.
 
-Test and lint the affected crate; replace `gewu-core` with `gewu-uniffi` as appropriate:
+## Test and lint
 
 ```sh
-cargo test --locked -p gewu-core
-cargo clippy --locked -p gewu-core --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --exclude gewu-ui-capture
+cargo test --locked -p gewu-ui-capture
+cargo test --locked -p gewu-gpui --features dev-tools --example scroll
+cargo clippy --locked -p gewu-gpui --lib --bin gewu-gpui -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
+cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu-gpui
 cargo +nightly fmt --all --check
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+cargo deny --locked check
 ```
 
-Use `--workspace` instead of `-p <crate>` when checking changes across the Rust crates. Nightly rustfmt is required by [rustfmt.toml](rustfmt.toml); apply formatting with `cargo +nightly fmt --all`. For dependency changes, run `cargo deny --locked check` with `cargo-deny` installed.
-
-When changing optional file-format support, also test Core without default features and with the affected feature alone. For example:
+For a focused check, run `cargo test --locked -p gewu-gpui` for window workflows or `cargo test --locked -p gewu-app` for the application model. The [Core README](crates/gewu-core/README.md) includes a query example and [benchmarks](crates/gewu-core/README.md#benchmarks). For codec changes, test Core with no codecs and each codec alone.
 
 ```sh
 cargo test --locked -p gewu-core --no-default-features
-cargo test --locked -p gewu-core --no-default-features --features csv
+for codec in csv parquet xlsx; do
+  cargo test --locked -p gewu-core --no-default-features --features "$codec"
+done
 ```
 
-Rust tests cover the FFI wrappers but do not compile generated Swift bindings. When changing the exported interface, also follow the [Swift macOS UI](#swift-macos-ui) path below. The [FFI README](crates/gewu-uniffi/README.md) describes the calling contract.
+[CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile. Both packages forward the same backend selection. Building the app separately keeps capture hooks and toolkit test support out of the executable.
 
-## Swift macOS UI
+Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
-The app supports macOS 15 and later. Building requires stable Rust, [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) and the full Xcode toolchain with Icon Composer. The Xcode IDE does not need to be open.
+## Visual review
 
-### Build and launch
+Follow the [visual review guide](tools/ui-capture/README.md) to capture scenes, [compare a change](tools/ui-capture/README.md#review-a-change) or record findings. Check the rendered images against the [visual design](docs/dev/visual-design.md). Linux CI provides a subset as `Gewu-linux-visual-review`.
+
+## Windows x64
+
+Use stable Rust for `x86_64-pc-windows-msvc`, the Visual Studio C++ build tools, a Windows SDK with `rc.exe` and `fxc.exe`, and PowerShell 7.4 or later. Run these commands on Windows from the repository root.
+
+```powershell
+cargo run --locked -p gewu-gpui -- "tools/ui-capture/fixtures/Harbor observations.csv"
+pwsh -File scripts/package-windows.ps1
+```
+
+The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. Published builds authenticate updates with Ed25519. Run `scripts/rehearse-windows.ps1 build/windows/Gewu-windows-x86_64.zip` to exercise the temporary worker and verify the installed executable after the parent exits.
+
+Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture). Select `windows-x64` in Release to build just the portable ZIP.
+
+## Native Linux
+
+On x86-64 or ARM64, install the [desktop dependencies](.github/workflows/release.yml), Rust, a C compiler, CMake and jq. Run `scripts/package-linux.sh` on the target architecture. It builds with LTO, extracts the resulting archive and checks the executable’s embedded build information without starting a window. The archive under `build/linux` includes the binary, desktop entry, icon and license.
+
+## Linux Flatpak
+
+On x86-64 or ARM64 Linux, enter the project shell with `nix develop .#flatpak`. It provides the packaging tools. Without Nix, install Cargo, Rust, Flatpak, flatpak-builder, desktop-file-utils, AppStream and D-Bus. The host must allow unprivileged user namespaces. A desktop environment is optional for building.
 
 ```sh
-xcodegen generate --use-cache
-xcodebuild -project Gewu.xcodeproj -scheme Gewu -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath build/xcode build
-open build/xcode/Build/Products/Debug/Gewu.app
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+dbus-run-session -- scripts/package-flatpak.sh
 ```
 
-These commands use `build/xcode` for DerivedData so the launch path is predictable. Edit [project.yml](project.yml), not the generated `Gewu.xcodeproj`; regenerate after adding or moving sources or changing project configuration. Omit `--use-cache` to force regeneration. For IDE debugging, optionally run `open Gewu.xcodeproj` and select the `Gewu` scheme.
+The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) uses the host Cargo to vendor the locked dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell.
 
-The `GewuBindings` target's [Rust build phase](scripts/build-rust.sh) builds `gewu-uniffi`, generates the UniFFI bindings as the `GewuBindings` module and the `gewuFFI` C module, and links `libgewu.a` into the GewuKit framework, the only module that imports them. A separate Rust build or binding-generation command is not needed. Edit the Rust interface rather than generated Swift or C files. Xcode supplies the SDK and deployment target; `15.0` is the minimum supported macOS version, not the SDK version.
+The [manifest](flatpak/cc.loongw.Gewu.yml) builds offline with only `gpui-fast` enabled so Flatpak manages updates. Its SDK branch selects the Rust compiler. When the [desktop app's Rust requirement](crates/gewu-gpui/Cargo.toml) changes, check the Rust extension on that branch. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
 
-All App configurations use Rust's `release` profile with optimization level 3, fat LTO, one codegen unit and debug information stripped. Debug keeps Swift unoptimized. Release and Performance optimize Swift. Cargo reuses unchanged Rust artifacts during frontend development. Debug Rust directly with Cargo tests; for cross-language debugging, append `RUST_PROFILE=dev` to the `xcodebuild` command.
-
-For UI source navigation and icon assets, see the [App README](app/README.md).
-
-### Swift language server in Zed
-
-Install `xcodegen` and `xcode-build-server` with `brew install xcodegen xcode-build-server`. When Zed creates a linked worktree, its **Set up Gewu Swift LSP** task generates the Xcode project, builds the Debug app (including the UniFFI bindings), and writes a local `buildServer.json` for SourceKit-LSP. The task skips non-macOS hosts.
-
-For an existing checkout or a worktree created outside Zed, run the same task from Zed's task picker or run `bash scripts/setup-swift-lsp.sh` from the repository root. If a Swift file was already open before setup finished, run `editor: restart language server` in Zed. Build into `build/xcode` after changing exported Rust interfaces so the bindings stay up to date. The generated `buildServer.json` contains local paths and is not checked in.
-
-### Test and format the UI
-
-After generating the project, run:
+To try the bundle in a graphical session with a working FileChooser portal, run the following from the repository root.
 
 ```sh
-xcodebuild -project Gewu.xcodeproj -scheme Gewu -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath build/xcode test
-xcrun swift-format lint --configuration .swift-format --strict --recursive app/Sources/Gewu app/GewuKit app/Tests app/FrameTests app/UITests
+flatpak install --user --bundle build/flatpak/cc.loongw.Gewu.flatpak
+flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/tests/workflow.csv" @@
 ```
 
-Apply formatting with `xcrun swift-format format --configuration .swift-format --in-place --recursive app/Sources/Gewu app/GewuKit app/Tests app/FrameTests app/UITests`.
+After installing the bundle, run `dbus-run-session -- scripts/capture-flatpak.sh build/flatpak/gewu-x11.png` in the Flatpak shell to capture the CSV fixture on a private Xvfb display. Outside Nix this additionally requires Xvfb, xauth, xdotool and ImageMagick with X11 support. The script isolates preferences and history inside the sandbox. Add the screenshot to a visual report with `--flatpak build/flatpak/gewu-x11.png`.
 
-The default `Gewu` scheme runs two hostless bundles: `GewuKitTests` checks GewuKit against the generated bindings and the real engine, and `GewuTests` exercises App models and the native table. Run only GewuKit's tests with `-scheme GewuKit`. Check native dialogs and layout in the running app when relevant.
+The `linux-flatpak` target in Release checks an installed x86-64 build under Xvfb and uploads `Gewu-flatpak-x11`. Check file forwarding, Open and Save dialogs, and reopening exports separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
 
-### Measure table and chart interactions
+## Package and verify
 
-Run `GewuPerformance` on an unlocked Mac. Leave the pointer and keyboard available to XCTest. The scheme launches an optimized copy of Gewu with a separate bundle identifier. Its UI test bundle includes a generated 8,192-row CSV. Use Xcode's default DerivedData location so the test runner and app can read their resources, and a fresh result bundle path for each run.
+CI checks manifests, desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pyyaml --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
+
+The [Release workflow](.github/workflows/release.yml) owns LTO builds, packages, upgrade rehearsals and publication. The default branch is checked at 02:17 UTC. A complete Nightly for the same commit skips compilation. An incomplete static deployment can retry independently.
+
+Run Release manually with `nightly` for the full matrix or select a single platform. Manual runs upload Actions artifacts. To publish, select `nightly` and `publish` on the default branch. Push a `vX.Y.Z` tag matching the workspace version for Stable. Configure the [signing keys and Pages project](docs/dev/app-updates.md) before enabling public builds.
+
+Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 
 ```sh
-xcodebuild -project Gewu.xcodeproj -scheme GewuPerformance \
-  -destination 'platform=macOS' -parallel-testing-enabled NO \
-  -resultBundlePath build/interactions.xcresult test
-xcrun xcresulttool get test-results metrics --path build/interactions.xcresult
+MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-macos.sh release 1 build/native
+open build/native/Gewu.app
 ```
 
-The scatter test moves the pointer across a 2,048-point plot, verifies the source rows at both ends and records Gewu's CPU time and elapsed time. Elapsed time includes XCTest event delivery and idle waits. The table test submits the same filter change as the Apply button and records the time to the first captured frame showing the new rows, using the compositor's display timestamp. Its result attachment lists each apply and clear separately. The test fails if it captures a blank or partially updated table, or a return to the old rows after the new rows appear.
+With Developer ID configured, use `macos-signed` on the default branch to rehearse both signed architectures without publishing. See the [signing and update guide](docs/dev/app-updates.md).
 
-Use repeated runs on the same Mac, display and OS to establish a reference. To enable a local threshold, select the measurement in Xcode and choose **Set Baseline**. [Apple's guide to performance tests](https://developer.apple.com/documentation/xcode/writing-and-running-performance-tests)
+## Measure scrolling
+
+Follow the [macOS scrolling procedure](crates/gewu-gpui/README.md#measure-scrolling-on-macos) to time a release build, check for blank cells and sample resources. Use a real display for the [performance targets](crates/gewu-gpui/README.md#performance-targets). Window tests simulate drawing and input.
