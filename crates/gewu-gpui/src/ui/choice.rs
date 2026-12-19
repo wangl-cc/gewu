@@ -1,4 +1,6 @@
 //! Searchable selectors shared by settings, sorting and the Inspector.
+use std::rc::Rc;
+
 use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::{
     component::{
@@ -93,9 +95,12 @@ pub(crate) struct ChoiceField<T> {
     pub search_prompt: Option<&'static str>,
 }
 
+type ChoiceHandler<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
+
 struct ChoiceControl<T: Clone + PartialEq + 'static> {
     options: Vec<Choice<T>>,
     select: Entity<SelectState<SearchableVec<Choice<T>>>>,
+    choose: ChoiceHandler<T>,
     _changes: Subscription,
     _activation: Subscription,
 }
@@ -108,6 +113,7 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
         choose: impl Fn(&T, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let empty = self.options.is_empty();
+        let choose: ChoiceHandler<T> = Rc::new(choose);
         // Keep the same trigger and keyboard focus when an option is committed, including when
         // choosing a sort key changes the options still available to its neighbors.
         let control = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
@@ -124,11 +130,15 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
                 )
                 .searchable(self.search_prompt.is_some())
             });
-            let changes = cx.subscribe_in(&select, window, move |_, _, event, window, cx| {
-                if let SelectEvent::Confirm(Some(value)) = event {
-                    choose(value, window, cx);
-                }
-            });
+            let changes = cx.subscribe_in(
+                &select,
+                window,
+                |control: &mut ChoiceControl<T>, _, event, window, cx| {
+                    if let SelectEvent::Confirm(Some(value)) = event {
+                        (control.choose)(value, window, cx);
+                    }
+                },
+            );
             let trigger_focus = select.focus_handle(cx);
             let activation = cx.observe_window_activation(
                 window,
@@ -147,16 +157,23 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             ChoiceControl {
                 options: self.options.clone(),
                 select,
+                choose: choose.clone(),
                 _changes: changes,
                 _activation: activation,
             }
         });
-        let select = control.read(cx).select.clone();
-        if control.read(cx).options != self.options {
-            let items = SearchableVec::from(self.options.clone());
-            select.update(cx, |s, cx| s.set_items(items, window, cx));
-            control.update(cx, |control, _| control.options = self.options);
-        }
+        // The popup can stay open across renders while the action's target changes.
+        let select = control.update(cx, |control, cx| {
+            control.choose = choose;
+            if control.options != self.options {
+                let items = SearchableVec::from(self.options.clone());
+                control
+                    .select
+                    .update(cx, |s, cx| s.set_items(items, window, cx));
+                control.options = self.options;
+            }
+            control.select.clone()
+        });
         if select.read(cx).selected_value() != self.selected.as_ref() {
             select.update(cx, |s, cx| match &self.selected {
                 Some(value) => s.set_selected_value(value, window, cx),
