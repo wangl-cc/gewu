@@ -32,6 +32,8 @@ While changes are pending, the grid, headers, counts and filter summary describe
 
 Headers show name, type, sort direction, priority for multiple keys and a funnel for filtering. Hover over a filtered header for its condition. The header menu can sort, filter or clear that column’s conditions. Clicking a title cycles unsorted → ascending → descending → unsorted and clears other keys. Shift-click cycles just that column, appending new keys and preserving priority on direction changes.
 
+Repeated names and columns named “Source row” show their original position first, for example “Column 2 · Revenue”. These labels stay fixed when columns move or become hidden. Copy and export keep the original names.
+
 View > Sort… opens the sort summary, temporarily showing “Not sorted” if empty. Replacing a rule’s column keeps its direction and priority. Clear All Sorting in the summary and Clear Sorting in the header menu remove every key.
 
 Drag a header title to move the column without changing the sort, filters or active cell. **Columns…** in View or the header menu opens Visible columns. Both this list and the sort summary support reordering by drag, context menu, [keyboard](shortcuts.md#sort-rules-and-columns-lists) and accessibility actions.

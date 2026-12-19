@@ -170,7 +170,7 @@ fn chart_picker_keeps_duplicate_column_names_distinct_from_the_source_row_axis()
     });
     settle(&mut ui);
     ui.update(|w, cx| {
-        assert_eq!(w.find("X axis").value(), Some("Source row · column 2"));
+        assert_eq!(w.find("X axis").value(), Some("Column 2 · Source row"));
         assert_ne!(w.find("log-x").disabled(), Some(true));
         w.click("X axis", cx);
         w.press("up", cx);
@@ -178,7 +178,7 @@ fn chart_picker_keeps_duplicate_column_names_distinct_from_the_source_row_axis()
     });
     settle(&mut ui);
     ui.update(|w, _| {
-        assert_eq!(w.find("X axis").value(), Some("Source row · column 1"));
+        assert_eq!(w.find("X axis").value(), Some("Column 1 · Source row"));
         assert_eq!(w.find("X axis").expanded(), Some(false));
     });
 }

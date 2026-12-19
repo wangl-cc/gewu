@@ -14,7 +14,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        use crate::ui::choice::{Choice, ChoiceField, ChoiceStyle, column_labels};
+        use crate::ui::choice::{Choice, ChoiceField, ChoiceStyle};
 
         let columns = self
             .columns
@@ -24,17 +24,13 @@ impl Inspector {
         if picker == Picker::X {
             options.push(Choice {
                 value: None,
-                label: "Source row".into(),
+                label: gewu_app::SOURCE_ROW_LABEL.into(),
             });
         }
-        options.extend(
-            column_labels(columns, (picker == Picker::X).then_some("Source row")).map(
-                |(id, label)| Choice {
-                    value: Some(id),
-                    label,
-                },
-            ),
-        );
+        options.extend(columns.map(|column| Choice {
+            value: Some(column.id),
+            label: column.name.clone().into(),
+        }));
         let choose = cx.listener(move |panel, value: &Option<ColumnId>, _, cx| {
             panel.select(picker, *value, cx)
         });

@@ -15,7 +15,7 @@ use crate::{
     theme::metrics,
     ui::{
         assets,
-        choice::{Choice, ChoiceField, ChoiceStyle, column_labels},
+        choice::{Choice, ChoiceField, ChoiceStyle},
         compact, container,
         focus::{STRADDLE, ring, shows_focus},
         style::RoleStyles,
@@ -344,8 +344,13 @@ impl TableView {
 
     fn sort_choices(&self) -> SortChoices {
         SortChoices {
-            columns: column_labels(self.columns().iter(), None)
-                .map(|(value, label)| Choice { value, label })
+            columns: self
+                .columns()
+                .iter()
+                .map(|column| Choice {
+                    value: column.id,
+                    label: column.name.clone().into(),
+                })
                 .collect(),
             used: self
                 .session

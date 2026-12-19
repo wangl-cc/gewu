@@ -60,6 +60,35 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
 }
 
 #[test]
+fn duplicate_headers_identify_distinct_filters_but_export_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("duplicate.csv");
+    std::fs::write(&path, "v,v\n1,1\n1,2\n2,1\n").unwrap();
+    let mut w = TableWindow::open(&path);
+    w.filter_by_cell(0, 0);
+    w.filter_by_cell(0, 1);
+    click(&mut w, "filter-count");
+    w.ui.update(|window, _| {
+        for index in 0..2usize {
+            let label = format!("Clear filter on Column {} · v", index + 1);
+            assert_eq!(
+                window.find(("clear-filter", index)).label(),
+                Some(label.as_str())
+            );
+        }
+    });
+    w.keys("escape");
+    action(&mut w, crate::actions::ExportTable);
+    let out = dir.path().join("filtered.csv");
+    w.app.simulate_new_path_selection(|_| Some(out.clone()));
+    w.settle();
+    assert_eq!(
+        std::fs::read_to_string(out).unwrap().lines().next(),
+        Some("v,v")
+    );
+}
+
+#[test]
 fn filter_summary_edits_and_clears_applied_conditions() {
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());

@@ -28,7 +28,7 @@ pub(in crate::table) fn columns(count: usize, width: f32) -> FixtureColumns {
     let header = (0..count).map(|c| format!("c{c}")).collect::<Vec<_>>();
     std::fs::write(&path, format!("{}\n", header.join(","))).unwrap();
     let dataset = gewu_core::Dataset::open(&path).unwrap();
-    let order = dataset.column_infos().into();
+    let order = VisibleColumns::new(&dataset);
     let mut columns = FixtureColumns {
         presentation: ColumnPresentation::new(&order),
         order,

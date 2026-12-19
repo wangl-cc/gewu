@@ -1,7 +1,6 @@
 //! Searchable selectors shared by settings, sorting and the Inspector.
 use std::rc::Rc;
 
-use gewu_core::{ColumnId, ColumnInfo};
 use gpui_kit::{
     component::{
         IndexPath, Sizable,
@@ -24,35 +23,6 @@ use crate::{
 pub(crate) struct Choice<T> {
     pub value: T,
     pub label: SharedString,
-}
-
-/// Duplicate names include the source column position, even when only one is selectable.
-pub(crate) fn column_labels<'a>(
-    columns: impl Iterator<Item = &'a ColumnInfo> + Clone,
-    reserved: Option<&'static str>,
-) -> impl Iterator<Item = (ColumnId, SharedString)> {
-    let mut seen: std::collections::HashSet<_> = reserved.into_iter().collect();
-    let duplicates: std::collections::HashSet<_> = columns
-        .clone()
-        .filter_map(|c| (!seen.insert(c.name.as_str())).then_some(c.name.as_str()))
-        .collect();
-    columns.map(move |c| {
-        let label = if duplicates.contains(c.name.as_str()) {
-            // The source position separates generated labels from each other. The
-            // file may itself contain any of those labels, in any visible order.
-            let base = format!("{} · column {}", c.name, u64::from(c.id.into_raw()) + 1);
-            let mut label = base.clone();
-            let mut attempt = 2;
-            while seen.contains(label.as_str()) {
-                label = format!("{base} ({attempt})");
-                attempt += 1;
-            }
-            label.into()
-        } else {
-            c.name.clone().into()
-        };
-        (c.id, label)
-    })
 }
 
 impl<T: Clone + PartialEq> SearchableListItem for Choice<T> {

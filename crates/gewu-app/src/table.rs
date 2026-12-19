@@ -118,7 +118,7 @@ impl TableSession {
         Self {
             requested: displayed.query().clone(),
             displayed: TableSnapshot {
-                columns: displayed.dataset().column_infos().into(),
+                columns: VisibleColumns::new(displayed.dataset()),
                 applied: displayed,
             },
             phase: Phase::Idle,

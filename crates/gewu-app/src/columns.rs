@@ -2,7 +2,10 @@
 //! Query changes share both. Column edits only copy a shared order.
 use std::{collections::HashSet, rc::Rc};
 
-use gewu_core::{ColumnId, ColumnInfo};
+use gewu_core::{ColumnId, ColumnInfo, Dataset};
+
+/// The synthetic X axis shares the same namespace as real columns.
+pub const SOURCE_ROW_LABEL: &str = "Source row";
 
 /// An edit in the current visible order. Moves use zero-based display positions.
 pub enum ColumnEdit {
@@ -19,16 +22,38 @@ pub struct VisibleColumns {
     order: Rc<Vec<usize>>,
 }
 
-impl From<Vec<ColumnInfo>> for VisibleColumns {
-    fn from(columns: Vec<ColumnInfo>) -> Self {
+impl VisibleColumns {
+    /// Assign labels once against the complete source schema. Put the source position
+    /// first so a truncated label still distinguishes columns with the same name.
+    pub fn new(dataset: &Dataset) -> Self {
+        let mut names = HashSet::from([SOURCE_ROW_LABEL]);
+        let mut duplicates = HashSet::new();
+        for field in dataset.schema().fields() {
+            let name = field.name().as_str();
+            if !names.insert(name) {
+                duplicates.insert(name);
+            }
+        }
+
+        let mut columns = dataset.column_infos();
+        for (slot, column) in columns.iter_mut().enumerate() {
+            if duplicates.contains(column.name.as_str()) {
+                let base = format!("Column {} · {}", slot + 1, column.name);
+                column.name.clone_from(&base);
+                let mut attempt = 2;
+                while names.contains(column.name.as_str()) {
+                    column.name = format!("{base} ({attempt})");
+                    attempt += 1;
+                }
+            }
+        }
         Self {
             order: Rc::new((0..columns.len()).collect()),
             schema: columns.into(),
         }
     }
-}
 
-impl VisibleColumns {
+    /// Display metadata in source order. For original field names use [`Dataset::schema`].
     pub fn schema(&self) -> &[ColumnInfo] {
         &self.schema
     }
