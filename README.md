@@ -41,7 +41,7 @@ Choose a package from the [stable releases](https://github.com/wangl-cc/gewu/rel
 | Windows x64 | Extract the `windows-x86_64.zip` package to a writable folder and launch **Gewu.exe**. Keep the executable name when moving the folder. |
 | Linux | Extract the `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` package and run `gewu`. An [x86-64 Flatpak](DEVELOPMENT.md#linux-flatpak) is also available from Release. |
 
-Native builds check their own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and installation are opt-in. On Windows, quit Gewu to finish installation. Reopen the application to use the new version. Use Flatpak to manage Flatpak updates.
+Native builds check their own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and downloads are opt-in. Select **Download Update** to save an update manually. Only **Install Update** starts installation. On Windows, quit Gewu to finish installation. Reopen the application to use the new version. Use Flatpak to manage Flatpak updates.
 
 See the [installation and signing guide](docs/dev/app-updates.md) for the macOS and Linux installer and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
 

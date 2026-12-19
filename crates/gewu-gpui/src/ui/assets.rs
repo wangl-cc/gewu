@@ -1,3 +1,5 @@
+//! Bundled Gewu artwork and Lucide icons.
+//!
 //! Lucide 1.43.0 SVGs from lucide-icons/lucide, licensed in assets/licenses/lucide.txt.
 //! The close icon is Lucide's x under the name used by GPUI Kit's search field.
 use std::borrow::Cow;
@@ -6,15 +8,20 @@ use gpui_kit::{AssetSource, Result, SharedString};
 
 // Declare the path used by the UI and the embedded file together.
 macro_rules! icons {
-    ($($name:ident => $path:literal),+ $(,)?) => {
-        $(pub(crate) const $name: &str = $path;)+
+    ($($(#[$attr:meta])* $name:ident => $path:literal),+ $(,)?) => {
+        $($(#[$attr])* pub(crate) const $name: &str = $path;)+
         const ICONS: &[(&str, &[u8])] = &[
-            $(($name, include_bytes!(concat!("../../../../assets/", $path))),)+
+            $($(#[$attr])* ($name, include_bytes!(concat!("../../../../assets/", $path))),)+
         ];
     };
 }
 
 icons! {
+    // 128 px renditions of assets/icon-{light,dark}.png for the 64 pt app icon.
+    #[cfg(feature = "native-updates")]
+    GEWU_LIGHT => "icons/gewu-light.png",
+    #[cfg(feature = "native-updates")]
+    GEWU_DARK => "icons/gewu-dark.png",
     ARROW_DOWN => "icons/arrow-down.svg",
     ARROW_UP => "icons/arrow-up.svg",
     ARROW_UP_DOWN => "icons/arrow-up-down.svg",

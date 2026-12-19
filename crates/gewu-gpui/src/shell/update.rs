@@ -2,22 +2,32 @@
 //! check or installation. The updater library owns authentication and replacement.
 use std::{
     path::PathBuf,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use gewu_update::{AvailableUpdate, Error, InstallOutcome, Updater as Client};
-use gpui_kit::*;
+use gewu_build_info::BuildInfo;
+use gewu_update::{
+    AvailableUpdate, Error, InstallOutcome, Update, Updater as Client, VerifiedUpdate,
+};
+use gpui_kit::{
+    base::{TestSupportExt, Theme, ThemeAppearance},
+    component::{Sizable, progress::Progress},
+    prelude::FluentBuilder,
+    *,
+};
 
 use crate::{
     platform::{self, storage},
     preferences::Preferences,
-    ui::button,
+    theme::{GewuPalette, tabular_digits},
+    ui::{assets, button, container, errors, style::RoleStyles, text_button},
 };
 
 gpui_kit::actions!(gewu, [
     CheckForUpdates,
     ToggleUpdateChecks,
-    ToggleAutomaticUpdates
+    ToggleUpdateDownloads
 ]);
 
 const CHECK_INTERVAL: f64 = 24. * 60. * 60.;
@@ -30,8 +40,10 @@ enum Status {
     Idle,
     Checking,
     Current,
-    Available(AvailableUpdate),
-    Installing(u8),
+    Available(Box<AvailableUpdate>),
+    Downloading(u8),
+    Ready(Arc<VerifiedUpdate>, Option<Error>),
+    Installing,
     Installed(InstallOutcome),
     Failed(Error),
 }
@@ -46,7 +58,7 @@ struct Updater {
 }
 
 pub(super) fn init(cx: &mut App) {
-    let Some(client) = Client::current() else {
+    let Some(client) = storage::update_cache_dir().and_then(Client::current) else {
         return;
     };
     let updater = cx.new(|_| Updater {
@@ -60,7 +72,13 @@ pub(super) fn init(cx: &mut App) {
     cx.set_global(UpdateService(updater.clone()));
     cx.on_action(|_: &CheckForUpdates, cx| {
         let updater = cx.global::<UpdateService>().0.clone();
-        updater.update(cx, |this, cx| this.check(true, cx));
+        updater.update(cx, |this, cx| {
+            cx.defer(Updater::show_window);
+            this.interactive = true;
+            if !matches!(this.status, Status::Ready(..)) {
+                this.check(cx);
+            }
+        });
     });
     cx.on_action(|_: &ToggleUpdateChecks, cx| {
         let enabled = !Preferences::get(cx).automatic_update_checks;
@@ -68,11 +86,11 @@ pub(super) fn init(cx: &mut App) {
         let updater = cx.global::<UpdateService>().0.clone();
         updater.update(cx, |this, cx| this.schedule(cx));
     });
-    cx.on_action(|_: &ToggleAutomaticUpdates, cx| {
-        let enabled = !Preferences::get(cx).automatic_update_install;
-        Preferences::update(cx, |p| p.automatic_update_install = enabled);
+    cx.on_action(|_: &ToggleUpdateDownloads, cx| {
+        let enabled = !Preferences::get(cx).automatic_update_download;
+        Preferences::update(cx, |p| p.automatic_update_download = enabled);
     });
-    updater.update(cx, |this, cx| this.schedule(cx));
+    updater.update(cx, |this, cx| this.restore(cx));
 }
 
 fn next_check_after(now: f64, last: f64, interval: f64) -> Duration {
@@ -89,27 +107,46 @@ pub(super) fn menu(cx: &App) -> Menu {
         MenuItem::action("Check for Updates…", CheckForUpdates),
         MenuItem::separator(),
         MenuItem::action("Automatically Check for Updates", ToggleUpdateChecks).checked(enabled),
-        MenuItem::action("Automatically Install Updates", ToggleAutomaticUpdates)
+        MenuItem::action("Automatically Download Updates", ToggleUpdateDownloads)
             .disabled(!enabled)
-            .checked(available && prefs.automatic_update_install),
+            .checked(enabled && prefs.automatic_update_download),
     ])
 }
 
 impl Updater {
+    fn restore(&mut self, cx: &mut Context<Self>) {
+        let client = self.client.clone();
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let cached = blocking::unblock(move || client.cached()).await;
+            let _ = this.update(cx, |this, cx| {
+                this.task = None;
+                if let Some(update) = cached {
+                    this.status = Status::Ready(Arc::new(update), None);
+                } else if this.interactive {
+                    this.check(cx);
+                    return;
+                } else {
+                    this.status = Status::Idle;
+                }
+                this.schedule(cx);
+                cx.notify();
+            });
+        }));
+    }
+
     fn schedule(&mut self, cx: &mut Context<Self>) {
         self.timer = None;
         if !Preferences::get(cx).automatic_update_checks
-            || matches!(
-                self.status,
-                Status::Checking | Status::Installing(_) | Status::Installed(_)
-            )
+            || self.task.is_some()
+            || matches!(self.status, Status::Installed(_))
         {
             return;
         }
-        let interval = if matches!(self.status, Status::Failed(_)) {
-            RETRY_INTERVAL
-        } else {
-            CHECK_INTERVAL
+        let interval = match &self.status {
+            Status::Failed(error) | Status::Ready(_, Some(error)) if error.is_transient() => {
+                RETRY_INTERVAL
+            }
+            _ => CHECK_INTERVAL,
         };
         let delay = self.history.delay(clock(), interval);
         let timer = cx.background_executor().timer(delay);
@@ -117,7 +154,8 @@ impl Updater {
             timer.await;
             let _ = this.update(cx, |this, cx| {
                 if Preferences::get(cx).automatic_update_checks {
-                    this.check(false, cx);
+                    this.interactive = false;
+                    this.check(cx);
                 }
             });
         }));
@@ -126,8 +164,8 @@ impl Updater {
     fn show_window(cx: &mut App) {
         platform::show_singleton_window(
             "Gewu Updates",
-            460.,
-            200.,
+            440.,
+            152.,
             |cx| cx.global::<UpdateService>().0.clone(),
             cx,
             |error, cx| {
@@ -141,18 +179,14 @@ impl Updater {
         );
     }
 
-    fn check(&mut self, manual: bool, cx: &mut Context<Self>) {
-        if manual {
-            cx.defer(Self::show_window);
-        }
-        if matches!(
-            self.status,
-            Status::Checking | Status::Installing(_) | Status::Installed(_)
-        ) {
-            self.interactive |= manual;
+    fn check(&mut self, cx: &mut Context<Self>) {
+        if self.task.is_some() || matches!(self.status, Status::Installed(_)) {
             return;
         }
-        self.interactive = manual;
+        let previous = match &self.status {
+            Status::Ready(update, _) => Some(update.clone()),
+            _ => None,
+        };
         self.status = Status::Checking;
         self.timer = None;
         if let Err(error) = self.history.record(clock()) {
@@ -168,21 +202,32 @@ impl Updater {
             let result = blocking::unblock(move || client.check()).await;
             let _ = this.update(cx, |this, cx| {
                 this.task = None;
+                let prefs = Preferences::get(cx);
+                let show = this.interactive || prefs.automatic_update_checks;
                 match result {
                     Ok(None) => this.status = Status::Current,
-                    Ok(Some(offer)) => {
-                        this.status = Status::Available(offer);
-                        let prefs = Preferences::get(cx);
-                        if !this.interactive
-                            && prefs.automatic_update_checks
-                            && prefs.automatic_update_install
-                        {
-                            this.install(cx);
-                        } else if this.interactive || prefs.automatic_update_checks {
+                    Ok(Some(Update::Available(offer))) => {
+                        this.status = Status::Available(Box::new(offer));
+                        if prefs.automatic_update_checks && prefs.automatic_update_download {
+                            this.download(cx);
+                            return;
+                        }
+                        if show {
                             cx.defer(Self::show_window);
                         }
                     }
-                    Err(error) => this.status = Status::Failed(error),
+                    Ok(Some(Update::Ready(ready))) => {
+                        this.status = Status::Ready(Arc::new(ready), None);
+                        if show && (this.interactive || previous.is_none()) {
+                            cx.defer(Self::show_window);
+                        }
+                    }
+                    Err(error) => {
+                        this.status = match previous {
+                            Some(ready) => Status::Ready(ready, Some(error)),
+                            None => Status::Failed(error),
+                        }
+                    }
                 }
                 this.schedule(cx);
                 cx.notify();
@@ -191,35 +236,61 @@ impl Updater {
         cx.notify();
     }
 
-    fn install(&mut self, cx: &mut Context<Self>) {
-        let Status::Available(offer) = &self.status else {
+    fn download(&mut self, cx: &mut Context<Self>) {
+        let status = std::mem::replace(&mut self.status, Status::Downloading(0));
+        let Status::Available(offer) = status else {
+            self.status = status;
             return;
         };
-        let offer = offer.clone();
-        self.status = Status::Installing(0);
         self.timer = None;
         let (send, updates) = async_channel::unbounded();
         let progress = cx.spawn(async move |this, cx| {
             while let Ok(percent) = updates.recv().await {
                 let _ = this.update(cx, |this, cx| {
-                    this.status = Status::Installing(percent);
+                    this.status = Status::Downloading(percent);
                     cx.notify();
                 });
             }
         });
         self.task = Some(cx.spawn(async move |this, cx| {
             let result = blocking::unblock(move || {
-                let download = offer.download(|percent| {
+                offer.download(|percent| {
                     let _ = send.try_send(percent);
-                });
-                drop(send);
-                download?.install()
+                })
             })
             .await;
             progress.await;
             let _ = this.update(cx, |this, cx| {
                 this.status = match result {
+                    Ok(update) => Status::Ready(Arc::new(update), None),
+                    Err(error) => Status::Failed(error),
+                };
+                this.task = None;
+                this.schedule(cx);
+                if this.interactive || Preferences::get(cx).automatic_update_checks {
+                    cx.defer(Self::show_window);
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn install(&mut self, selected: &Arc<VerifiedUpdate>, cx: &mut Context<Self>) {
+        // A background check may have replaced the offer since this button was drawn.
+        if !matches!(&self.status, Status::Ready(current, _) if Arc::ptr_eq(current, selected)) {
+            return;
+        }
+        let selected = selected.clone();
+        self.status = Status::Installing;
+        self.timer = None;
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let update = selected.clone();
+            let result = blocking::unblock(move || update.install()).await;
+            let _ = this.update(cx, |this, cx| {
+                this.status = match result {
                     Ok(outcome) => Status::Installed(outcome),
+                    Err(error @ Error::Install(_)) => Status::Ready(selected, Some(error)),
                     Err(error) => Status::Failed(error),
                 };
                 this.task = None;
@@ -230,51 +301,197 @@ impl Updater {
         }));
         cx.notify();
     }
+
+    fn presentation(&self, cx: &Context<Self>) -> (&'static str, String, Div) {
+        let colors = GewuPalette::get(cx);
+        let dismiss = |label: &'static str| {
+            button("dismiss-update", label, false, cx)
+                .px_4()
+                .on_click(|_, window, _| window.remove_window())
+        };
+        let check_again = cx.listener(|this, _, _, cx| {
+            this.interactive = true;
+            this.check(cx);
+        });
+        let footer = container::footer().flex_wrap();
+        match &self.status {
+            Status::Idle | Status::Checking => (
+                "Checking for updates…",
+                format!("You’re using Gewu {}.", BuildInfo::current().version),
+                progress("Checking for updates", None, colors),
+            ),
+            Status::Current => (
+                "Gewu is up to date",
+                format!("You’re using version {}.", BuildInfo::current().version),
+                footer.child(dismiss("Done")),
+            ),
+            Status::Available(offer) => (
+                "A new version of Gewu is available",
+                format!(
+                    "You’re using version {}. Download {} now and install it later.",
+                    BuildInfo::current().version,
+                    offer.version()
+                ),
+                footer.child(dismiss("Later")).child(
+                    button("download-update", "Download Update", true, cx)
+                        .px_3()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.interactive = true;
+                            this.download(cx);
+                        })),
+                ),
+            ),
+            Status::Downloading(percent) => (
+                "Downloading update…",
+                "You can keep working. Gewu will ask before installing the update.".into(),
+                progress("Downloading update", Some(*percent), colors),
+            ),
+            Status::Ready(update, error) => {
+                let update = update.clone();
+                let version = update.version();
+                let (title, detail) = match error {
+                    None => (
+                        "Ready to install",
+                        format!("Gewu {version} has been downloaded and verified."),
+                    ),
+                    Some(error @ Error::Install(_)) => (
+                        "Installation failed",
+                        format!("Gewu {version} is saved. {}", errors::update_message(error)),
+                    ),
+                    Some(error) => (
+                        "Couldn’t check for updates",
+                        format!(
+                            "Gewu {version} is still ready to install. {}",
+                            errors::update_message(error)
+                        ),
+                    ),
+                };
+                let actions = footer
+                    .child(
+                        text_button("check-again", "Check Again", cx)
+                            .text_color(colors.accent_ink)
+                            .on_click(check_again),
+                    )
+                    .child(div().flex_1())
+                    .child(dismiss("Later"))
+                    .child(
+                        button("install-update", "Install Update", true, cx)
+                            .px_3()
+                            .on_click(cx.listener(move |this, _, _, cx| this.install(&update, cx))),
+                    );
+                (title, detail, actions)
+            }
+            Status::Installing => (
+                "Installing update…",
+                "Keep Gewu open until installation finishes.".into(),
+                progress("Installing update", None, colors),
+            ),
+            Status::Installed(InstallOutcome::OnExit(version)) => (
+                "Quit to finish updating",
+                format!("Gewu {version} will be installed when you quit the app."),
+                footer.child(dismiss("Done")),
+            ),
+            Status::Installed(InstallOutcome::Installed(version)) => (
+                "Update installed",
+                format!("Quit and reopen Gewu to use version {version}."),
+                footer.child(dismiss("Done")),
+            ),
+            Status::Failed(error) => (
+                "Update failed",
+                errors::update_message(error),
+                footer.child(dismiss("Close")).child(
+                    button("check-again", "Check Again", true, cx)
+                        .px_3()
+                        .on_click(check_again),
+                ),
+            ),
+        }
+    }
 }
 
 impl Render for Updater {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = crate::theme::GewuPalette::get(cx);
-        let message = match &self.status {
-            Status::Idle | Status::Checking => "Checking for updates…".into(),
-            Status::Current => "Gewu is up to date.".into(),
-            Status::Available(offer) => format!("Gewu {} is available.", offer.version()),
-            Status::Installing(100) => "Verifying and installing the update…".into(),
-            Status::Installing(percent) => format!("Downloading Gewu… {percent}%"),
-            Status::Installed(InstallOutcome::OnExit(version)) => {
-                format!("Gewu {version} is ready. Quit Gewu to finish the update.")
-            }
-            Status::Installed(InstallOutcome::Installed(version)) => {
-                format!("Gewu {version} is installed. Quit and reopen Gewu to use the new version.")
-            }
-            Status::Failed(error) => {
-                format!(
-                    "Update failed: {}",
-                    crate::ui::errors::update_message(error)
-                )
-            }
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = GewuPalette::get(cx);
+        let icon = match Theme::global(cx).appearance {
+            ThemeAppearance::Light => assets::GEWU_LIGHT,
+            ThemeAppearance::Dark => assets::GEWU_DARK,
         };
-        let mut view = div()
-            .size_full()
-            .p_4()
+        let (title, detail, actions) = self.presentation(cx);
+        let failed = matches!(self.status, Status::Failed(_) | Status::Ready(_, Some(_)));
+        let message = div()
+            .id("update-message")
+            .role(if failed { Role::Alert } else { Role::Status })
+            .aria_label(format!("{title}\n{detail}"))
+            .test_support()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
+            .gap_1()
+            .child(
+                div()
+                    .text_empty_title()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .when(failed, |row| {
+                        row.child(errors::warning_icon().text_color(colors.danger_text))
+                    })
+                    .child(div().min_w_0().child(title)),
+            )
+            .child(div().text_color(colors.muted_foreground).child(detail));
+        let content = div()
+            .id("update-content")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .min_h_full()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .when(window.viewport_size().width >= px(360.), |row| {
+                        row.child(img(icon).size(px(64.)).flex_none())
+                    })
+                    .child(message),
+            );
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .px_5()
+            .pt_3()
+            .pb_4()
             .gap_3()
             .bg(colors.canvas)
+            .text_body()
             .text_color(colors.foreground)
-            .child(if matches!(self.status, Status::Failed(_)) {
-                crate::ui::errors::inline_warning(message).into_any_element()
-            } else {
-                div().child(message).into_any_element()
-            });
-        if matches!(self.status, Status::Available(_)) {
-            view = view.child(
-                button("install-update", "Install Update", true, cx)
-                    .on_click(cx.listener(|this, _, _, cx| this.install(cx))),
-            );
-        }
-        view
+            .child(content)
+            .child(actions)
     }
+}
+
+fn progress(label: &'static str, percent: Option<u8>, colors: GewuPalette) -> Div {
+    let bar = Progress::new("update-progress")
+        .accessibility_label(label)
+        .color(colors.accent)
+        .small()
+        .loading(percent.is_none())
+        .value(f32::from(percent.unwrap_or_default()));
+    div()
+        .flex()
+        .items_center()
+        .h_control()
+        .gap_3()
+        .child(div().flex_1().child(bar))
+        .when_some(percent, |row, value| {
+            row.child(
+                div()
+                    .font_features(tabular_digits())
+                    .child(format!("{value}%")),
+            )
+        })
 }
 
 fn clock() -> f64 {

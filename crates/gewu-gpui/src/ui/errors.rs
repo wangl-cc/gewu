@@ -37,9 +37,9 @@ pub(crate) fn update_message(error: &gewu_update::Error) -> String {
         Error::Record(_) | Error::Rejected(_) => {
             format!("Gewu could not verify the update. {error}")
         }
+        Error::Cache(_) => error.to_string(),
         Error::Install(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            "The installation folder is not writable. Download and install the update manually."
-                .into()
+            "Check write access to the installation folder and try again.".into()
         }
         Error::Install(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
             "Another update is in progress. Try again when it finishes.".into()

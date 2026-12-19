@@ -26,7 +26,7 @@ fn settings_json_round_trips_all_preferences_including_enums_and_fractions() {
         show_inspector: false,
         skip_hide_warning: true,
         automatic_update_checks: true,
-        automatic_update_install: true,
+        automatic_update_download: true,
     };
     update_at(&path, |p| *p = custom).unwrap();
     assert!(load_from(&path) == custom);

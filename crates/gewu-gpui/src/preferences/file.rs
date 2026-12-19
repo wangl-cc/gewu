@@ -45,7 +45,7 @@ struct SettingsFile {
     show_inspector: Option<bool>,
     skip_hide_warning: Option<bool>,
     automatic_update_checks: Option<bool>,
-    automatic_update_install: Option<bool>,
+    automatic_update_download: Option<bool>,
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -117,9 +117,9 @@ fn decode(file: &SettingsFile) -> Preferences {
         automatic_update_checks: file
             .automatic_update_checks
             .unwrap_or(d.automatic_update_checks),
-        automatic_update_install: file
-            .automatic_update_install
-            .unwrap_or(d.automatic_update_install),
+        automatic_update_download: file
+            .automatic_update_download
+            .unwrap_or(d.automatic_update_download),
     }
 }
 
@@ -160,7 +160,7 @@ impl SettingsFile {
             show_inspector,
             skip_hide_warning,
             automatic_update_checks,
-            automatic_update_install,
+            automatic_update_download,
         );
         if before.light_theme != after.light_theme {
             self.light_theme = Some(after.light_theme.id.to_owned());

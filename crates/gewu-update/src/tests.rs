@@ -1,4 +1,7 @@
-use std::env::consts::OS;
+use std::{
+    env::consts::OS,
+    fs::{self, File},
+};
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -6,11 +9,24 @@ use serde_json::json;
 
 use super::*;
 
-#[test]
-fn offer_binds_the_platform_channel_version_and_archive() {
+fn client(dir: &std::path::Path, current: BuildInfo, keys: String) -> Updater {
+    let executable = std::env::current_exe().unwrap();
+    Updater {
+        installation: Arc::new(Installation {
+            original: Handle::from_path(&executable).unwrap(),
+            executable,
+        }),
+        cache: dir.join("download"),
+        current,
+        keys,
+        base: "https://example.org",
+    }
+}
+
+fn signed_feed() -> (BuildInfo, String, String) {
     let key = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
     let public = STANDARD.encode(key.public_key());
-    let mut current = BuildInfo {
+    let current = BuildInfo {
         version: Version::new(1, 0, 0),
         build: 1,
         channel: "stable".into(),
@@ -27,22 +43,60 @@ fn offer_binds_the_platform_channel_version_and_archive() {
         "payload":STANDARD.encode(&bytes), "signature":STANDARD.encode(key.sign(bytes.as_bytes()))
     }}})
     .to_string();
+    (current, public, feed)
+}
+
+#[test]
+fn offer_binds_the_platform_channel_version_and_archive() {
+    let (mut current, public, feed) = signed_feed();
     let select = |current: &BuildInfo, keys: &str| release::select(feed.as_bytes(), current, keys);
     assert!(select(&current, &STANDARD.encode([0; 32])).is_err());
-    let executable = std::env::current_exe().unwrap();
-    let update = AvailableUpdate {
-        record: select(&current, &public).unwrap().unwrap(),
-        installation: Arc::new(Installation {
-            original: Handle::from_path(&executable).unwrap(),
-            executable,
-        }),
-    };
-    assert!(update.clone().verify(&b"abc"[..], |_| {}).is_ok());
-    assert!(update.verify(&b"abd"[..], |_| {}).is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let updater = client(dir.path(), current.clone(), public.clone());
+    let offer = updater.offer(feed.as_bytes().to_vec()).unwrap().unwrap();
+    assert!(offer.save(&b"abd"[..], |_| {}).is_err());
+    assert!(!updater.cache.exists());
     current.build = 2;
     assert!(select(&current, &public).unwrap().is_none());
     current.channel = "nightly".into();
     assert!(select(&current, &public).is_err());
+}
+
+#[test]
+fn cached_download_is_reauthenticated_on_reopen_and_rechecked_for_installation() {
+    let (mut current, public, feed) = signed_feed();
+    let dir = tempfile::tempdir().unwrap();
+    let updater = client(dir.path(), current.clone(), public.clone());
+    let offer = updater.offer(feed.as_bytes().to_vec()).unwrap().unwrap();
+    offer.save(&b"abc"[..], |_| {}).unwrap();
+
+    let reopened = client(dir.path(), current.clone(), public.clone());
+    let ready = reopened.cached().unwrap();
+    // A republished feed can have different formatting or other platforms' records.
+    let refreshed = format!("{feed}\n").into_bytes();
+    assert!(matches!(
+        reopened.select(refreshed),
+        Ok(Some(Update::Ready(_)))
+    ));
+    let archive = dir.path().join("staged");
+    ready.stage(&archive).unwrap();
+    assert_eq!(fs::read(&archive).unwrap(), b"abc");
+    assert!(
+        client(dir.path(), current.clone(), STANDARD.encode([0; 32]))
+            .cached()
+            .is_none()
+    );
+    let mut altered = fs::read(&reopened.cache).unwrap();
+    *altered.last_mut().unwrap() ^= 1;
+    fs::write(&reopened.cache, altered).unwrap();
+    assert!(ready.stage(&archive).is_err());
+    assert!(matches!(
+        reopened.select(feed.as_bytes().to_vec()),
+        Ok(Some(Update::Available(_)))
+    ));
+    current.build = 2;
+    assert!(client(dir.path(), current, public).cached().is_none());
+    assert!(!updater.cache.exists());
 }
 
 #[cfg(unix)]
@@ -86,16 +140,11 @@ fn verify_release() {
         channel,
         commit: String::new(),
     };
-    let record = release::select(&feed, &current, &keys).unwrap().unwrap();
-    assert_eq!(record.info.version.to_string(), version);
-    let executable = std::env::current_exe().unwrap();
-    let file = File::open(dir.join(record.url.rsplit('/').next().unwrap())).unwrap();
-    let offer = AvailableUpdate {
-        installation: Arc::new(Installation {
-            original: Handle::from_path(&executable).unwrap(),
-            executable,
-        }),
-        record,
-    };
-    offer.verify(file, |_| {}).unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let updater = client(cache.path(), current, keys);
+    let offer = updater.offer(feed).unwrap().unwrap();
+    assert_eq!(offer.version().to_string(), version);
+    let file = File::open(dir.join(offer.record.url.rsplit('/').next().unwrap())).unwrap();
+    offer.save(file, |_| {}).unwrap();
+    assert_eq!(updater.cached().unwrap().version().to_string(), version);
 }

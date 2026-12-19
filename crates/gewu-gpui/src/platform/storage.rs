@@ -69,6 +69,11 @@ pub(crate) fn settings_path() -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join(APP_DIR).join("settings.json"))
 }
 
+#[cfg(feature = "native-updates")]
+pub(crate) fn update_cache_dir() -> Option<PathBuf> {
+    dirs::cache_dir().map(|dir| dir.join(APP_DIR).join("updates"))
+}
+
 /// Shortcuts the person chose, beside the settings. Gewu reads it and never writes it.
 pub(crate) fn keymap_path() -> Option<PathBuf> {
     settings_path().map(|path| path.with_file_name("keymap.json"))

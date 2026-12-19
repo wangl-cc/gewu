@@ -34,7 +34,11 @@ macOS installs Gewu.app in Applications or the user’s Applications directory. 
 
 The [library](../../crates/gewu-update/src/lib.rs) verifies each selected record’s Ed25519 signature over the exact decoded payload bytes before reading the offer. The payload binds the version, build, commit, channel, OS, architecture, minimum OS where applicable, HTTPS URL, size and SHA-256 digest. The client rejects mismatched channels or targets and checks both version and build. Authentication does not guarantee that a server has offered the latest release.
 
-The shell schedules blocking work off the UI thread. It checks every 24 hours when enabled and retries a failed check after one hour while running. Downloads stream into private temporary storage. Only an archive matching the signed length and digest reaches the installer. The installation must be writable and still refer to the executable captured at startup.
+The shell schedules blocking work off the UI thread. It checks every 24 hours when enabled and retries transient network failures after one hour while running. Automatic downloads require a separate opt-in. Both manual and automatic downloads stop at the same confirmation window.
+
+The [cache](../../crates/gewu-update/src/cache.rs) holds one download per channel and platform in the user's cache directory. Gewu publishes the signed feed and archive together after verifying the length and SHA-256 digest. On launch it authenticates the cached offer against the installed build and current keys, then checks the archive again. This allows offline installation. **Check Again** requests a fresh offer.
+
+Only **Install Update** starts installation. Gewu verifies a private copy against the offer the user confirmed before passing it to the platform installer. The installation must be writable and still refer to the executable captured at startup. A failed installation leaves the download available for another attempt. Unix removes the cached download after replacement. Windows retires it when the updated application next starts.
 
 - macOS stages and validates the bundle beside the installation and atomically exchanges directories.
 - Linux stages the executable on the destination filesystem and replaces it with a rename. Both Unix installers run the staged build probe before replacement.

@@ -51,7 +51,7 @@ pub(crate) struct Preferences {
     pub show_inspector: bool,
     pub skip_hide_warning: bool,
     pub automatic_update_checks: bool,
-    pub automatic_update_install: bool,
+    pub automatic_update_download: bool,
 }
 
 impl Default for Preferences {
@@ -72,7 +72,7 @@ impl Default for Preferences {
             show_inspector: true,
             skip_hide_warning: false,
             automatic_update_checks: false,
-            automatic_update_install: false,
+            automatic_update_download: false,
         }
     }
 }
