@@ -81,13 +81,10 @@ impl BinEdges {
     }
 }
 
-/// Loading the column's facet and, for a range filter, its distribution.
-enum Load {
-    Loading(#[expect(dead_code, reason = "held to cancel the read when replaced")] Task<()>),
-    /// The facet is in the draft. `preview` holds the distribution once a range needed it.
-    Ready {
-        preview: Option<Arc<Option<RangeHistogram>>>,
-    },
+enum Preview {
+    Idle,
+    Loading { _task: Task<()> },
+    Ready(Arc<Option<RangeHistogram>>),
     Failed(gewu_core::Error),
 }
 
@@ -97,7 +94,9 @@ pub(crate) struct FilterEditor {
     column: ColumnInfo,
     draft: Draft,
     search: ChoiceSearch,
-    load: Load,
+    choices: Task<()>,
+    choice_error: Option<gewu_core::Error>,
+    preview: Preview,
     drag: Option<Brush>,
     /// The histogram is one stop in the tab order. The keyboard moves between its bins.
     bins_focus: FocusHandle,
@@ -159,13 +158,15 @@ impl FilterEditor {
                 }
             },
         );
-        let mut this = Self {
+        Self {
+            choices: Self::load_choices(snapshot.analyses().clone(), column.id, cx),
             analyses: snapshot.analyses().clone(),
             applied_filter: snapshot.query().filter(column.id).cloned(),
             column,
             draft,
             search: ChoiceSearch::default(),
-            load: Load::Ready { preview: None },
+            choice_error: None,
+            preview: Preview::Idle,
             display: charts::HistogramDisplay::default(),
             drag: None,
             bins_focus: cx.focus_handle().tab_stop(true),
@@ -177,9 +178,7 @@ impl FilterEditor {
             high,
             _bound_changes: bound_changes,
             _value_search_changes: value_search_changes,
-        };
-        this.load(cx);
-        this
+        }
     }
 
     fn current_filter(&self, cx: &App) -> Option<Filter> {
@@ -199,67 +198,70 @@ impl FilterEditor {
             self.applied_filter = snapshot.query().filter(self.column.id).cloned();
             self.draft.set_facet(None);
             self.search = ChoiceSearch::default();
-            self.load(cx);
+            self.choice_error = None;
+            self.preview = Preview::Idle;
+            self.drag = None;
+            self.hovered_handle = None;
+            self.choices = Self::load_choices(self.analyses.clone(), self.column.id, cx);
             cx.notify();
         }
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
-        let cache = self.analyses.clone();
-        let id = self.column.id;
-        let capabilities = self.column.capabilities;
-        let scale = self.display.scale;
-        let mode = self.draft.mode;
-        let keep_exact = self.draft.has_exact_condition();
-        self.drag = None;
-        self.hovered_handle = None;
-        self.load = Load::Loading(cx.spawn(async move |this, cx| {
-            let result: gewu_core::Result<_> = cx
-                .background_spawn(async move {
-                    let facet = cache.filter_choices(id)?;
-                    let modes = Draft::modes(capabilities, facet.values.is_some() || keep_exact);
-                    let mode = if modes.contains(&mode) {
-                        mode
-                    } else {
-                        modes[0]
-                    };
-                    let preview = if mode == Mode::Range {
-                        Some(cache.filter_distribution(id, charts::DEFAULT_BINS, scale)?)
-                    } else {
-                        None
-                    };
-                    Ok((facet, modes, preview))
-                })
+    fn load_choices(cache: Arc<Analyses>, id: ColumnId, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_spawn(async move { cache.filter_choices(id) })
                 .await;
             let _ = this.update(cx, |editor, cx| {
-                editor.load = match result {
-                    Ok((facet, modes, preview)) => {
+                match result {
+                    Ok(facet) => {
+                        let modes = Draft::modes(
+                            editor.column.capabilities,
+                            facet.values.is_some() || editor.draft.has_exact_condition(),
+                        );
                         if !modes.contains(&editor.draft.mode) {
                             editor.draft.mode = modes[0];
                         }
-                        editor.install_choices(facet, cx);
-                        Load::Ready { preview }
+                        editor.draft.set_facet(Some(facet));
+                        editor.search_choices(cx);
+                        if editor.draft.mode == Mode::Range {
+                            editor.load_preview(cx);
+                        }
                     }
-                    Err(error) => Load::Failed(error),
-                };
+                    Err(error) => editor.choice_error = Some(error),
+                }
                 cx.notify();
             });
-        }));
+        })
     }
 
-    /// The range distribution, once loaded and when the column has one.
+    fn load_preview(&mut self, cx: &mut Context<Self>) {
+        let cache = self.analyses.clone();
+        let id = self.column.id;
+        let scale = self.display.scale;
+        self.drag = None;
+        self.hovered_handle = None;
+        self.preview = Preview::Loading {
+            _task: cx.spawn(async move |this, cx| {
+                let result = cx
+                    .background_spawn(async move {
+                        cache.filter_distribution(id, charts::DEFAULT_BINS, scale)
+                    })
+                    .await;
+                let _ = this.update(cx, |editor, cx| {
+                    editor.preview = match result {
+                        Ok(histogram) => Preview::Ready(histogram),
+                        Err(error) => Preview::Failed(error),
+                    };
+                    cx.notify();
+                });
+            }),
+        };
+    }
+
     fn preview(&self) -> Option<&RangeHistogram> {
-        match &self.load {
-            Load::Ready {
-                preview: Some(preview),
-            } => preview.as_ref().as_ref(),
-            _ => None,
-        }
-    }
-
-    fn load_error(&self) -> Option<&gewu_core::Error> {
-        match &self.load {
-            Load::Failed(error) => Some(error),
+        match &self.preview {
+            Preview::Ready(preview) => preview.as_ref().as_ref(),
             _ => None,
         }
     }
@@ -375,18 +377,18 @@ impl FilterEditor {
     fn select_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.draft.mode = mode;
         self.hovered_handle = None;
-        if mode == Mode::Range && !matches!(self.load, Load::Ready { preview: Some(_) }) {
-            self.load(cx);
+        if mode == Mode::Range && matches!(self.preview, Preview::Idle | Preview::Failed(_)) {
+            self.load_preview(cx);
         }
         cx.notify();
     }
 
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(facet) = self.draft.facet() else {
+            return;
+        };
+        let modes = Draft::modes(self.column.capabilities, facet.values.is_some());
         self.draft.reset();
-        let modes = Draft::modes(
-            self.column.capabilities,
-            self.draft.facet().is_some_and(|f| f.values.is_some()),
-        );
         self.drag = None;
         for input in [&self.value_search, &self.text, &self.low, &self.high] {
             input.update(cx, |field, cx| field.set_value("", window, cx));

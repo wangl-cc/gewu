@@ -19,18 +19,6 @@ pub(super) struct ChoiceSearch {
 }
 
 impl FilterEditor {
-    pub(super) fn install_choices(&mut self, facet: Arc<FilterChoices>, cx: &mut Context<Self>) {
-        if self
-            .draft
-            .facet()
-            .is_some_and(|old| Arc::ptr_eq(old, &facet))
-        {
-            return;
-        }
-        self.draft.set_facet(Some(facet));
-        self.search_choices(cx);
-    }
-
     pub(super) fn search_choices(&mut self, cx: &mut Context<Self>) {
         self.search = ChoiceSearch::default();
         let Some(facet) = self.draft.facet().cloned() else {

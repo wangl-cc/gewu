@@ -99,7 +99,7 @@ impl Render for FilterEditor {
                 cx,
             ));
         }
-        if let Some(error) = self.load_error() {
+        if let Some(error) = &self.choice_error {
             panel = panel.child(
                 crate::ui::errors::inline_warning(crate::ui::errors::message(error))
                     .text_color(colors.danger_text),
@@ -206,7 +206,7 @@ impl Render for FilterEditor {
                         .child(choices),
                 );
             }
-        } else if self.load_error().is_none() {
+        } else if self.choice_error.is_none() {
             panel = panel.child(Self::note("Loading filter choices…", cx));
         }
         panel
@@ -214,12 +214,16 @@ impl Render for FilterEditor {
                 row()
                     .w_full()
                     .child(
-                        compact_button("reset-filter", "Reset", ButtonTone::Ghost, false, cx)
-                            // Without a fill, its label aligns with the fields above.
-                            .ml(px(-8.))
-                            .on_click(
-                                cx.listener(|editor, _, window, cx| editor.reset(window, cx)),
-                            ),
+                        compact_button(
+                            "reset-filter",
+                            "Reset",
+                            ButtonTone::Ghost,
+                            self.draft.facet().is_none(),
+                            cx,
+                        )
+                        // Without a fill, its label aligns with the fields above.
+                        .ml(px(-8.))
+                        .on_click(cx.listener(|editor, _, window, cx| editor.reset(window, cx))),
                     )
                     .child(div().flex_1())
                     .child(
@@ -231,7 +235,7 @@ impl Render for FilterEditor {
                             "apply-filter",
                             "Apply",
                             ButtonTone::Primary,
-                            self.draft.facet().is_none() || self.load_error().is_some(),
+                            self.draft.facet().is_none(),
                             cx,
                         )
                         .on_click(cx.listener(|editor, _, _, cx| {

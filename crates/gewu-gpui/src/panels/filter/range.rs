@@ -83,7 +83,7 @@ impl FilterEditor {
         if !focus.is_focused(window)
             && let Some((preview, hint)) = self.bound_preview(index, input.read(cx), cx)
         {
-            let colors = crate::theme::GewuPalette::get(cx);
+            let colors = GewuPalette::get(cx);
             control = control.child(
                 div()
                     .id(("brush-preview", index))
@@ -118,6 +118,14 @@ impl FilterEditor {
         let mut content = div().flex().flex_col().gap_2();
         if let Some(preview) = self.preview() {
             content = content.child(self.range_plot(preview, window, cx));
+        } else if let Preview::Failed(error) = &self.preview {
+            content = content.child(
+                crate::ui::errors::inline_warning(format!(
+                    "Histogram unavailable. {}",
+                    crate::ui::errors::message(error)
+                ))
+                .text_color(GewuPalette::get(cx).danger_text),
+            );
         }
         content.child(
             div()
@@ -135,7 +143,7 @@ impl FilterEditor {
             window,
             cx,
             |editor| &mut editor.display,
-            Self::load,
+            Self::load_preview,
         );
         let plot = charts::HistogramPlot::new(&h.histogram, self.display.log_counts, window, cx);
         plot.render(px(PLOT_HEIGHT), Some(options_host), |bars| {
