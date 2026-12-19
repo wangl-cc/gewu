@@ -2,6 +2,7 @@
 //! never changes its document and only replaces its destination after success.
 
 use std::{
+    fs, io,
     ops::Range,
     path::Path,
     sync::{
@@ -194,9 +195,8 @@ impl Export {
         let mut committed = self.committed.lock().unwrap();
         self.check_cancelled()?;
         self.source.check_destination(path)?;
-        temporary.persist(path).map_err(|error| {
-            ExportError::Io(IoError::new(IoOperation::Commit, path, error.error))
-        })?;
+        commit(temporary, path)
+            .map_err(|error| ExportError::Io(IoError::new(IoOperation::Commit, path, error)))?;
         *committed = true;
         Ok(())
     }
@@ -291,4 +291,15 @@ impl Export {
             rows_written: &self.rows_written,
         }
     }
+}
+
+/// Another document can still hold the old file open. On Windows std's rename
+/// supports replacing it while those handles continue to refer to the old data.
+fn commit(temporary: tempfile::NamedTempFile, path: &Path) -> io::Result<()> {
+    // Clear Windows' temporary attribute before publishing. After keep(), we
+    // own cleanup if the same-directory rename fails.
+    let (_file, staged) = temporary.keep()?;
+    fs::rename(&staged, path).inspect_err(|_| {
+        let _ = fs::remove_file(&staged);
+    })
 }
