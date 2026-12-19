@@ -11,7 +11,7 @@ use gewu_update::{
     AvailableUpdate, Error, InstallOutcome, Update, Updater as Client, VerifiedUpdate,
 };
 use gpui_kit::{
-    base::{TestSupportExt, Theme, ThemeAppearance},
+    base::{Link, TestSupportExt, Theme, ThemeAppearance},
     component::{Sizable, progress::Progress},
     prelude::FluentBuilder,
     *,
@@ -326,11 +326,11 @@ impl Updater {
                 footer.child(dismiss("Done")),
             ),
             Status::Available(offer) => (
-                "A new version of Gewu is available",
+                "Gewu update available",
                 format!(
-                    "You’re using version {}. Download {} now and install it later.",
-                    BuildInfo::current().version,
-                    offer.version()
+                    "Download {}?\nYou’re using {}.",
+                    offer.info().version,
+                    BuildInfo::current().version
                 ),
                 footer.child(dismiss("Later")).child(
                     button("download-update", "Download Update", true, cx)
@@ -348,7 +348,7 @@ impl Updater {
             ),
             Status::Ready(update, error) => {
                 let update = update.clone();
-                let version = update.version();
+                let version = &update.info().version;
                 let (title, detail) = match error {
                     None => (
                         "Ready to install",
@@ -417,6 +417,11 @@ impl Render for Updater {
             ThemeAppearance::Dark => assets::GEWU_DARK,
         };
         let (title, detail, actions) = self.presentation(cx);
+        let target = match &self.status {
+            Status::Available(offer) => Some(offer.info()),
+            Status::Ready(update, _) => Some(update.info()),
+            _ => None,
+        };
         let failed = matches!(self.status, Status::Failed(_) | Status::Ready(_, Some(_)));
         let message = div()
             .id("update-message")
@@ -430,14 +435,14 @@ impl Render for Updater {
             .gap_1()
             .child(
                 div()
-                    .text_empty_title()
                     .flex()
                     .items_center()
                     .gap_1()
                     .when(failed, |row| {
                         row.child(errors::warning_icon().text_color(colors.danger_text))
                     })
-                    .child(div().min_w_0().child(title)),
+                    .child(div().flex_1().min_w_0().text_empty_title().child(title))
+                    .when_some(target, |row, info| row.child(release_link(info, colors))),
             )
             .child(div().text_color(colors.muted_foreground).child(detail));
         let content = div()
@@ -464,6 +469,35 @@ impl Render for Updater {
             .child(content)
             .child(actions)
     }
+}
+
+fn release_link(target: &BuildInfo, colors: GewuPalette) -> Link {
+    let repo = env!("CARGO_PKG_REPOSITORY");
+    let (label, url) = if target.channel == "nightly" {
+        // The nightly tag moves while an update can stay in the cache.
+        let from = BuildInfo::current().commit;
+        (
+            "View Changes",
+            format!("{repo}/compare/{from}...{}", target.commit),
+        )
+    } else {
+        (
+            "Release Notes",
+            format!("{repo}/releases/tag/v{}", target.version),
+        )
+    };
+    Link::new("update-changes")
+        .href(url)
+        .open_with(|url, _, _, cx| cx.open_url(url))
+        .accessibility_label(label)
+        .flex_none()
+        .px_1()
+        .rounded_small()
+        .text_color(colors.accent_ink)
+        .cursor_pointer()
+        .hover(|style| style.underline())
+        .focus_visible(|style| style.shadow(colors.focus_border_shadows()))
+        .child(label)
 }
 
 fn progress(label: &'static str, percent: Option<u8>, colors: GewuPalette) -> Div {

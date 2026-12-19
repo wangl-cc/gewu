@@ -143,8 +143,9 @@ fn verify_release() {
     let cache = tempfile::tempdir().unwrap();
     let updater = client(cache.path(), current, keys);
     let offer = updater.offer(feed).unwrap().unwrap();
-    assert_eq!(offer.version().to_string(), version);
+    assert_eq!(offer.info().version.to_string(), version);
+    let info = offer.info().clone();
     let file = File::open(dir.join(offer.record.url.rsplit('/').next().unwrap())).unwrap();
     offer.save(file, |_| {}).unwrap();
-    assert_eq!(updater.cached().unwrap().version().to_string(), version);
+    assert_eq!(updater.cached().unwrap().info(), &info);
 }

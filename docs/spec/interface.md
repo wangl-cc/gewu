@@ -16,6 +16,8 @@ Settings offers Follow System (default), On and Off for high contrast. Follow Sy
 
 In native releases, **Updates > Check for Updates…** opens the Gewu Updates window for the current release channel. Automatic checks and downloads are off by default. Enable automatic checks to opt into automatic downloads, or select **Download Update** to save a release manually. Flatpak and development builds have no built-in update service.
 
+Before downloading or installing, select **Release Notes** to open the Stable release on GitHub. For Nightly, **View Changes** compares the installed build with the offered build in your browser.
+
 After verification, select **Install Update** to install or **Later** to close the window and keep the download. **Check for Updates…** reopens the saved update, even offline after restarting Gewu. **Check Again** looks for a newer version. Gewu only installs an update when you select **Install Update**.
 
 ## Status bar

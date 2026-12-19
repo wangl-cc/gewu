@@ -167,8 +167,9 @@ pub struct AvailableUpdate {
 }
 
 impl AvailableUpdate {
-    pub fn version(&self) -> &Version {
-        &self.record.info.version
+    /// The build identified by the signed offer.
+    pub fn info(&self) -> &BuildInfo {
+        &self.record.info
     }
 
     /// Publish a verified download to the cache without changing the installation.
@@ -225,8 +226,9 @@ pub enum InstallOutcome {
 }
 
 impl VerifiedUpdate {
-    pub fn version(&self) -> &Version {
-        self.0.version()
+    /// The build identified by the cached offer.
+    pub fn info(&self) -> &BuildInfo {
+        self.0.info()
     }
 
     /// Replace only the original installation. Windows must wait for this process to exit.
