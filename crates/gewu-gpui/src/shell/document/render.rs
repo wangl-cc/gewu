@@ -97,7 +97,7 @@ impl Document {
                 }
             })
             .children(summaries)
-            .children(self.export.clone())
+            .child(self.export.clone())
             .id("footer-status")
             .test_support();
         div()

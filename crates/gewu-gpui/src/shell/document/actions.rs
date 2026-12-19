@@ -7,7 +7,7 @@ use crate::{
     actions,
     panels::{Inspector, InspectorPage},
     preferences::Preferences,
-    shell::{GetInfo, ImportOptions, export::ExportController, info},
+    shell::{GetInfo, ImportOptions, info},
     table::TableView,
 };
 
@@ -37,7 +37,7 @@ impl Document {
         let step_find = state.can_step_find(cx);
         let selected = state.selected_column();
         let analyzable = state.analyzable_column();
-        let export = self.can_export(state, cx);
+        let export = state.can_export() && !self.export.read(cx).is_busy();
         let (info_table, escape_table) = (table.clone(), table.clone());
         let mut view = view
             .on_action(cx.listener(Self::reveal_scatter_point))
@@ -104,11 +104,8 @@ impl Document {
         let Some(source) = self.table.as_ref().and_then(|t| t.read(cx).export_source()) else {
             return;
         };
-        let export = self
-            .export
-            .get_or_insert_with(|| cx.new(|_| ExportController::Idle))
-            .clone();
-        export.update(cx, |export, cx| export.choose(source, window, cx));
+        self.export
+            .update(cx, |export, cx| export.choose(source, window, cx));
     }
 
     fn reveal_scatter_point(
@@ -131,14 +128,6 @@ impl Document {
         panel.update(cx, |panel, cx| {
             panel.mark_scatter(Some((column, hit.source_row)), cx)
         });
-    }
-
-    fn can_export(&self, table: &TableView, cx: &App) -> bool {
-        table.can_export()
-            && self
-                .export
-                .as_ref()
-                .is_none_or(|export| !export.read(cx).is_busy())
     }
 
     pub(super) fn inspector_visible(&self, cx: &App) -> bool {

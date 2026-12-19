@@ -76,4 +76,4 @@ Grid cells show one line, limited to 1,024 UTF-8 bytes before the ellipsis. Find
 
 Command-click on macOS or Ctrl-click elsewhere toggles individual rows. Shift-click or Shift-arrow extends a continuous selection from its anchor. Row copy includes only selected rows and visible columns in display order. It uses [TSV encoding](file-formats.md#csv-and-tsv) as plain text. macOS also publishes a TSV clipboard format. **Include column names when copying** is on by default and independent of file export. A newer copy in any Gewu window supersedes an unfinished table copy. Oversized selections prompt the user to export.
 
-File > Export… saves all displayed rows and visible columns in order. The status bar shows progress. Later table edits leave the export unchanged.
+File > Export… saves all displayed rows and visible columns in order. Each document runs one export at a time, starting when the destination chooser opens. The status bar shows progress. Later table edits leave the export unchanged.

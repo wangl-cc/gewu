@@ -66,6 +66,10 @@ impl ExportController {
 
     /// Ask where and as what to export `source`, starting from the remembered format.
     pub(super) fn choose(&mut self, source: ExportSource, window: &Window, cx: &mut Context<Self>) {
+        // Commands already dispatched can arrive before the menu sees the busy state.
+        if self.is_busy() {
+            return;
+        }
         let prefs = Preferences::get(cx);
         let format = if prefs.remember_export_format {
             prefs.last_export_format
@@ -102,14 +106,11 @@ impl ExportController {
             _task: cx.spawn(async move |this, cx| {
                 let destination = chosen.await;
                 let _ = this.update(cx, |model, cx| {
-                    *model = ExportController::Idle;
-                    match destination {
-                        Ok(Some(destination)) => model.write_export(source, destination, cx),
-                        Ok(None) => {}
-                        Err(error) => {
-                            *model = ExportController::Failed(ExportFailure::Destination(error))
-                        }
-                    }
+                    *model = match destination {
+                        Ok(Some(destination)) => Self::write_export(source, destination, cx),
+                        Ok(None) => Self::Idle,
+                        Err(error) => Self::Failed(ExportFailure::Destination(error)),
+                    };
                     cx.notify();
                 });
             }),
@@ -118,11 +119,10 @@ impl ExportController {
     }
 
     fn write_export(
-        &mut self,
         source: ExportSource,
         destination: ExportChoice,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Self {
         let ExportChoice {
             path,
             format,
@@ -130,10 +130,7 @@ impl ExportController {
         } = destination;
         let job = match source.view.export(&source.columns, format) {
             Ok(job) => Arc::new(job),
-            Err(error) => {
-                *self = ExportController::Failed(ExportFailure::Write(error));
-                return;
-            }
+            Err(error) => return Self::Failed(ExportFailure::Write(error)),
         };
         let writer = job.clone();
         let options = ExportOptions {
@@ -179,12 +176,11 @@ impl ExportController {
                 }
             }
         });
-        *self = ExportController::Writing(WorkingExport {
+        Self::Writing(WorkingExport {
             job,
             _write: write,
             _progress: progress,
-        });
-        cx.notify();
+        })
     }
 }
 

@@ -92,6 +92,21 @@ impl Drop for Session {
 }
 
 #[test]
+fn queued_export_commands_share_one_destination_prompt() {
+    let session = Session::new();
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (_, mut ui) = session.viewer(0);
+    ui.update(|w, cx| {
+        w.dispatch_action(Box::new(crate::actions::ExportTable), cx);
+        w.dispatch_action(Box::new(crate::actions::ExportTable), cx);
+    });
+    ui.run_until_parked();
+    session.app.simulate_new_path_selection(|_| None);
+    ui.run_until_parked();
+    assert!(!session.app.did_prompt_for_new_path());
+}
+
+#[test]
 fn export_rejects_missing_or_unknown_extensions_and_allows_retry() {
     let session = Session::new();
     session.open(vec![fixture("multi-sheet.xlsx")]);
@@ -112,8 +127,7 @@ fn export_rejects_missing_or_unknown_extensions_and_allows_retry() {
         export(&mut ui, name);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
         assert_eq!(fs::read_to_string(&existing).unwrap(), "keep me");
-        ui.update(|w, cx| {
-            w.render_frame(cx);
+        ui.update(|w, _| {
             let failure = w.find("export-failure");
             let message = failure.label().unwrap();
             for extension in [".parquet", ".csv", ".tsv", ".xlsx"] {
