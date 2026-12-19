@@ -11,7 +11,7 @@ use num_traits::ToPrimitive;
 
 use crate::{
     col_view::Selection,
-    stats::{Result, scan::for_each_valid},
+    stats::{NumericDomain, Result, scan::for_each_valid},
 };
 
 /// An order statistic in the original column type.
@@ -25,6 +25,7 @@ pub struct StatisticValue {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumericStatistics {
+    pub domain: NumericDomain,
     pub min: Option<StatisticValue>,
     pub max: Option<StatisticValue>,
     /// Exact native median text. Nulls and NaNs are excluded. Opposite infinities
@@ -43,35 +44,15 @@ pub struct NumericStatistics {
 }
 
 pub(crate) fn supports(data_type: &DataType) -> bool {
-    use DataType::*;
-    matches!(
-        data_type,
-        Int8 | Int16
-            | Int32
-            | Int64
-            | UInt8
-            | UInt16
-            | UInt32
-            | UInt64
-            | Float16
-            | Float32
-            | Float64
-            | Decimal32(..)
-            | Decimal64(..)
-            | Decimal128(..)
-            | Decimal256(..)
-            | Date32
-            | Date64
-            | Time32(_)
-            | Time64(_)
-            | Timestamp(..)
-            | Duration(_)
-    )
+    NumericDomain::from_arrow(data_type).is_some()
 }
 
 /// A validated, borrowed numeric column.
 #[derive(Clone, Copy)]
-pub(crate) struct Numeric<'a>(&'a ArrayRef);
+pub(crate) struct Numeric<'a> {
+    array: &'a ArrayRef,
+    pub(super) domain: NumericDomain,
+}
 
 // Keep the supported physical types in one dispatch table. Each branch calls
 // a monomorphized operation over the native array, not a per-row type switch.
@@ -114,7 +95,10 @@ mod summary;
 
 impl<'a> Numeric<'a> {
     pub(crate) fn new(array: &'a ArrayRef) -> Option<Self> {
-        supports(array.data_type()).then_some(Self(array))
+        Some(Self {
+            array,
+            domain: NumericDomain::from_arrow(array.data_type())?,
+        })
     }
 
     pub(super) fn for_operation(
@@ -129,18 +113,18 @@ impl<'a> Numeric<'a> {
 
     /// Compute moments and retain source rows for exact extrema.
     fn summarize(self, selection: &Selection<'_>) -> summary::NumericSummary {
-        dispatch!(self.0, summarize(selection))
+        dispatch!(self.array, summarize(selection))
     }
 
     /// Convert the selected rows to `f64` (`out.len() == selection.len()`),
     /// writing NaN for nulls. Dispatch happens once per call; the conversion
     /// loop is native.
     pub(crate) fn write_f64(self, selection: &Selection<'_>, out: &mut [f64]) {
-        dispatch!(self.0, write_f64(selection, out))
+        dispatch!(self.array, write_f64(selection, out))
     }
 
     pub(super) fn statistic(self, row: usize, label: String) -> StatisticValue {
-        let float = self.0.data_type().is_floating().then(|| {
+        let float = self.array.data_type().is_floating().then(|| {
             let mut value = 0.;
             self.write_f64(
                 &Selection::Range(row..row + 1),
@@ -156,7 +140,7 @@ impl<'a> Numeric<'a> {
     /// as a 1- or 2-element array of the column's type. `None` when nothing
     /// is ordered.
     pub(crate) fn median_values(self, selection: &Selection<'_>) -> Option<ArrayRef> {
-        dispatch!(self.0, median_values(selection))
+        dispatch!(self.array, median_values(selection))
     }
 }
 
@@ -247,6 +231,7 @@ pub(crate) fn analyze(view: crate::col_view::ColView<'_>) -> Result<NumericStati
     let formatter = crate::format::formatter(view.array().as_ref())?;
     let statistic = |row| numeric.statistic(row, formatter.value(row).to_string());
     Ok(NumericStatistics {
+        domain: numeric.domain,
         min: summary.min_row.map(statistic),
         max: summary.max_row.map(statistic),
         median: super::median::compute(numeric, selection)?,

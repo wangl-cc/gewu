@@ -1,6 +1,6 @@
 //! Axis ticks and their labels for linear and logarithmic scales.
 use chrono::Datelike;
-use gewu_core::{AxisScale, ScatterAxisKind};
+use gewu_core::{AxisScale, NumericDomain};
 
 use super::labels;
 
@@ -27,22 +27,6 @@ pub(super) struct Axis {
     scale: AxisScale,
     pub ticks: Vec<Tick>,
     pub context: Option<String>,
-}
-
-pub(super) fn seconds(value: f64, kind: ScatterAxisKind) -> f64 {
-    match kind {
-        ScatterAxisKind::Number => value,
-        ScatterAxisKind::Date { unit } | ScatterAxisKind::DateTime { unit } => {
-            // Dividing by an integer power of ten avoids rounding the unit conversion twice.
-            match unit {
-                gewu_core::TimeUnit::Day => value * 86400.,
-                gewu_core::TimeUnit::Second => value,
-                gewu_core::TimeUnit::Millisecond => value / 1000.,
-                gewu_core::TimeUnit::Microsecond => value / 1_000_000.,
-                gewu_core::TimeUnit::Nanosecond => value / 1_000_000_000.,
-            }
-        }
-    }
 }
 
 fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
@@ -127,12 +111,12 @@ fn tick_digits(value: f64, spacing: f64) -> usize {
 
 const DAY: f64 = 86_400.;
 
-fn temporal_ticks(lo: f64, hi: f64, count: usize, kind: ScatterAxisKind) -> Vec<f64> {
+fn temporal_ticks(lo: f64, hi: f64, count: usize, kind: NumericDomain) -> Vec<f64> {
     if hi == lo || count < 2 {
         return vec![lo];
     }
     // Date columns have whole days. Timestamp labels resolve at most nanoseconds.
-    let dates = matches!(kind, ScatterAxisKind::Date { .. });
+    let dates = matches!(kind, NumericDomain::Date { .. });
     let step = (hi - lo) / (count - 1) as f64;
     if step < 1e-9 {
         return vec![lo, hi];
@@ -179,7 +163,7 @@ impl Axis {
     pub fn for_points(
         values: &[f64],
         labels: impl Fn(usize) -> String,
-        kind: ScatterAxisKind,
+        kind: NumericDomain,
         scale: AxisScale,
         rows: bool,
         count: usize,
@@ -194,10 +178,14 @@ impl Axis {
             ticks: Vec::new(),
             context: None,
         };
-        let is_temporal = kind != ScatterAxisKind::Number;
+        let duration = matches!(kind, NumericDomain::Duration { .. });
+        if duration {
+            axis.context = Some("s".into());
+        }
+        let calendar_axis = !matches!(kind, NumericDomain::Number | NumericDomain::Duration { .. });
         let mut ticks = if scale == AxisScale::Log10 {
             logarithmic_ticks(lo, hi, count)
-        } else if !is_temporal {
+        } else if !calendar_axis {
             numeric_ticks(lo, hi, count, rows)
         } else {
             temporal_ticks(lo, hi, count, kind)
@@ -207,15 +195,18 @@ impl Axis {
             .windows(2)
             .map(|pair| pair[1] - pair[0])
             .fold(f64::INFINITY, f64::min);
-        let calendar = if is_temporal {
+        let calendar = if calendar_axis {
             labels::utc(lo).zip(labels::utc(hi))
         } else {
             None
         };
         let pattern = calendar.map(|(a, b)| {
+            if matches!(kind, NumericDomain::Clock { .. }) {
+                return utc_pattern(true, true, spacing);
+            }
             let same_day = a.date_naive() == b.date_naive();
             let same_year = a.year() == b.year();
-            if matches!(kind, ScatterAxisKind::Date { .. }) {
+            if matches!(kind, NumericDomain::Date { .. }) {
                 if !same_day && same_year {
                     axis.context = Some(a.year().to_string());
                     return "%m-%d".to_owned();
@@ -245,7 +236,7 @@ impl Axis {
                 && let Some(t) = labels::utc(v)
             {
                 Label::Text(t.format(pattern).to_string())
-            } else if digits > 3 {
+            } else if duration || digits > 3 {
                 Label::Text(labels::significant_digits(v, digits))
             } else if v == lo {
                 Label::Text(labels::compact(&labels(lower)))

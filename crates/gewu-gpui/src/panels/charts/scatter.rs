@@ -5,7 +5,7 @@ use std::sync::Arc;
 use gewu_core::{AxisScale, ScatterResult, SourceRow};
 use gpui_kit::{base::TestSupportExt, *};
 
-use super::axis::{Axis, seconds};
+use super::axis::Axis;
 use crate::{
     actions::{NextPoint, PreviousPoint, RevealPoint, RevealScatterPoint},
     preferences::Preferences,
@@ -98,17 +98,17 @@ impl ScatterChart {
         let xs: Vec<_> = sample
             .points()
             .iter()
-            .map(|p| seconds(p.x, sample.x_axis_kind))
+            .map(|p| sample.x_domain.plot_value(p.x))
             .collect();
         let ys: Vec<_> = sample
             .points()
             .iter()
-            .map(|p| seconds(p.y, sample.y_axis_kind))
+            .map(|p| sample.y_domain.plot_value(p.y))
             .collect();
         let x = Axis::for_points(
             &xs,
             |i| sample.x_label(i),
-            sample.x_axis_kind,
+            sample.x_domain,
             x_scale,
             sample.x_is_source_row(),
             4,
@@ -116,7 +116,7 @@ impl ScatterChart {
         let y = Axis::for_points(
             &ys,
             |i| sample.y_label(i),
-            sample.y_axis_kind,
+            sample.y_domain,
             y_scale,
             false,
             4,

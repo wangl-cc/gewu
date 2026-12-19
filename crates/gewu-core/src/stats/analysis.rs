@@ -34,7 +34,7 @@ pub(crate) fn capabilities(data_type: &DataType) -> AnalysisCapabilities {
     }
     AnalysisCapabilities {
         statistics: super::numeric::supports(data_type),
-        distribution: super::supports_histogram(data_type),
+        distribution: super::numeric::supports(data_type),
         values: super::values::supports(data_type),
         lengths: super::lengths::unit(data_type).is_some(),
         structure: supports_structure(data_type),

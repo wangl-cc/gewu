@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gewu_core::{Dataset, HistogramAxis, HistogramExtrema};
+use gewu_core::{Dataset, HistogramExtrema, NumericDomain};
 
 use super::{
     AxisScale, Histogram, RangeBounds, bin_interval, histogram_label, histogram_peak_label,
@@ -47,10 +47,8 @@ fn large_histogram_tick_and_endpoint_labels_agree() {
         extrema: Some(HistogramExtrema {
             min: "0".into(),
             max: "1999999".into(),
-            axis: HistogramAxis::Number {
-                min: 0.,
-                max: 1999999.,
-            },
+            domain: NumericDomain::Number,
+            coordinates: [0., 1999999.],
         }),
         integer: true,
         counts: vec![1_000_000; 2],

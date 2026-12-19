@@ -14,7 +14,7 @@ impl ColumnCapabilities {
             text_match: predicate::supports_text_match(data_type),
             range: predicate::range::supports(data_type),
             exact: predicate::supports_equals(data_type),
-            scatter: stats::scatter::supports(data_type),
+            scatter: stats::numeric::supports(data_type),
             logarithmic: stats::supports_logarithmic(data_type),
         }
     }
@@ -30,16 +30,12 @@ pub enum ValueCategory {
 
 impl ValueCategory {
     fn from_arrow(data_type: &DataType) -> Self {
-        use DataType::*;
-        match value_type(data_type) {
-            Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64 | Float16 | Float32
-            | Float64 | Decimal32(..) | Decimal64(..) | Decimal128(..) | Decimal256(..) => {
-                Self::Number
-            }
-            Date32 | Date64 | Time32(_) | Time64(_) | Timestamp(..) | Duration(_) | Interval(_) => {
-                Self::Temporal
-            }
-            _ => Self::Text,
+        let ty = value_type(data_type);
+        match stats::NumericDomain::from_arrow(ty) {
+            Some(stats::NumericDomain::Number) => Self::Number,
+            Some(_) => Self::Temporal,
+            None if ty.is_temporal() => Self::Temporal,
+            None => Self::Text,
         }
     }
 }

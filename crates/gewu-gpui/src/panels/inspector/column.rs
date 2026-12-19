@@ -151,7 +151,7 @@ impl Inspector {
                     if let Some(value) = value {
                         let displayed = if let Some(float) = value.float {
                             crate::ui::messages::format_numeric_statistic(float, digits)
-                        } else if col.value_category == gewu_core::ValueCategory::Number {
+                        } else if s.domain == gewu_core::NumericDomain::Number {
                             crate::ui::messages::format_grouped_number(&value.label)
                         } else {
                             value.label.clone()
@@ -167,18 +167,17 @@ impl Inspector {
                 if s.min.is_none() && s.max.is_none() {
                     body = body.child("No numeric values");
                 }
-                let mean = match col.value_category {
-                    gewu_core::ValueCategory::Number => s.mean.map(|value| {
+                let mean = match s.domain {
+                    gewu_core::NumericDomain::Number => s.mean.map(|value| {
                         (
                             crate::ui::messages::format_numeric_statistic(value, digits),
                             value.to_string(),
                         )
                     }),
-                    gewu_core::ValueCategory::Temporal => s
+                    _ => s
                         .mean_label
                         .as_ref()
                         .map(|label| (format!("≈ {label}"), label.clone())),
-                    gewu_core::ValueCategory::Text => None,
                 };
                 if let Some((mean, exact)) = mean {
                     body = body.child(
@@ -187,7 +186,7 @@ impl Inspector {
                             .tooltip(crate::ui::tooltip(exact)),
                     );
                 }
-                if col.value_category == gewu_core::ValueCategory::Number
+                if s.domain == gewu_core::NumericDomain::Number
                     && let Some(sd) = s.std_dev
                 {
                     let exact = sd.to_string();

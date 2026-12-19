@@ -12,7 +12,7 @@ use arrow::{
     datatypes::*,
 };
 
-use super::AxisScale;
+use super::{AxisScale, NumericDomain};
 use crate::{
     col_view::{ColView, Selection},
     scalar::Bound,
@@ -56,36 +56,18 @@ pub struct Histogram {
 pub struct HistogramExtrema {
     pub min: String,
     pub max: String,
-    pub axis: HistogramAxis,
-}
-
-/// How to label the domain. Only numeric axes interpolate ticks from the
-/// approximate extrema. Always use the original labels at the endpoints.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum HistogramAxis {
-    Number { min: f64, max: f64 },
-    Calendar,
-    Clock,
-    Duration(crate::TimeUnit),
+    pub domain: NumericDomain,
+    /// Approximate native coordinates of the original extrema, before bin alignment.
+    pub coordinates: [f64; 2],
 }
 
 impl HistogramExtrema {
     fn from_bounds(min: &Bound, max: &Bound) -> Self {
-        let axis = match min.data_type() {
-            DataType::Date32 | DataType::Date64 | DataType::Timestamp(..) => {
-                HistogramAxis::Calendar
-            }
-            DataType::Time32(_) | DataType::Time64(_) => HistogramAxis::Clock,
-            DataType::Duration(unit) => HistogramAxis::Duration((*unit).into()),
-            _ => HistogramAxis::Number {
-                min: min.axis_value(),
-                max: max.axis_value(),
-            },
-        };
         Self {
             min: min.display().to_owned(),
             max: max.display().to_owned(),
-            axis,
+            domain: NumericDomain::from_arrow(min.data_type()).expect("validated histogram type"),
+            coordinates: [min.axis_value(), max.axis_value()],
         }
     }
 }
@@ -176,41 +158,12 @@ pub(crate) fn counts_scaled<H: Output>(
     }
 }
 
-/// Storage types handled by native histogram binning.
-pub(crate) fn supports_histogram(data_type: &DataType) -> bool {
-    use DataType::*;
-    matches!(
-        data_type,
-        Int8 | Int16
-            | Int32
-            | Int64
-            | UInt8
-            | UInt16
-            | UInt32
-            | UInt64
-            | Float16
-            | Float32
-            | Float64
-            | Decimal32(..)
-            | Decimal64(..)
-            | Decimal128(..)
-            | Decimal256(..)
-            | Date32
-            | Date64
-            | Time32(_)
-            | Time64(_)
-            | Timestamp(..)
-            | Duration(_)
-    )
-}
-
 fn statistics<H: Output>(
     array: &ArrayRef,
     selection: &Selection<'_>,
     bins: NonZeroU32,
 ) -> Result<H> {
-    let histogram = supports_histogram(array.data_type());
-    if !histogram {
+    if !super::numeric::supports(array.data_type()) {
         return Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: array.data_type().clone(),

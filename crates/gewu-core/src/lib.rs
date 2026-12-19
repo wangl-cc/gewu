@@ -48,9 +48,8 @@ pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, RangeInput, T
 pub use scalar::BoundError;
 pub use stats::{
     AnalysisCapabilities, AnalysisError, AnalysisField, AnalysisOperation, AxisScale, Histogram,
-    HistogramAxis, HistogramExtrema, LengthSummary, LengthUnit, MAX_FILTER_HISTOGRAM_BINS,
-    MAX_HISTOGRAM_BINS, MAX_SCATTER_POINTS, NumericStatistics, RangeBound, RangeBounds,
-    RangeHistogram, ScatterAxisKind, ScatterPoint, ScatterResult, StatisticValue, TimeUnit,
-    ValueFrequency, ValueSummary,
+    HistogramExtrema, LengthSummary, LengthUnit, MAX_FILTER_HISTOGRAM_BINS, MAX_HISTOGRAM_BINS,
+    MAX_SCATTER_POINTS, NumericDomain, NumericStatistics, RangeBound, RangeBounds, RangeHistogram,
+    ScatterPoint, ScatterResult, StatisticValue, TimeUnit, ValueFrequency, ValueSummary,
 };
 pub use view::{ColumnReader, FilteredView, OrderedView, Preview, SourceRow, ViewRow};

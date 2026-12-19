@@ -38,7 +38,7 @@ The sample standard deviation uses differences between integer or decimal coeffi
 
 ## Dates, times and timestamps
 
-Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Scatter plots label dates as calendar days without a time zone, including when all points fall on one day. Timestamp axes use UTC. Hovering a point shows the original value. Duration histograms show their time unit. The Inspector omits a temporal mean when it cannot be represented in the column’s unit.
+Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Scatter plots label dates as calendar days without a time zone, including when all points fall on one day. Timestamp axes use UTC. Time-of-day axes show clock times without a date or time zone. Scatter plots express elapsed time in seconds regardless of its storage unit. Hovering a point shows the original value. Duration histograms show their time unit. The Inspector omits a temporal mean when it cannot be represented in the column’s unit.
 
 Find interprets a prefix as a period:
 

@@ -7,79 +7,12 @@ use std::collections::BinaryHeap;
 use arrow::{
     array::{ArrayRef, UInt32Array},
     compute::take,
-    datatypes::DataType,
 };
 
-use super::{AxisScale, numeric::Numeric};
+use super::{AxisScale, NumericDomain, numeric::Numeric};
 use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result};
 
-/// Scatter uses the native numeric accessor for approximate coordinates.
-pub(crate) fn supports(data_type: &DataType) -> bool {
-    super::numeric::supports(data_type)
-}
-
 pub const MAX_SCATTER_POINTS: u32 = 4096;
-
-/// Interpretation of scatter coordinates for axis presentation. Coordinates
-/// keep the column's native units; temporal axes report that unit so a
-/// coordinate times [`TimeUnit::seconds`] is seconds since the Unix epoch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScatterAxisKind {
-    Number,
-    Date { unit: TimeUnit },
-    DateTime { unit: TimeUnit },
-}
-
-/// The native unit of a temporal coordinate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TimeUnit {
-    Day,
-    Second,
-    Millisecond,
-    Microsecond,
-    Nanosecond,
-}
-
-impl TimeUnit {
-    /// Seconds in one unit.
-    pub fn seconds(self) -> f64 {
-        match self {
-            Self::Day => 86_400.0,
-            Self::Second => 1.0,
-            Self::Millisecond => 1e-3,
-            Self::Microsecond => 1e-6,
-            Self::Nanosecond => 1e-9,
-        }
-    }
-}
-
-impl From<arrow::datatypes::TimeUnit> for TimeUnit {
-    fn from(unit: arrow::datatypes::TimeUnit) -> Self {
-        match unit {
-            arrow::datatypes::TimeUnit::Second => Self::Second,
-            arrow::datatypes::TimeUnit::Millisecond => Self::Millisecond,
-            arrow::datatypes::TimeUnit::Microsecond => Self::Microsecond,
-            arrow::datatypes::TimeUnit::Nanosecond => Self::Nanosecond,
-        }
-    }
-}
-
-impl ScatterAxisKind {
-    fn from_arrow(data_type: &DataType) -> Self {
-        match data_type {
-            DataType::Date32 => Self::Date {
-                unit: TimeUnit::Day,
-            },
-            DataType::Date64 => Self::Date {
-                unit: TimeUnit::Millisecond,
-            },
-            DataType::Timestamp(unit, _) => Self::DateTime {
-                unit: (*unit).into(),
-            },
-            _ => Self::Number,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct ScatterPoint {
@@ -93,8 +26,8 @@ pub struct ScatterPoint {
 /// points and retained independently of the source dataset.
 #[derive(Debug, Clone)]
 pub struct ScatterResult {
-    pub x_axis_kind: ScatterAxisKind,
-    pub y_axis_kind: ScatterAxisKind,
+    pub x_domain: NumericDomain,
+    pub y_domain: NumericDomain,
     /// Rows with finite, non-null values in both requested axis domains.
     pub eligible_rows: u64,
     /// Finite pairs omitted because a logarithmic axis is zero or negative.
@@ -255,10 +188,8 @@ pub(crate) fn analyze(
     }
     let indices = UInt32Array::from(ids);
     Ok(ScatterResult {
-        x_axis_kind: x.map_or(ScatterAxisKind::Number, |array| {
-            ScatterAxisKind::from_arrow(array.data_type())
-        }),
-        y_axis_kind: ScatterAxisKind::from_arrow(y.data_type()),
+        x_domain: read_x.map_or(NumericDomain::Number, |n| n.domain),
+        y_domain: read_y.domain,
         eligible_rows,
         non_positive_rows,
         points,

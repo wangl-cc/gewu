@@ -93,10 +93,8 @@ fn geometric_bins_preserve_exact_membership_and_account_for_omissions() {
     assert_eq!((histogram.lo, histogram.hi), (Some(0.0), Some(3.0)));
     let extrema = histogram.extrema.unwrap();
     assert_eq!((extrema.min.as_str(), extrema.max.as_str()), ("1", "1000"));
-    assert_eq!(extrema.axis, crate::HistogramAxis::Number {
-        min: 1.,
-        max: 1000.
-    });
+    assert_eq!(extrema.domain, crate::NumericDomain::Number);
+    assert_eq!(extrema.coordinates, [1., 1000.]);
     let histogram = verify(Fixture::new(&array, vec![2, 5, 6, 9, 11]), 3);
     assert_eq!(histogram.counts, [1, 0, 1]);
     assert_eq!((histogram.lo, histogram.hi), (Some(1.0), Some(3.0)));

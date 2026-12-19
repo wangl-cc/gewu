@@ -1,6 +1,6 @@
 //! Short axis labels. Keep original strings for hover, copying and filter bounds.
 use chrono::{DateTime, Utc};
-use gewu_core::{HistogramAxis, TimeUnit};
+use gewu_core::{NumericDomain, TimeUnit};
 
 pub(super) struct Endpoints {
     pub lower: String,
@@ -67,9 +67,9 @@ fn times<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
     (a, b)
 }
 
-pub(super) fn endpoints(axis: HistogramAxis, lower: &str, upper: &str) -> Endpoints {
+pub(super) fn endpoints(axis: NumericDomain, lower: &str, upper: &str) -> Endpoints {
     let context = match axis {
-        HistogramAxis::Calendar => {
+        NumericDomain::Date { .. } | NumericDomain::DateTime { .. } => {
             if let (Some(a), Some(b)) = (timestamp(lower), timestamp(upper)) {
                 return calendar(a, b);
             }
@@ -79,7 +79,7 @@ pub(super) fn endpoints(axis: HistogramAxis, lower: &str, upper: &str) -> Endpoi
                 context: None,
             };
         }
-        HistogramAxis::Clock => {
+        NumericDomain::Clock { .. } => {
             let (lower, upper) = times(lower, upper);
             return Endpoints {
                 lower: lower.into(),
@@ -87,7 +87,7 @@ pub(super) fn endpoints(axis: HistogramAxis, lower: &str, upper: &str) -> Endpoi
                 context: None,
             };
         }
-        HistogramAxis::Duration(unit) => Some(
+        NumericDomain::Duration { unit } => Some(
             match unit {
                 TimeUnit::Day => "days",
                 TimeUnit::Second => "s",
@@ -97,7 +97,7 @@ pub(super) fn endpoints(axis: HistogramAxis, lower: &str, upper: &str) -> Endpoi
             }
             .into(),
         ),
-        HistogramAxis::Number { .. } => None,
+        NumericDomain::Number => None,
     };
     Endpoints {
         lower: super::histogram_label(lower),

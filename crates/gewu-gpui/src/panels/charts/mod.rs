@@ -5,7 +5,7 @@ mod labels;
 mod options;
 mod scatter;
 
-use gewu_core::{AxisScale, Histogram, HistogramAxis, RangeBounds};
+use gewu_core::{AxisScale, Histogram, NumericDomain, RangeBounds};
 use gpui_kit::*;
 pub(super) use histogram::{BinStyle, HistogramPlot, histogram};
 pub(super) use labels::significant_digits;
@@ -66,7 +66,7 @@ fn histogram_tick(label: String) -> impl IntoElement {
 fn histogram_axis(h: &Histogram) -> Div {
     let mut axis = div().flex().flex_col().gap_1().text_secondary();
     if let Some(extrema) = &h.extrema {
-        let endpoints = labels::endpoints(extrema.axis, &extrema.min, &extrema.max);
+        let endpoints = labels::endpoints(extrema.domain, &extrema.min, &extrema.max);
         let lower = histogram_tick(endpoints.lower);
         // Integer plot edges span min..max+1. Compare the exact labels before compaction.
         if extrema.min == extrema.max {
@@ -99,9 +99,11 @@ fn histogram_axis(h: &Histogram) -> Div {
 
 fn middle_tick(h: &Histogram) -> Option<(f32, String)> {
     let (low, high) = (h.lo?, h.hi?);
-    let HistogramAxis::Number { min, max } = h.extrema.as_ref()?.axis else {
+    let extrema = h.extrema.as_ref()?;
+    if extrema.domain != NumericDomain::Number {
         return None;
-    };
+    }
+    let [min, max] = extrema.coordinates;
     let span = high - low;
     if min >= max || !span.is_finite() || span <= 0. {
         return None;

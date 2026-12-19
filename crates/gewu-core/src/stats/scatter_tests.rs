@@ -3,6 +3,7 @@ use std::sync::Arc;
 use arrow::array::{Date32Array, Float64Array, Int64Array, StringArray, TimestampNanosecondArray};
 
 use super::*;
+use crate::TimeUnit;
 
 #[test]
 fn exact_labels_follow_the_sample_after_the_source_is_released() {
@@ -31,6 +32,29 @@ fn exact_labels_follow_the_sample_after_the_source_is_released() {
 }
 
 #[test]
+fn clock_and_duration_coordinates_retain_their_domains() {
+    let clock: ArrayRef = Arc::new(arrow::array::Time64NanosecondArray::from(vec![
+        32_400_000_000_000,
+    ]));
+    let elapsed: ArrayRef = Arc::new(arrow::array::DurationMillisecondArray::from(vec![3_000]));
+    let sample = analyze(
+        Some(&clock),
+        &elapsed,
+        RowSlice::all(1),
+        8,
+        AxisScale::Linear,
+        AxisScale::Linear,
+    )
+    .unwrap();
+    assert_eq!(sample.x_domain, NumericDomain::Clock {
+        unit: TimeUnit::Nanosecond
+    });
+    assert_eq!(sample.y_domain, NumericDomain::Duration {
+        unit: TimeUnit::Millisecond
+    });
+}
+
+#[test]
 fn axis_kinds_describe_the_snapshot_even_without_points() {
     let dates: ArrayRef = Arc::new(Date32Array::from(vec![1]));
     let timestamps: ArrayRef = Arc::new(TimestampNanosecondArray::from(vec![0]));
@@ -44,10 +68,10 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
     )
     .unwrap();
     assert!(result.points().is_empty());
-    assert_eq!(result.x_axis_kind, ScatterAxisKind::Date {
+    assert_eq!(result.x_domain, NumericDomain::Date {
         unit: TimeUnit::Day
     });
-    assert_eq!(result.y_axis_kind, ScatterAxisKind::DateTime {
+    assert_eq!(result.y_domain, NumericDomain::DateTime {
         unit: TimeUnit::Nanosecond
     });
     let result = analyze(
@@ -59,7 +83,7 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
         AxisScale::Linear,
     )
     .unwrap();
-    assert_eq!(result.x_axis_kind, ScatterAxisKind::Number);
+    assert_eq!(result.x_domain, NumericDomain::Number);
     assert_eq!((result.points()[0].x, result.points()[0].y), (0.0, 1.0));
     for (x, y) in [
         (AxisScale::Log10, AxisScale::Linear),

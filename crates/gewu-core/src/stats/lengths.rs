@@ -166,10 +166,8 @@ fn summarize(
     histogram.extrema = Some(crate::HistogramExtrema {
         min: min.to_string(),
         max: max.to_string(),
-        axis: crate::HistogramAxis::Number {
-            min: min as f64,
-            max: max as f64,
-        },
+        domain: crate::NumericDomain::Number,
+        coordinates: [min as f64, max as f64],
     });
     for value in lengths {
         // Equivalent to the shared integer histogram's ceil-based cuts.
