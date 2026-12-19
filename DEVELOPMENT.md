@@ -71,7 +71,9 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 dbus-run-session -- scripts/package-flatpak.sh
 ```
 
-The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) vendors the locked Cargo dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell. The [manifest](flatpak/cc.loongw.Gewu.yml) builds offline with only `gpui-fast` enabled so Flatpak manages updates. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
+The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) uses the host Cargo to vendor the locked dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell.
+
+The [manifest](flatpak/cc.loongw.Gewu.yml) builds offline with only `gpui-fast` enabled so Flatpak manages updates. Its SDK branch selects the Rust compiler. When the [desktop app's Rust requirement](crates/gewu-gpui/Cargo.toml) changes, check the Rust extension on that branch. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
 
 To try the bundle in a graphical session with a working FileChooser portal, run the following from the repository root.
 
