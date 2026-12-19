@@ -9,24 +9,23 @@ repository.workspace = true
 [features]
 default = ["parquet", "csv", "xlsx"]
 parquet = ["dep:parquet"]
-csv = ["dep:arrow-csv", "dep:csv"]
+csv = ["arrow/csv", "dep:csv"]
 xlsx = ["dep:calamine", "dep:rust_xlsxwriter"]
 
 [dependencies]
 arrow.workspace = true
-parquet = { workspace = true, optional = true }
-arrow-csv = { version = "60", optional = true }
+parquet = { workspace = true, features = ["snap", "lz4", "flate2-zlib-rs", "brotli", "simdutf8"], optional = true }
 csv = { version = "1", optional = true }
 calamine = { version = "0.40", features = ["chrono"], optional = true }
 rust_xlsxwriter = { version = "0.106", features = ["constant_memory"], optional = true }
 thiserror.workspace = true
 chrono.workspace = true
-tempfile = "3"
+tempfile.workspace = true
 num-traits = "0.2"
-regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+regex.workspace = true
 rapidhash = "4.5.1"
 half = "2.7.1"
-same-file = "1"
+same-file.workspace = true
 
 # Core and its benchmark targets retain their existing lint policy.
 [lints]

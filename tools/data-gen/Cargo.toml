@@ -11,10 +11,11 @@ publish = false
 [lints]
 
 [dependencies]
-arrow.workspace = true
+arrow-array.workspace = true
+arrow-schema.workspace = true
 parquet.workspace = true
-rand = "0.10"
+rand = { version = "0.10", default-features = false, features = ["std_rng"] }
 rand_distr = "0.6"
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

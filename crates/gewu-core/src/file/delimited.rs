@@ -24,7 +24,7 @@ pub(super) fn read(
     delimiter: u8,
     options: &OpenOptions,
 ) -> Result<LoadedFile, ReadError> {
-    let format = arrow_csv::reader::Format::default()
+    let format = arrow::csv::reader::Format::default()
         .with_header(options.has_header)
         .with_delimiter(delimiter);
     // Scan the complete input for a stable schema: later mixed values must
@@ -35,7 +35,7 @@ pub(super) fn read(
     let schema =
         preserve_integer_precision(&mut file, path, schema, delimiter, options.has_header)?;
     let schema = Arc::new(schema);
-    let reader = arrow_csv::ReaderBuilder::new(schema.clone())
+    let reader = arrow::csv::ReaderBuilder::new(schema.clone())
         .with_format(format)
         .with_batch_size(64 * 1024)
         .build(file)?;
@@ -105,10 +105,10 @@ pub(super) fn write(
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     progress.check()?;
-    let mut writer = arrow_csv::WriterBuilder::new()
+    let mut writer = arrow::csv::WriterBuilder::new()
         .with_delimiter(delimiter)
         .with_header(header)
-        .with_line_terminator(arrow_csv::writer::Terminator::CRLF)
+        .with_line_terminator(arrow::csv::writer::Terminator::CRLF)
         .build(file);
     // Emit headers even when the snapshot has no rows; this also validates
     // the schema before any row processing.

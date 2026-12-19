@@ -11,15 +11,15 @@
 
 use std::sync::Arc;
 
-use arrow::{
-    array::{
-        ArrayRef, BinaryArray, BooleanArray, Date32Array, Decimal128Array, DictionaryArray,
-        DurationMillisecondArray, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
-        Int64Array, ListBuilder, RecordBatch, StringArray, StringBuilder, StructArray,
-        Time64MicrosecondArray, TimestampMicrosecondArray, UInt32Array, UInt64Array,
-    },
-    datatypes::{DataType, Field, Int32Type},
+use arrow_array::{
+    ArrayRef, BinaryArray, BooleanArray, Date32Array, Decimal128Array, DictionaryArray,
+    DurationMillisecondArray, Float32Array, Float64Array, Int8Array, Int16Array, Int32Array,
+    Int64Array, RecordBatch, StringArray, StructArray, Time64MicrosecondArray,
+    TimestampMicrosecondArray, UInt32Array, UInt64Array,
+    builder::{ListBuilder, StringBuilder},
+    types::Int32Type,
 };
+use arrow_schema::{DataType, Field};
 use parquet::{
     arrow::ArrowWriter,
     basic::{Compression, ZstdLevel},
