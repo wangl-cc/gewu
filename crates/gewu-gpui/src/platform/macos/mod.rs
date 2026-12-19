@@ -7,6 +7,8 @@ use objc2_app_kit::{NSDocumentController, NSView, NSWindow};
 use objc2_foundation::NSURL;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+const TSV_TYPE: &str = "public.tab-separated-values-text";
+
 mod display;
 pub(crate) mod panels;
 pub(crate) mod pasteboard;

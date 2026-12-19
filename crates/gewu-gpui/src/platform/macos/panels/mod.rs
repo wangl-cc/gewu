@@ -91,7 +91,7 @@ fn content_type(format: FileType) -> Retained<UTType> {
     let identifier = match format {
         FileType::Parquet => "org.apache.parquet",
         FileType::Csv => "public.comma-separated-values-text",
-        FileType::Tsv => "public.tab-separated-values-text",
+        FileType::Tsv => super::TSV_TYPE,
         FileType::Xlsx => "org.openxmlformats.spreadsheetml.sheet",
     };
     UTType::importedTypeWithIdentifier(&NSString::from_str(identifier))
