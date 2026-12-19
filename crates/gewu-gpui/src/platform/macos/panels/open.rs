@@ -84,8 +84,8 @@ impl OpenPanel {
     }
 
     /// Close the panel as if cancelled.
-    pub(crate) fn dismiss(&self) {
-        self.0.performClose(None);
+    pub(crate) fn cancel(&self) {
+        super::cancel(&self.0);
     }
 }
 
@@ -119,7 +119,7 @@ pub(super) fn open_files_on(
     header.setState(NSControlStateValueOn);
     header.sizeToFit();
     let accessory = Retained::into_super(accessory(main, &[&header]));
-    let (on_finish, chosen) = choice();
+    let (on_finish, chosen) = choice(&panel);
     let delegate = delegate::new(main, Options {
         header,
         accessory,

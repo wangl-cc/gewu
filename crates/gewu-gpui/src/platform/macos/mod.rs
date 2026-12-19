@@ -17,7 +17,7 @@ pub(crate) use display::{DisplayObservation, accessibility_display_options};
     unsafe_code,
     reason = "gpui hands out its AppKit view as an untyped pointer"
 )]
-pub(crate) fn ns_window(window: &gpui_kit::Window) -> Option<Retained<NSWindow>> {
+fn ns_window(_main: MainThreadMarker, window: &gpui_kit::Window) -> Option<Retained<NSWindow>> {
     let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw()
     else {
         return None;

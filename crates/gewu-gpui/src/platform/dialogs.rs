@@ -48,10 +48,12 @@ impl OpenPanel {
         }
     }
 
-    pub fn dismiss(&self) {
+    /// Portable prompts have no cancellation handle. In both cases the shell
+    /// keeps waiting for the actual result before allowing a second picker.
+    pub fn request_cancel(&self) {
         #[cfg(target_os = "macos")]
         if let Some(panel) = &self.native {
-            panel.dismiss();
+            panel.cancel();
         }
     }
 }
@@ -67,7 +69,7 @@ pub(crate) fn open_files(
             OpenPanel {
                 native: Some(panel),
             },
-            Box::pin(async move { Ok(chosen.recv().await.ok().flatten()) }),
+            Box::pin(async move { Ok(chosen.receive().await) }),
         ));
     }
     #[cfg(not(target_os = "macos"))]
@@ -165,14 +167,7 @@ pub(crate) fn choose_export(
             compression,
         };
         let chosen = panels::choose_export(window, &options);
-        return Box::pin(async move {
-            Ok(chosen
-                .map_err(SaveError::Native)?
-                .recv()
-                .await
-                .ok()
-                .flatten())
-        });
+        return Box::pin(async move { Ok(chosen.map_err(SaveError::Native)?.receive().await) });
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (message, format_label, window);

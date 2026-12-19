@@ -329,9 +329,9 @@ fn supports_header(path: &Path) -> bool {
 
 fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
     if !paths.is_empty()
-        && let Some(picker) = cx.global_mut::<Documents>().picker.take()
+        && let Some(picker) = &cx.global::<Documents>().picker
     {
-        picker.panel.dismiss();
+        picker.panel.request_cancel();
     }
     let windows = cx.windows();
     cx.global_mut::<Documents>()

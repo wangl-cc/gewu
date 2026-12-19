@@ -180,7 +180,7 @@ pub(super) fn choose_export_on(
     panel.setCanCreateDirectories(true);
     panel.setExtensionHidden(false);
     panel.setShowsTagField(false);
-    let (on_finish, chosen) = choice();
+    let (on_finish, chosen) = choice(&panel);
     let delegate = delegate::new(main, Selection {
         formats,
         compression,

@@ -1,4 +1,4 @@
-//! Keep a single file picker alive until it reports a selection or is dismissed.
+//! Keep a single file picker alive until it reports completion, including cancellation.
 use gpui_kit::{App, Task};
 
 use super::{Documents, open_with_header, report_window_error};

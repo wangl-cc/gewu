@@ -110,6 +110,19 @@ fn control_shortcuts_reach_the_open_and_export_prompts() {
 }
 
 #[test]
+fn opening_another_file_keeps_an_outstanding_system_prompt_connected() {
+    let session = Session::on(gpui_kit::OperatingSystem::Linux);
+    session.app.update(|cx| cx.dispatch_action(&OpenFiles));
+    session.app.run_until_parked();
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    session
+        .app
+        .simulate_path_prompt_response(|_| Some(vec![fixture("unicode-sheets.xlsx")]));
+    session.app.run_until_parked();
+    session.app.read(|cx| assert_eq!(cx.windows().len(), 2));
+}
+
+#[test]
 fn picker_finder_and_file_drop_share_window_identity() {
     let session = Session::new();
     let file = fixture("multi-sheet.xlsx");
