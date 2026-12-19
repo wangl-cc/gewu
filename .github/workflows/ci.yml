@@ -240,23 +240,25 @@ jobs:
           } >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       - *linux-dependencies
-      - name: Lint the default backend and workspace
+      - name: Lint the desktop app without developer tools
+        run: cargo clippy --locked -p gewu-gpui --lib --bin gewu-gpui -- -D warnings
+      - name: Lint the workspace including developer tools
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Check Rust documentation
         if: runner.os == 'Linux'
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --no-deps
-      - name: Test the workspace and scroll example
+      - name: Test the workspace without the capture tool
         if: runner.os != 'Linux'
-        run: |
-          cargo test --locked --workspace
-          cargo test --locked -p gewu-gpui --example scroll
+        run: cargo test --locked --workspace --exclude gewu-ui-capture
       - name: Test Linux desktop workflows
         if: runner.os == 'Linux'
+        run: cargo test --locked -p gewu-gpui
+      - name: Test developer tools
         run: |
-          cargo test --locked -p gewu-gpui
           cargo test --locked -p gewu-ui-capture
+          cargo test --locked -p gewu-gpui --features dev-tools --example scroll
       - name: Capture Linux scenes with software Vulkan
         if: runner.os == 'Linux'
         run: |

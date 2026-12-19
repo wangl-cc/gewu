@@ -74,6 +74,7 @@ impl Document {
         document
     }
 
+    #[cfg(any(test, feature = "dev-tools"))]
     pub(crate) fn table(&self) -> Option<Entity<TableView>> {
         self.table.clone()
     }

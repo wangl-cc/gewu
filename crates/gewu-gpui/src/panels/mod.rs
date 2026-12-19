@@ -4,6 +4,7 @@ mod draft;
 mod filter;
 mod inspector;
 
+#[cfg(any(test, feature = "dev-tools"))]
 pub use charts::scatter_data_bounds;
 pub(crate) use filter::{FilterEditor, FilterEvent};
 use gpui_kit::*;

@@ -31,7 +31,15 @@ default = ["gpui-fast", "native-updates"]
 gpui-fast = ["gpui-kit/gpui-fast"]
 gpui-pre = ["gpui-kit/gpui-pre"]
 native-updates = ["dep:blocking", "dep:gewu-update"]
-ui-capture = []
+dev-tools = []
+
+[[example]]
+name = "scroll"
+required-features = ["dev-tools"]
+
+[[example]]
+name = "scatter_hover"
+required-features = ["dev-tools"]
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

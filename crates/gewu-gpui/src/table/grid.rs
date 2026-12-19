@@ -15,7 +15,7 @@ use super::{
     HEADER_HEIGHT, MIN_COLUMN,
     columns::{TableColumns, VisibleCol},
     layout::{HeaderPart, HorizontalScroll, Layout, Scrollbar},
-    scroll::{Anchor, VerticalScroll},
+    scroll::VerticalScroll,
     selection::{Cell, Selection},
 };
 use crate::actions::Motion;
@@ -244,8 +244,10 @@ impl GridModel {
         self.scroll.set_row_height(height);
     }
 
+    #[cfg(any(test, feature = "dev-tools"))]
     pub(super) fn scroll_to_row(&mut self, row: u64) {
-        self.scroll.set_anchor(Anchor { row, offset: 0.0 });
+        self.scroll
+            .set_anchor(super::scroll::Anchor { row, offset: 0.0 });
     }
 
     /// Give a distant record context when navigating to it from elsewhere.

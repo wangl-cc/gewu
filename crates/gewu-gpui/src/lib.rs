@@ -24,9 +24,10 @@ mod ui;
 #[cfg(test)]
 mod ui_fixture;
 
-#[cfg(feature = "ui-capture")]
+#[cfg(feature = "dev-tools")]
 #[doc(hidden)]
 pub mod capture;
+#[cfg(any(test, feature = "dev-tools"))]
 #[doc(hidden)]
 pub mod examples;
 

@@ -61,6 +61,7 @@ fn default_for(os: OperatingSystem) -> Vec<Shortcut> {
 
 /// Bind the host platform's default shortcuts. Tools, examples and tests use this, so they never
 /// read the person's `keymap.json`.
+#[cfg(any(test, feature = "dev-tools"))]
 pub(crate) fn init(cx: &mut App) {
     install(&custom::CustomKeys::default(), cx);
 }

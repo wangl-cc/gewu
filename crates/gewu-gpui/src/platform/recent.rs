@@ -32,6 +32,7 @@ impl RecentDocuments {
         }
     }
 
+    #[cfg(any(test, feature = "dev-tools"))]
     /// Recent documents of this session only, neither saved nor announced to the system.
     pub(crate) fn session() -> Self {
         Self {

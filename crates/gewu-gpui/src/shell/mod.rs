@@ -270,6 +270,7 @@ pub(crate) fn open_paths(paths: Vec<PathBuf>, cx: &mut App) {
     open_with_header(paths, true, cx);
 }
 
+#[cfg(any(test, feature = "dev-tools"))]
 /// Install the app's actions, globals and document handling for a session that tools,
 /// examples and tests drive: the given preferences, recent documents kept in memory,
 /// portable dialogs and clipboard, and no opened-URL events.
@@ -283,7 +284,7 @@ pub(crate) fn init_session(preferences: crate::preferences::Preferences, cx: &mu
 }
 
 /// Open `path` in its own document window, at `window_size` if given.
-#[cfg(any(test, feature = "ui-capture"))]
+#[cfg(any(test, feature = "dev-tools"))]
 pub(crate) fn open_document_with_size(
     path: PathBuf,
     window_size: Option<Size<Pixels>>,

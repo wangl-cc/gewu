@@ -8,7 +8,7 @@ Run from the repository root on an unlocked display. Use the same generated Parq
 
 ```sh
 cargo run --locked --release -p gewu-data-gen -- sample.parquet 2000000
-MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo build --locked --release --target aarch64-apple-darwin -p gewu-gpui --example scroll
+MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 cargo build --locked --release --target aarch64-apple-darwin -p gewu-gpui --features dev-tools --example scroll
 target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 1280 800
 target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 fullscreen
 ```
