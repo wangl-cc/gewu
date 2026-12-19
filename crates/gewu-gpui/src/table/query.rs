@@ -125,6 +125,7 @@ impl TableView {
                 self.refresh_query_panel(cx);
             }
         }
+        self.follow_find = false;
         self.find
             .update(cx, |find, cx| find.set_scope(&self.session, change, cx));
         if changed {

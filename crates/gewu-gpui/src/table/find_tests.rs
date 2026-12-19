@@ -95,12 +95,15 @@ fn reversing_a_pending_sort_restores_find_on_the_original_view() {
     let mut w = workflow();
     w.keys("secondary-f");
     w.type_in_find("marker");
+    w.keys("secondary-g");
+    w.click(w.cell(0, 1), Modifiers::default());
     let original = w.read(|t| t.view().clone());
     w.click_header_before_settling(1, 3);
     w.settle();
     assert!(w.read(|t| std::sync::Arc::ptr_eq(&original, t.view())));
+    assert_eq!(w.selection().unwrap().head, cell(0, 1));
     w.keys("secondary-g");
-    assert_eq!(w.selection().unwrap().head.row.0, 2);
+    assert_eq!(w.selection().unwrap().head, cell(4, 2));
 }
 
 #[test]
@@ -142,7 +145,10 @@ fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
         assert_eq!(changes.get(), 1);
         w.settle();
         assert_eq!(changes.get(), if fail { 1 } else { 2 });
-        assert_eq!(w.app.read(|cx| find.read(cx).navigation_starts), starts + 1);
+        assert_eq!(
+            w.app.read(|cx| find.read(cx).navigation_starts),
+            starts + usize::from(!fail)
+        );
         let frame = w.frame();
         assert_eq!(frame.header.len(), if fail { 3 } else { 2 });
         assert_eq!(frame.header[0].name.as_ref(), "note");
@@ -183,6 +189,20 @@ fn find_marks_the_preview_ellipsis_for_hits_after_a_newline_or_the_byte_limit() 
     assert!(cells[0].current_match);
     assert!(!cells[1].current_match);
     assert!(cells[2].spans.is_empty());
+}
+
+#[test]
+fn selecting_during_find_keeps_the_chosen_row_for_copy() {
+    let mut w = workflow();
+    w.keys("secondary-f");
+    w.ui.update(|window, cx| window.input("marker", cx));
+    w.ui.run_until_parked();
+    w.click(w.cell(0, 1), Modifiers::default());
+    w.app.executor().advance_clock(super::TYPING_DELAY);
+    w.settle();
+    assert!(w.frame().current_match.is_some());
+    w.keys("secondary-c");
+    assert_eq!(w.clipboard().unwrap(), "keep\t2\tplain\r\n");
 }
 
 #[test]

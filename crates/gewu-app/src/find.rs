@@ -207,8 +207,8 @@ pub struct FindWork {
     pub step: Option<StepJob>,
     pub count: Option<CountJob>,
     pub highlight: Option<HighlightJob>,
-    /// The match to select and reveal in the table.
-    pub reveal: Option<CellMatch>,
+    /// A newly reached match. The table decides whether to move the selection.
+    pub hit: Option<CellMatch>,
 }
 
 /// Evidence for highlighting a cell in the current search.
@@ -278,7 +278,8 @@ impl FindSession {
     }
 
     pub fn can_navigate(&self) -> bool {
-        matches!(self.navigation, Navigation::Running { .. }) || self.current().is_some()
+        self.view.is_some()
+            && (matches!(self.navigation, Navigation::Running { .. }) || self.current().is_some())
     }
 
     /// The current match's place among all matches; `None` without a current match.
@@ -345,7 +346,7 @@ impl FindSession {
         let snapshot = table.snapshot();
         let hit = self
             .current()
-            .filter(|_| change == DisplayChange::Reordered);
+            .filter(|_| matches!(change, DisplayChange::Reordered | DisplayChange::Unchanged));
         if change != DisplayChange::Unchanged {
             self.viewport_columns.clear();
         }
@@ -394,7 +395,7 @@ impl FindSession {
                     Some(count) => count.movement += i128::from(completed.by),
                     None => work.count = Some(self.start_count(completed.find, hit)),
                 }
-                work.reveal = Some(hit);
+                work.hit = Some(hit);
             }
             Ok(None) => self.status = FindStatus::NoMatches,
             Err(error) => {
@@ -474,7 +475,7 @@ impl FindSession {
     fn restart(&mut self, hit: Option<CellMatch>, debounce: bool) -> FindWork {
         self.invalidate();
         let mut work = FindWork::default();
-        if !self.open || self.view.is_none() {
+        if !self.open {
             return work;
         }
         if let Some(hit) = hit {

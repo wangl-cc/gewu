@@ -43,14 +43,14 @@ fn queued_steps_cancel_or_wrap_with_their_net_direction() {
     assert!(find.step(-1).step.is_none());
     let work = find.step_finished(first);
     assert!(work.step.is_none());
-    assert_eq!(work.reveal, Some(at(0, column)));
+    assert_eq!(work.hit, Some(at(0, column)));
 
     let next = find.step(1).step.unwrap();
     assert!(find.step(-300).step.is_none());
     assert!(find.step(-2).step.is_none());
     let queued = find.step_finished(next.run()).step.unwrap();
     let result = find.step_finished(queued.run());
-    assert_eq!(result.reveal, Some(at(299, column)));
+    assert_eq!(result.hit, Some(at(299, column)));
     assert!(matches!(find.status(), FindStatus::At {
         wrapped: true,
         ..
@@ -68,12 +68,12 @@ fn steps_requested_while_one_runs_add_up_and_run_next() {
         from: None
     }));
     let work = find.step_finished(typed.run());
-    assert_eq!(work.reveal, Some(at(0, column)));
+    assert_eq!(work.hit, Some(at(0, column)));
     assert!(work.count.is_some());
     let queued = work.step.unwrap();
     assert!(!queued.debounce);
     let work = find.step_finished(queued.run());
-    assert_eq!(work.reveal, Some(at(3, column)));
+    assert_eq!(work.hit, Some(at(3, column)));
     assert!(work.step.is_none());
     assert_eq!(find.current(), Some(at(3, column)));
 }
@@ -84,12 +84,9 @@ fn results_of_a_replaced_search_are_ignored() {
     let stale = find.set_text("alpha").step.unwrap();
     let current = find.set_text("beta").step.unwrap();
     let work = find.step_finished(stale.run());
-    assert!(work.reveal.is_none() && work.step.is_none());
+    assert!(work.hit.is_none() && work.step.is_none());
     assert!(matches!(find.status(), FindStatus::Searching { .. }));
-    assert_eq!(
-        find.step_finished(current.run()).reveal,
-        Some(at(1, column))
-    );
+    assert_eq!(find.step_finished(current.run()).hit, Some(at(1, column)));
 }
 
 #[test]
@@ -103,7 +100,7 @@ fn the_count_follows_navigation_from_its_starting_match_and_wraps() {
     find.step_finished(work.step.unwrap().run());
     let work = find.step(1);
     assert_eq!(
-        find.step_finished(work.step.unwrap().run()).reveal,
+        find.step_finished(work.step.unwrap().run()).hit,
         Some(at(2, column))
     );
     find.count_finished(count.run());

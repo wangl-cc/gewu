@@ -17,6 +17,7 @@ impl TableView {
         cx: &mut Context<Self>,
         operation: impl FnOnce(&mut GridModel, &Geometry) -> R,
     ) -> R {
+        self.follow_find = false;
         let before = self.grid.selection().cloned();
         let layout = self.layout(cx);
         let geometry = Geometry {

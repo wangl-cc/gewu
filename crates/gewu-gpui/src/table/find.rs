@@ -34,7 +34,8 @@ pub(crate) struct FindController {
 }
 
 pub(super) enum FindEvent {
-    Reveal(CellMatch),
+    Navigate,
+    Match(CellMatch),
     Clear,
 }
 
@@ -57,6 +58,7 @@ impl FindController {
                 }
                 InputEvent::Change => {
                     let text = input.read(cx).value();
+                    cx.emit(FindEvent::Navigate);
                     let work = find.session.set_text(&text);
                     find.restart(work, cx);
                 }
@@ -130,6 +132,7 @@ impl FindController {
     }
 
     pub(crate) fn find_match(&mut self, previous: bool, cx: &mut Context<Self>) {
+        cx.emit(FindEvent::Navigate);
         let work = self.session.step(if previous { -1 } else { 1 });
         self.run(work, cx);
     }
@@ -147,8 +150,8 @@ impl FindController {
     }
 
     fn run(&mut self, work: FindWork, cx: &mut Context<Self>) {
-        if let Some(hit) = work.reveal {
-            cx.emit(FindEvent::Reveal(hit));
+        if let Some(hit) = work.hit {
+            cx.emit(FindEvent::Match(hit));
         }
         if let Some(job) = work.step {
             #[cfg(test)]

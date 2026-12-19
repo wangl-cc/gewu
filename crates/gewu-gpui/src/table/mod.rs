@@ -73,6 +73,8 @@ pub(crate) struct TableView {
     scrollbar_timer: Option<Task<()>>,
     pub(crate) focus: FocusHandle,
     find: Entity<crate::table::find::FindController>,
+    /// A later grid gesture takes precedence over pending Find navigation.
+    follow_find: bool,
     _find_events: Subscription,
     _find_changed: Subscription,
     notice: Option<Notice>,
@@ -162,10 +164,13 @@ impl TableView {
             &find,
             window,
             |table, _, event: &FindEvent, window, cx| match event {
-                FindEvent::Reveal(hit) => {
-                    if let Some(cell) = table.display_cell(hit.display_row, hit.column) {
+                FindEvent::Navigate => table.follow_find = true,
+                FindEvent::Match(hit) => {
+                    if table.follow_find
+                        && let Some(cell) = table.display_cell(hit.display_row, hit.column)
+                    {
                         let layout = table.layout(cx);
-                        table.set_selection(Some(Selection::single(cell)), cx);
+                        table.apply_selection(Some(Selection::single(cell)), cx);
                         table.reveal(cell, &layout);
                         cx.notify();
                     }
@@ -192,6 +197,7 @@ impl TableView {
             focus: cx.focus_handle(),
             find,
             _find_changed: changed,
+            follow_find: false,
             _find_events: find_events,
             notice: None,
             controls: controls::Controls::default(),

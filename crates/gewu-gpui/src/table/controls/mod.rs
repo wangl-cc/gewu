@@ -92,6 +92,11 @@ enum Panel {
 
 impl TableView {
     pub(super) fn set_selection(&mut self, selection: Option<Selection>, cx: &mut Context<Self>) {
+        self.follow_find = false;
+        self.apply_selection(selection, cx);
+    }
+
+    pub(super) fn apply_selection(&mut self, selection: Option<Selection>, cx: &mut Context<Self>) {
         if self.grid.select(selection) {
             cx.emit(TableEvent::SelectionChanged);
         }
