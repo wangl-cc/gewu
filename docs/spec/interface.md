@@ -18,7 +18,7 @@ In native releases, **Updates > Check for Updates…** opens the Gewu Updates wi
 
 Before downloading or installing, select **Release Notes** to open the Stable release on GitHub. For Nightly, **View Changes** compares the installed build with the offered build in your browser.
 
-After verification, select **Install Update** to install or **Later** to close the window and keep the download. **Check for Updates…** reopens the saved update, even offline after restarting Gewu. **Check Again** looks for a newer version. Gewu only installs an update when you select **Install Update**.
+After verification, select **Install Update** to install or **Later** to close the window and keep the download. **Check for Updates…** reopens the saved update, even offline after restarting Gewu. **Check Again** looks for a newer version. Choosing Later on a newer offer or failing to download it keeps the previously verified version available for installation. Gewu only installs an update when you select **Install Update**.
 
 ## Status bar
 

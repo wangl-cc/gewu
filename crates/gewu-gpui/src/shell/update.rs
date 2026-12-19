@@ -42,7 +42,6 @@ enum Status {
     Current,
     Available(Box<AvailableUpdate>),
     Downloading(u8),
-    Ready(Arc<VerifiedUpdate>, Option<Error>),
     Installing,
     Installed(InstallOutcome),
     Failed(Error),
@@ -51,6 +50,8 @@ enum Status {
 struct Updater {
     client: Client,
     history: CheckHistory,
+    // The cache survives checking for a newer offer and downloading its replacement.
+    saved: Option<Arc<VerifiedUpdate>>,
     status: Status,
     interactive: bool,
     task: Option<Task<()>>,
@@ -64,6 +65,7 @@ pub(super) fn init(cx: &mut App) {
     let updater = cx.new(|_| Updater {
         client,
         history: CheckHistory::new(storage::state_path()),
+        saved: None,
         status: Status::Idle,
         interactive: false,
         task: None,
@@ -75,8 +77,11 @@ pub(super) fn init(cx: &mut App) {
         updater.update(cx, |this, cx| {
             cx.defer(Updater::show_window);
             this.interactive = true;
-            if !matches!(this.status, Status::Ready(..)) {
+            if this.saved.is_none() {
                 this.check(cx);
+            } else if matches!(this.status, Status::Available(_) | Status::Current) {
+                this.status = Status::Idle;
+                cx.notify();
             }
         });
     });
@@ -114,6 +119,14 @@ pub(super) fn menu(cx: &App) -> Menu {
 }
 
 impl Updater {
+    /// Only a visible, settled offer may be installed.
+    fn ready(&self) -> Option<&Arc<VerifiedUpdate>> {
+        match self.status {
+            Status::Idle | Status::Failed(_) => self.saved.as_ref(),
+            _ => None,
+        }
+    }
+
     fn restore(&mut self, cx: &mut Context<Self>) {
         let client = self.client.clone();
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -121,7 +134,7 @@ impl Updater {
             let _ = this.update(cx, |this, cx| {
                 this.task = None;
                 if let Some(update) = cached {
-                    this.status = Status::Ready(Arc::new(update), None);
+                    this.saved = Some(Arc::new(update));
                 } else if this.interactive {
                     this.check(cx);
                     return;
@@ -143,9 +156,7 @@ impl Updater {
             return;
         }
         let interval = match &self.status {
-            Status::Failed(error) | Status::Ready(_, Some(error)) if error.is_transient() => {
-                RETRY_INTERVAL
-            }
+            Status::Failed(error) if error.is_transient() => RETRY_INTERVAL,
             _ => CHECK_INTERVAL,
         };
         let delay = self.history.delay(clock(), interval);
@@ -183,10 +194,6 @@ impl Updater {
         if self.task.is_some() || matches!(self.status, Status::Installed(_)) {
             return;
         }
-        let previous = match &self.status {
-            Status::Ready(update, _) => Some(update.clone()),
-            _ => None,
-        };
         self.status = Status::Checking;
         self.timer = None;
         if let Err(error) = self.history.record(clock()) {
@@ -217,17 +224,13 @@ impl Updater {
                         }
                     }
                     Ok(Some(Update::Ready(ready))) => {
-                        this.status = Status::Ready(Arc::new(ready), None);
+                        let previous = this.saved.replace(Arc::new(ready));
+                        this.status = Status::Idle;
                         if show && (this.interactive || previous.is_none()) {
                             cx.defer(Self::show_window);
                         }
                     }
-                    Err(error) => {
-                        this.status = match previous {
-                            Some(ready) => Status::Ready(ready, Some(error)),
-                            None => Status::Failed(error),
-                        }
-                    }
+                    Err(error) => this.status = Status::Failed(error),
                 }
                 this.schedule(cx);
                 cx.notify();
@@ -262,7 +265,10 @@ impl Updater {
             progress.await;
             let _ = this.update(cx, |this, cx| {
                 this.status = match result {
-                    Ok(update) => Status::Ready(Arc::new(update), None),
+                    Ok(update) => {
+                        this.saved = Some(Arc::new(update));
+                        Status::Idle
+                    }
                     Err(error) => Status::Failed(error),
                 };
                 this.task = None;
@@ -278,20 +284,31 @@ impl Updater {
 
     fn install(&mut self, selected: &Arc<VerifiedUpdate>, cx: &mut Context<Self>) {
         // A background check may have replaced the offer since this button was drawn.
-        if !matches!(&self.status, Status::Ready(current, _) if Arc::ptr_eq(current, selected)) {
+        if !self
+            .ready()
+            .is_some_and(|current| Arc::ptr_eq(current, selected))
+        {
             return;
         }
         let selected = selected.clone();
         self.status = Status::Installing;
         self.timer = None;
         self.task = Some(cx.spawn(async move |this, cx| {
-            let update = selected.clone();
-            let result = blocking::unblock(move || update.install()).await;
+            let result = blocking::unblock(move || selected.install()).await;
             let _ = this.update(cx, |this, cx| {
                 this.status = match result {
-                    Ok(outcome) => Status::Installed(outcome),
-                    Err(error @ Error::Install(_)) => Status::Ready(selected, Some(error)),
-                    Err(error) => Status::Failed(error),
+                    Ok(outcome) => {
+                        this.saved = None;
+                        Status::Installed(outcome)
+                    }
+                    Err(error) => {
+                        // Installation errors are retryable. A failed archive recheck
+                        // means the cached bytes can no longer back the offer.
+                        if !matches!(error, Error::Install(_)) {
+                            this.saved = None;
+                        }
+                        Status::Failed(error)
+                    }
                 };
                 this.task = None;
                 this.schedule(cx);
@@ -314,6 +331,41 @@ impl Updater {
             this.check(cx);
         });
         let footer = container::footer().flex_wrap();
+        if let Some(update) = self.ready() {
+            let update = update.clone();
+            let version = &update.info().version;
+            let (title, detail) = match &self.status {
+                Status::Failed(error @ Error::Install(_)) => (
+                    "Installation failed",
+                    format!("Gewu {version} is saved. {}", errors::update_message(error)),
+                ),
+                Status::Failed(error) => (
+                    "Update failed",
+                    format!(
+                        "Gewu {version} is still ready to install. {}",
+                        errors::update_message(error)
+                    ),
+                ),
+                _ => (
+                    "Ready to install",
+                    format!("Gewu {version} has been downloaded and verified."),
+                ),
+            };
+            let actions = footer
+                .child(
+                    text_button("check-again", "Check Again", cx)
+                        .text_color(colors.accent_ink)
+                        .on_click(check_again),
+                )
+                .child(div().flex_1())
+                .child(dismiss("Later"))
+                .child(
+                    button("install-update", "Install Update", true, cx)
+                        .px_3()
+                        .on_click(cx.listener(move |this, _, _, cx| this.install(&update, cx))),
+                );
+            return (title, detail, actions);
+        }
         match &self.status {
             Status::Idle | Status::Checking => (
                 "Checking for updates…",
@@ -346,41 +398,6 @@ impl Updater {
                 "You can keep working. Gewu will ask before installing the update.".into(),
                 progress("Downloading update", Some(*percent), colors),
             ),
-            Status::Ready(update, error) => {
-                let update = update.clone();
-                let version = &update.info().version;
-                let (title, detail) = match error {
-                    None => (
-                        "Ready to install",
-                        format!("Gewu {version} has been downloaded and verified."),
-                    ),
-                    Some(error @ Error::Install(_)) => (
-                        "Installation failed",
-                        format!("Gewu {version} is saved. {}", errors::update_message(error)),
-                    ),
-                    Some(error) => (
-                        "Couldn’t check for updates",
-                        format!(
-                            "Gewu {version} is still ready to install. {}",
-                            errors::update_message(error)
-                        ),
-                    ),
-                };
-                let actions = footer
-                    .child(
-                        text_button("check-again", "Check Again", cx)
-                            .text_color(colors.accent_ink)
-                            .on_click(check_again),
-                    )
-                    .child(div().flex_1())
-                    .child(dismiss("Later"))
-                    .child(
-                        button("install-update", "Install Update", true, cx)
-                            .px_3()
-                            .on_click(cx.listener(move |this, _, _, cx| this.install(&update, cx))),
-                    );
-                (title, detail, actions)
-            }
             Status::Installing => (
                 "Installing update…",
                 "Keep Gewu open until installation finishes.".into(),
@@ -419,10 +436,9 @@ impl Render for Updater {
         let (title, detail, actions) = self.presentation(cx);
         let target = match &self.status {
             Status::Available(offer) => Some(offer.info()),
-            Status::Ready(update, _) => Some(update.info()),
-            _ => None,
+            _ => self.ready().map(|update| update.info()),
         };
-        let failed = matches!(self.status, Status::Failed(_) | Status::Ready(_, Some(_)));
+        let failed = matches!(self.status, Status::Failed(_));
         let message = div()
             .id("update-message")
             .role(if failed { Role::Alert } else { Role::Status })
