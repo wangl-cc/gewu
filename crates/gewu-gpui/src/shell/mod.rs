@@ -16,6 +16,7 @@ mod export;
 mod info;
 mod menus;
 mod picker;
+#[cfg(feature = "native-updates")]
 mod update;
 
 fn reveal_file_label(cx: &App) -> &'static str {
@@ -96,6 +97,7 @@ pub(crate) fn run(arguments: impl Iterator<Item = PathBuf>) {
             initial.extend(paths);
         }
         crate::preferences::init(cx);
+        #[cfg(feature = "native-updates")]
         update::init(cx);
         install_file_actions(platform::RecentDocuments::system(), receive, cx);
         cx.activate(true);

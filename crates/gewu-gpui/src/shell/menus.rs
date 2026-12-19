@@ -8,7 +8,7 @@ use gpui_kit::{
 use super::{
     ClearRecent, CloseWindow, Documents, GetInfo, HideGewu, HideOthers, ImportOptions,
     MinimizeWindow, OpenFiles, OpenRecent, Preferences, Quit, ShowAllApps, ToggleFullScreen,
-    ZoomWindow, update,
+    ZoomWindow,
 };
 use crate::{
     actions::*,
@@ -31,22 +31,10 @@ pub(super) fn update_menus(cx: &App) {
                 MenuItem::action("Clear Menu", ClearRecent),
             ]),
     );
-    let mac = cx.platform_info().os == OperatingSystem::Mac;
-    let mut menus = Vec::new();
-    if mac {
-        menus.push(Menu::new("Gewu").items([
-            MenuItem::action("Settings…", Preferences),
-            MenuItem::submenu(update::menu(cx)),
-            MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
-            MenuItem::separator(),
-            MenuItem::action("Hide Gewu", HideGewu),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::action("Show All", ShowAllApps),
-            MenuItem::separator(),
-            MenuItem::action("Quit Gewu", Quit),
-        ]));
-    }
+    #[cfg(feature = "native-updates")]
+    let updates = super::update::menu(cx);
+    #[cfg(not(feature = "native-updates"))]
+    let updates = Menu::new("Updates").disabled(true);
     let mut file = vec![
         MenuItem::action("Open…", OpenFiles),
         MenuItem::submenu(history),
@@ -56,11 +44,25 @@ pub(super) fn update_menus(cx: &App) {
         MenuItem::separator(),
         MenuItem::action("Close Window", CloseWindow),
     ];
-    if !mac {
+    let mut menus = Vec::new();
+    if cx.platform_info().os == OperatingSystem::Mac {
+        menus.push(Menu::new("Gewu").items([
+            MenuItem::action("Settings…", Preferences),
+            MenuItem::submenu(updates),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide Gewu", HideGewu),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::separator(),
+            MenuItem::action("Quit Gewu", Quit),
+        ]));
+    } else {
         file.extend([
             MenuItem::separator(),
             MenuItem::action("Settings…", Preferences),
-            MenuItem::submenu(update::menu(cx)),
+            MenuItem::submenu(updates),
             MenuItem::action("Quit Gewu", Quit),
         ]);
     }

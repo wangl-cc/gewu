@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 dirs = "6"
-blocking = "1"
+blocking = { version = "1", optional = true }
 dunce = "1"
 regex.workspace = true
 serde.workspace = true
@@ -21,14 +21,16 @@ chrono.workspace = true
 url = "2"
 async-channel = "2"
 gewu-app = { path = "../gewu-app" }
+gewu-build-info.workspace = true
 gewu-core.workspace = true
-gewu-update = { path = "../gewu-update" }
+gewu-update = { path = "../gewu-update", optional = true }
 gpui-kit.workspace = true
 
 [features]
-default = ["gpui-fast"]
+default = ["gpui-fast", "native-updates"]
 gpui-fast = ["gpui-kit/gpui-fast"]
 gpui-pre = ["gpui-kit/gpui-pre"]
+native-updates = ["dep:blocking", "dep:gewu-update"]
 ui-capture = []
 
 [dev-dependencies]

@@ -34,7 +34,7 @@ To sample process resources under the same workload, run the example through the
 python3 crates/gewu-gpui/examples/scroll/resources.py target/aarch64-apple-darwin/release/examples/scroll sample.parquet 10 1280 800
 ```
 
-Use `--no-default-features --features gpui-pre` on the Cargo build command to repeat with upstream GPUI.
+Use `--no-default-features --features gpui-pre,native-updates` on the Cargo build command to repeat with upstream GPUI.
 
 ## Performance targets
 

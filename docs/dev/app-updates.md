@@ -6,7 +6,7 @@
 
 The [release tool](../../scripts/release.py) reads the workspace version and the creation time of the original Actions run. Stable uses a matching `vX.Y.Z` tag. Nightly uses the fixed `nightly` prerelease tag and versioned assets such as `Gewu-v1.2.0-nightly-20261218021700-macos-arm64.zip`. The timestamp is UTC. Unix seconds from the same instant supply the build number. Reruns keep the same identity. Both version and build must advance within a channel.
 
-Each native binary embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU_CHANNEL` and `GEWU_COMMIT`. macOS uses the numeric base version and build in Info.plist. Windows retains the full version in its string resources. The internal `--gewu-build-info` probe reports the build without opening a window.
+Every package embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU_CHANNEL` and `GEWU_COMMIT`. macOS uses the numeric base version and build in Info.plist. Windows retains the full version in its string resources. The internal `--gewu-build-info` probe and the native updater read the same [build identity](../../crates/gewu-build-info/src/lib.rs).
 
 ## First publication
 
@@ -39,7 +39,7 @@ The shell schedules blocking work off the UI thread. It checks every 24 hours wh
 - macOS stages and validates the bundle beside the installation and atomically exchanges directories.
 - Linux stages the executable on the destination filesystem and replaces it with a rename. Both Unix installers run the staged build probe before replacement.
 - Windows starts a temporary copy of the running executable, transfers the verified executable over a private pipe and waits for the application to exit before replacement. The UI reports the pending installation separately. Close other instances if the executable is locked.
-- Flatpak and local development builds have no update service. Manage package installations through their distributor.
+- Flatpak builds omit the `native-updates` feature and its updater dependencies. The build probe still works without opening a window. Local development builds leave the update service inactive.
 
 ## Publication and recovery
 

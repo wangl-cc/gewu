@@ -9,7 +9,7 @@ cargo run --locked -p gewu-gpui -- path/to/data.parquet
 cargo build --locked --release -p gewu-gpui
 ```
 
-The default app uses gpui-fast. To build with upstream GPUI instead, pass `--no-default-features --features gpui-pre` to the app's command. Run without a file argument to use the file picker.
+The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
 
 ## Test and lint
 
@@ -17,8 +17,8 @@ The default app uses gpui-fast. To build with upstream GPUI instead, pass `--no-
 cargo test --locked --workspace
 cargo test --locked -p gewu-gpui --example scroll
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre --all-targets -- -D warnings
-cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre --bin gewu-gpui
+cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
+cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu-gpui
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
@@ -67,7 +67,7 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 dbus-run-session -- scripts/package-flatpak.sh
 ```
 
-The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) vendors the locked Cargo dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell. Compilation runs offline inside the SDK. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
+The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) vendors the locked Cargo dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell. The [manifest](flatpak/cc.loongw.Gewu.yml) builds offline with only `gpui-fast` enabled so Flatpak manages updates. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
 
 To try the bundle in a graphical session with a working FileChooser portal, run the following from the repository root.
 

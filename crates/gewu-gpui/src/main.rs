@@ -4,14 +4,16 @@
 
 use std::process::ExitCode;
 
+use gewu_build_info::BuildInfo;
+
 fn main() -> ExitCode {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "native-updates"))]
     if let Some(result) = gewu_update::finish_pending() {
         return result;
     }
     let mut args = std::env::args_os().skip(1).peekable();
     if args.len() == 1 && args.peek().is_some_and(|s| s == "--gewu-build-info") {
-        return match serde_json::to_writer(std::io::stdout(), &gewu_update::BuildInfo::current()) {
+        return match serde_json::to_writer(std::io::stdout(), &BuildInfo::current()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         };

@@ -207,8 +207,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
-      - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre --all-targets -- -D warnings
-      - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre --bin gewu-gpui
+      - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
+      - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu-gpui
 
   desktop:
     name: Desktop (${{ matrix.platform }})

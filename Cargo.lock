@@ -2556,6 +2556,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gewu-build-info"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+]
+
+[[package]]
 name = "gewu-core"
 version = "0.1.0"
 dependencies = [
@@ -2599,6 +2607,7 @@ dependencies = [
  "dunce",
  "embed-resource",
  "gewu-app",
+ "gewu-build-info",
  "gewu-core",
  "gewu-update",
  "gpui-kit",
@@ -2637,6 +2646,7 @@ dependencies = [
  "aws-lc-rs",
  "base64",
  "flate2",
+ "gewu-build-info",
  "hex",
  "rustix",
  "same-file",

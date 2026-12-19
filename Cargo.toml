@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/gewu-app",
+    "crates/gewu-build-info",
     "crates/gewu-core",
     "crates/gewu-gpui",
     "crates/gewu-update",
@@ -18,6 +19,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/wangl-cc/gewu"
 
 [workspace.dependencies]
+gewu-build-info = { path = "crates/gewu-build-info" }
 gewu-core = { path = "crates/gewu-core" }
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["component", "x11"] }
 

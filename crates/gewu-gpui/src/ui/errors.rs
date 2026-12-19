@@ -27,6 +27,7 @@ pub(crate) fn inline_warning(text: impl Into<gpui_kit::SharedString>) -> gpui_ki
         .child(div().min_w_0().child(text.into()))
 }
 
+#[cfg(feature = "native-updates")]
 pub(crate) fn update_message(error: &gewu_update::Error) -> String {
     use gewu_update::Error;
     match error {
