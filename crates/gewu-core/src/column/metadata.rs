@@ -55,6 +55,8 @@ pub struct ColumnInfo {
     pub floating_point: bool,
     pub display_type: String,
     pub technical_type: String,
+    /// Whether the storage type conveys information beyond the display type.
+    pub has_storage_details: bool,
     /// Whether the source schema permits null, regardless of this dataset’s missing count.
     pub nullable: bool,
     /// Lists, structs and maps. Only Parquet exports them structurally; other
@@ -74,6 +76,11 @@ impl ColumnInfo {
             floating_point: value_type(data_type).is_floating(),
             display_type: display_type(data_type),
             technical_type: data_type.to_string(),
+            has_storage_details: !matches!(
+                data_type,
+                DataType::Null | DataType::Boolean | DataType::Utf8 | DataType::Binary
+            ) && !data_type.is_integer()
+                && !data_type.is_floating(),
             nullable: field.is_nullable(),
             nested: data_type.is_nested(),
             capabilities: ColumnCapabilities::from_arrow(data_type),

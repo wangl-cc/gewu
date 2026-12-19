@@ -23,7 +23,12 @@ fn analysis_and_scatter_remain_bound_to_independent_views() {
     assert_eq!(original.statistics(c0).unwrap().mean, Some(2.0));
     assert_eq!(current.statistics(c0).unwrap().mean, Some(2.5));
     assert_eq!(
-        current.statistics(c0).unwrap().median_label.as_deref(),
+        current
+            .statistics(c0)
+            .unwrap()
+            .median
+            .as_ref()
+            .map(|v| v.label.as_str()),
         Some("2.5")
     );
     let scatter = |view: &FilteredView| {

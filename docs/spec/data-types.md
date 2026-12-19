@@ -26,7 +26,7 @@ Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN opti
 
 Explicit equality parses to the native floating-point type, including Float32 rounding for a Float32 column. Range filters use inclusive endpoints without widening them to the input precision.
 
-Statistics count NaNs separately from nulls. Histograms omit NaNs. The two endpoint labels describe the selected values even when the plotting coordinates are rounded or logarithmic. Duration histograms show their time unit. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
+Statistics count NaNs separately from nulls. The Inspector rounds floating-point statistics from the stored values and keeps the original labels in tooltips. Histograms omit NaNs. The two endpoint labels describe the selected values even when the plotting coordinates are rounded or logarithmic. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
 
 Numeric charts offer Linear and Log10 scales. Scatter X and Y scales are independent; logarithmic axes omit nonpositive values before sampling. Distribution and range-filter charts can use logarithmic binning, with a separate Linear/Log10 frequency scale. Zero-count bins remain empty. Omission counts are shown explicitly, and tooltips and filters keep original values. Displaying a chart with logarithmic scales does not modify the document's rows, values or filters.
 
@@ -38,7 +38,7 @@ The sample standard deviation uses differences between integer or decimal coeffi
 
 ## Dates, times and timestamps
 
-Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Scatter plots label dates as calendar days without a time zone, including when all points fall on one day. Timestamp axes use UTC. Hovering a point shows the original value.
+Dates describe calendar days; times describe a time of day; timestamps describe date and time, with a time zone where the column specifies one. Scatter plots label dates as calendar days without a time zone, including when all points fall on one day. Timestamp axes use UTC. Hovering a point shows the original value. Duration histograms show their time unit. The Inspector omits a temporal mean when it cannot be represented in the column’s unit.
 
 Find interprets a prefix as a period:
 

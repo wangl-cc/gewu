@@ -14,14 +14,23 @@ use crate::{
     stats::{Result, scan::for_each_valid},
 };
 
+/// An order statistic in the original column type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatisticValue {
+    pub label: String,
+    /// Present only for floating columns. Round this value for display, retaining
+    /// the native label for full precision and for all exact types.
+    pub float: Option<f64>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumericStatistics {
-    pub min_label: Option<String>,
-    pub max_label: Option<String>,
+    pub min: Option<StatisticValue>,
+    pub max: Option<StatisticValue>,
     /// Exact native median text. Nulls and NaNs are excluded. Opposite infinities
     /// as the two central values have no median. Even temporal medians retain
     /// fractional native units rather than rounding back to the column's unit.
-    pub median_label: Option<String>,
+    pub median: Option<StatisticValue>,
     pub mean: Option<f64>,
     /// Approximate temporal mean rounded to the physical unit and formatted by Core.
     /// None for non-temporal values or means outside the representable i64 domain.
@@ -130,6 +139,18 @@ impl<'a> Numeric<'a> {
         dispatch!(self.0, write_f64(selection, out))
     }
 
+    pub(super) fn statistic(self, row: usize, label: String) -> StatisticValue {
+        let float = self.0.data_type().is_floating().then(|| {
+            let mut value = 0.;
+            self.write_f64(
+                &Selection::Range(row..row + 1),
+                std::slice::from_mut(&mut value),
+            );
+            value
+        });
+        StatisticValue { label, float }
+    }
+
     /// The central value (odd count) or the two central values (even count)
     /// of the selected rows in native total order, excluding nulls and NaNs,
     /// as a 1- or 2-element array of the column's type. `None` when nothing
@@ -224,11 +245,11 @@ pub(crate) fn analyze(view: crate::col_view::ColView<'_>) -> Result<NumericStati
     let numeric = Numeric::for_operation(view.array(), crate::AnalysisOperation::Statistics)?;
     let summary = numeric.summarize(selection);
     let formatter = crate::format::formatter(view.array().as_ref())?;
-    let label = |row: Option<usize>| row.map(|row| formatter.value(row).to_string());
+    let statistic = |row| numeric.statistic(row, formatter.value(row).to_string());
     Ok(NumericStatistics {
-        min_label: label(summary.min_row),
-        max_label: label(summary.max_row),
-        median_label: super::median::label(numeric, selection)?,
+        min: summary.min_row.map(statistic),
+        max: summary.max_row.map(statistic),
+        median: super::median::compute(numeric, selection)?,
         mean: summary.mean.filter(|v| v.is_finite()),
         mean_label: temporal_mean_label(view.data_type(), summary.mean)?,
         std_dev: summary

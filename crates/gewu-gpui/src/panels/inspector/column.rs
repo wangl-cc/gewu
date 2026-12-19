@@ -4,16 +4,6 @@ use gpui_kit::prelude::FluentBuilder;
 use super::*;
 use crate::ui::{button, disclosure, style::RoleStyles};
 
-fn show_storage(col: &ColumnInfo) -> bool {
-    if col.technical_type.eq_ignore_ascii_case(&col.display_type) {
-        return false;
-    }
-    !matches!(
-        (col.display_type.as_str(), col.technical_type.as_str()),
-        ("bool", "Boolean") | ("string", "Utf8")
-    )
-}
-
 fn metric(label: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
     let colors = crate::theme::GewuPalette::get(cx);
     div()
@@ -131,7 +121,7 @@ impl Inspector {
         match data {
             SectionData::Overview(missing) => {
                 body = body.child(metric("Type", col.display_type.clone(), cx));
-                if show_storage(col) {
+                if col.has_storage_details {
                     body = body.child(metric("Storage", col.technical_type.clone(), cx));
                 }
                 if !col.nullable {
@@ -154,23 +144,19 @@ impl Inspector {
             }
             SectionData::Statistics(s) => {
                 for (name, value) in [
-                    ("Minimum", &s.min_label),
-                    ("Median", &s.median_label),
-                    ("Maximum", &s.max_label),
+                    ("Minimum", &s.min),
+                    ("Median", &s.median),
+                    ("Maximum", &s.max),
                 ] {
                     if let Some(value) = value {
-                        let displayed = if col.floating_point {
-                            value
-                                .parse::<f64>()
-                                .ok()
-                                .map(|v| crate::ui::messages::format_numeric_statistic(v, digits))
-                                .unwrap_or_else(|| value.clone())
+                        let displayed = if let Some(float) = value.float {
+                            crate::ui::messages::format_numeric_statistic(float, digits)
                         } else if col.value_category == gewu_core::ValueCategory::Number {
-                            crate::ui::messages::format_grouped_number(value)
+                            crate::ui::messages::format_grouped_number(&value.label)
                         } else {
-                            value.clone()
+                            value.label.clone()
                         };
-                        let exact = value.clone();
+                        let exact = value.label.clone();
                         body = body.child(
                             metric(name, displayed, cx)
                                 .id(name)
@@ -178,22 +164,23 @@ impl Inspector {
                         );
                     }
                 }
-                if s.min_label.is_none() && s.max_label.is_none() {
+                if s.min.is_none() && s.max.is_none() {
                     body = body.child("No numeric values");
                 }
-                let exact_mean = s
-                    .mean_label
-                    .clone()
-                    .or_else(|| s.mean.map(|v| v.to_string()));
-                let mean = s
-                    .mean_label
-                    .as_ref()
-                    .map(|label| format!("≈ {label}"))
-                    .or_else(|| {
-                        s.mean
-                            .map(|v| crate::ui::messages::format_numeric_statistic(v, digits))
-                    });
-                if let (Some(mean), Some(exact)) = (mean, exact_mean) {
+                let mean = match col.value_category {
+                    gewu_core::ValueCategory::Number => s.mean.map(|value| {
+                        (
+                            crate::ui::messages::format_numeric_statistic(value, digits),
+                            value.to_string(),
+                        )
+                    }),
+                    gewu_core::ValueCategory::Temporal => s
+                        .mean_label
+                        .as_ref()
+                        .map(|label| (format!("≈ {label}"), label.clone())),
+                    gewu_core::ValueCategory::Text => None,
+                };
+                if let Some((mean, exact)) = mean {
                     body = body.child(
                         metric("Mean", mean, cx)
                             .id("Mean")

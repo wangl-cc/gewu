@@ -8,7 +8,9 @@ use arrow::array::{
 use super::*;
 
 fn view_label(view: crate::col_view::ColView<'_>) -> Option<String> {
-    label(Numeric::new(view.array()).unwrap(), view.selection()).unwrap()
+    compute(Numeric::new(view.array()).unwrap(), view.selection())
+        .unwrap()
+        .map(|value| value.label)
 }
 
 fn median(array: ArrayRef) -> Option<String> {

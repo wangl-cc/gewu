@@ -303,6 +303,14 @@ fn float64_ranges_compare_large_integer_bounds_exactly() {
 }
 
 #[test]
+fn float32_statistics_keep_the_native_value_beyond_the_shortest_label() {
+    let doc = document(Arc::new(Float32Array::from(vec![0.1])));
+    let median = statistics(&doc.unfiltered()).median.unwrap();
+    assert_eq!(median.label, "0.1");
+    assert_eq!(median.float, Some(f64::from(0.1_f32)));
+}
+
+#[test]
 fn float32_summary_and_histogram_follow_selected_rows() {
     let c0 = ColumnId::from_raw(0);
     let doc = document(Arc::new(Float32Array::from(vec![
@@ -317,8 +325,8 @@ fn float32_summary_and_histogram_follow_selected_rows() {
     assert_eq!(summary.nan_count, 1);
     assert_eq!(
         (
-            summary.min_label.as_deref(),
-            summary.max_label.as_deref(),
+            summary.min.as_ref().map(|v| v.label.as_str()),
+            summary.max.as_ref().map(|v| v.label.as_str()),
             summary.mean,
             summary.std_dev
         ),

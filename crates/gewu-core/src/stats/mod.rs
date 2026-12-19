@@ -31,8 +31,8 @@ pub(crate) use histogram::{
 };
 pub(crate) use lengths::analyze as analyze_lengths;
 pub use lengths::{LengthSummary, LengthUnit};
-pub use numeric::NumericStatistics;
 pub(crate) use numeric::analyze as analyze_statistics;
+pub use numeric::{NumericStatistics, StatisticValue};
 pub use scale::AxisScale;
 pub(crate) use scale::supports_logarithmic;
 pub use scatter::{MAX_SCATTER_POINTS, ScatterAxisKind, ScatterPoint, ScatterResult, TimeUnit};

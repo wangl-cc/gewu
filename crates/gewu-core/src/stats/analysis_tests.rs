@@ -271,7 +271,7 @@ fn statistics_reports_non_finite_values_without_misleading_moments() {
         assert_eq!(statistics.infinite_count, 1);
         assert_eq!(statistics.nan_count, u64::from(array.len() > 1));
         assert_eq!((statistics.mean, statistics.std_dev), (None, None));
-        assert!(statistics.max_label.is_some());
+        assert!(statistics.max.is_some());
     }
 }
 

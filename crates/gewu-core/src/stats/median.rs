@@ -8,24 +8,26 @@ use arrow::{
     datatypes::*,
 };
 
-use super::numeric::Numeric;
+use super::numeric::{Numeric, StatisticValue};
 use crate::{col_view::Selection, format, stats::Result};
 
-pub(crate) fn label(numeric: Numeric<'_>, selection: &Selection<'_>) -> Result<Option<String>> {
+pub(super) fn compute(
+    numeric: Numeric<'_>,
+    selection: &Selection<'_>,
+) -> Result<Option<StatisticValue>> {
     let Some(central) = numeric.median_values(selection) else {
         return Ok(None);
     };
+    let numeric = Numeric::for_operation(&central, crate::AnalysisOperation::Statistics)?;
     if central.len() == 1 {
-        return Ok(Some(
-            format::formatter(central.as_ref())?.value(0).to_string(),
-        ));
+        let label = format::formatter(central.as_ref())?.value(0).to_string();
+        return Ok(Some(numeric.statistic(0, label)));
     }
-    midpoint(&central, 0, 1)
-}
-
-fn midpoint(array: &ArrayRef, low: usize, high: usize) -> Result<Option<String>> {
+    let array = &central;
+    let (low, high) = (0, 1);
     use DataType::*;
-    let decimal = |a, b, scale| scaled_midpoint(a, b, scale, array.data_type()).map(Some);
+    let exact = |label| Some(StatisticValue { label, float: None });
+    let decimal = |a, b, scale| scaled_midpoint(a, b, scale, array.data_type()).map(exact);
     let label = match array.data_type() {
         Int8 | Int16 | Int32 | Int64 | UInt8 | UInt16 | UInt32 | UInt64 => {
             return downcast_integer_array!(array => {
@@ -49,25 +51,20 @@ fn midpoint(array: &ArrayRef, low: usize, high: usize) -> Result<Option<String>>
             return decimal(a.value(low), a.value(high), *scale as i32);
         }
         Float16 | Float32 | Float64 => {
-            let numeric = Numeric::new(array).unwrap();
-            let [mut a, mut b] = [0.0; 2];
-            numeric.write_f64(
-                &Selection::Range(low..low + 1),
-                std::slice::from_mut(&mut a),
-            );
-            numeric.write_f64(
-                &Selection::Range(high..high + 1),
-                std::slice::from_mut(&mut b),
-            );
-            let result = a.midpoint(b);
-            return Ok((!result.is_nan()).then(|| result.to_string()));
+            let mut pair = [0.; 2];
+            numeric.write_f64(&Selection::Range(0..2), &mut pair);
+            let result = pair[0].midpoint(pair[1]);
+            return Ok((!result.is_nan()).then(|| StatisticValue {
+                label: result.to_string(),
+                float: Some(result),
+            }));
         }
         _ => {
             let (a, b) = temporal_pair(array, low, high);
             temporal_midpoint(array.data_type(), a, b)?
         }
     };
-    Ok(Some(label))
+    Ok(exact(label))
 }
 
 /// Decimal text of (a+b)/2 * 10^-scale; preserves the extra midpoint digit.
