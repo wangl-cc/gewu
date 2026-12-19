@@ -8,6 +8,8 @@ The macOS Open panel offers **Use first row as column names** when its selection
 
 In an open CSV, TSV or XLSX document, **File → Import Options…** changes header interpretation, including when the initial open fails. Changing the option reloads the document and resets Find, filters and sorting. The dialog warns about this reset when filters or sorts are active. The XLSX header policy applies across worksheets.
 
+Opening a path again focuses its window. **File → Reload** reads the file again with the current header option and starts at the first worksheet. Success resets the table and its controls. Failure leaves the previous table visible. When another Gewu window exports to this path, a notice offers Reload. For changes made outside Gewu, choose Reload manually.
+
 **File → Export…** remembers the last successful export format unless **Remember last export format** is disabled in Settings. The initial format is Parquet. Export protects the original file even after a rename or when another path refers to the same file. The dataset and any outstanding exports keep one shared file handle open for this check.
 
 On macOS, the filename extension follows the format chosen in the save panel. On Linux and Windows, the filename extension selects the format. A missing or unsupported extension stops the export before writing and prompts you to use `.parquet`, `.csv`, `.tsv` or `.xlsx`.

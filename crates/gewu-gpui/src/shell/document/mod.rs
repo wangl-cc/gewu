@@ -107,6 +107,20 @@ impl Document {
 
     fn request(&mut self, import: Import, window: &mut Window, cx: &mut Context<Self>) {
         self.import.request(import);
+        self.read_requested(window, cx);
+    }
+
+    pub(super) fn source_changed(&mut self, cx: &mut Context<Self>) {
+        self.import.source_changed();
+        self.load_changed(cx);
+    }
+
+    fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.import.reload();
+        self.read_requested(window, cx);
+    }
+
+    fn read_requested(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.load_changed(cx);
         if self.reader.is_none() {
             self.start_reader(window, cx);

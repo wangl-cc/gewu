@@ -134,7 +134,7 @@ fn settings_menu_updates_the_open_documents_display_preferences() {
     document.dispatch_action(crate::shell::Preferences);
     session.app.run_until_parked();
     let (handle, before) = session.app.read(|cx| {
-        let viewer = cx.global::<Documents>().windows[0].1;
+        let viewer = cx.global::<Documents>().windows[0].window;
         let handle = cx.windows().into_iter().find(|w| *w != viewer).unwrap();
         (handle, Preferences::get(cx))
     });

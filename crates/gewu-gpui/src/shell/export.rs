@@ -145,11 +145,16 @@ impl ExportController {
             .into_owned();
         let write = cx.spawn(async move |this, cx| {
             let result = cx
-                .background_spawn(async move { writer.write_with_options(path, &options) })
+                .background_spawn(async move {
+                    writer
+                        .write_with_options(&path, &options)
+                        .map(|()| super::canonical(path))
+                })
                 .await;
             let _ = this.update(cx, |model, cx| {
                 *model = match result {
-                    Ok(()) => {
+                    Ok(path) => {
+                        super::Documents::file_replaced(&path, cx);
                         Preferences::update(cx, |p| {
                             p.last_export_format = format;
                             if format == FileType::Parquet {

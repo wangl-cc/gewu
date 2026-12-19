@@ -12,7 +12,7 @@ fn a_superseded_read_cannot_publish_its_error_or_worksheet_list() {
     let mut imports = ImportSession::new(options(true));
     imports.request(options(false));
     let job = imports.pending().unwrap();
-    assert_eq!(job.import, options(false));
+    assert_eq!(job.request.options, options(false));
     imports.request(options(true));
     let error = gewu_core::FileError::ErrorCell {
         sheet: "Bad".into(),
@@ -21,12 +21,12 @@ fn a_superseded_read_cannot_publish_its_error_or_worksheet_list() {
         error: "#DIV/0!".into(),
     };
     let result = ImportResult {
-        import: job.import,
+        request: job.request,
         dataset: Err((error.into(), Some(vec!["Bad".into(), "Good".into()]))),
     };
     assert!(imports.finish(result).is_none());
     assert!(imports.sheets().is_empty());
-    assert_eq!(imports.pending().unwrap().import, options(true));
+    assert_eq!(imports.pending().unwrap().request.options, options(true));
 }
 
 #[test]

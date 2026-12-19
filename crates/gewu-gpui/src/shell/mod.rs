@@ -31,6 +31,7 @@ gpui_kit::actions!(gewu, [
     ClearRecent,
     GetInfo,
     ImportOptions,
+    Reload,
     CloseWindow,
     MinimizeWindow,
     ZoomWindow,
@@ -45,8 +46,14 @@ gpui_kit::actions!(gewu, [
 #[action(namespace = gewu, no_json)]
 struct OpenRecent(PathBuf);
 
+struct OpenDocument {
+    path: PathBuf,
+    window: AnyWindowHandle,
+    document: WeakEntity<Document>,
+}
+
 struct Documents {
-    windows: Vec<(PathBuf, AnyWindowHandle)>,
+    windows: Vec<OpenDocument>,
     opening: HashSet<PathBuf>,
     recent: platform::RecentDocuments,
     picker: Option<picker::FilePicker>,
@@ -127,13 +134,21 @@ fn quit_if_windowless(cx: &mut App) {
 }
 
 impl Documents {
+    fn file_replaced(path: &Path, cx: &mut App) {
+        if let Some(doc) = cx
+            .global::<Self>()
+            .windows
+            .iter()
+            .find(|d| d.path == path)
+            .and_then(|d| d.document.upgrade())
+        {
+            doc.update(cx, |doc, cx| doc.source_changed(cx));
+        }
+    }
+
     fn has_open_window(&self, cx: &App) -> bool {
         let windows = cx.windows();
-        !self.opening.is_empty()
-            || self
-                .windows
-                .iter()
-                .any(|(_, handle)| windows.contains(handle))
+        !self.opening.is_empty() || self.windows.iter().any(|d| windows.contains(&d.window))
     }
 }
 
@@ -315,9 +330,11 @@ pub(crate) fn open_document<V: Render>(
     }
     gpui_kit::open_window(options, cx, move |window, cx| {
         let document = cx.new(|cx| Document::new(path.clone(), has_header, window, cx));
-        cx.global_mut::<Documents>()
-            .windows
-            .push((path, window.window_handle()));
+        cx.global_mut::<Documents>().windows.push(OpenDocument {
+            path,
+            window: window.window_handle(),
+            document: document.downgrade(),
+        });
         host(document, window, cx)
     })
 }
@@ -337,16 +354,16 @@ fn open_with_header(paths: Vec<PathBuf>, has_header: bool, cx: &mut App) {
     let windows = cx.windows();
     cx.global_mut::<Documents>()
         .windows
-        .retain(|(_, handle)| windows.contains(handle));
+        .retain(|d| windows.contains(&d.window));
     for path in paths {
         let path = canonical(path);
-        if let Some((_, handle)) = cx
+        if let Some(open) = cx
             .global::<Documents>()
             .windows
             .iter()
-            .find(|(p, _)| p == &path)
+            .find(|d| d.path == path)
         {
-            let _ = (*handle).update(cx, |_, w, _| w.activate_window());
+            let _ = open.window.update(cx, |_, w, _| w.activate_window());
             continue;
         }
         // Finder, the picker and drops can request the same file before GPUI

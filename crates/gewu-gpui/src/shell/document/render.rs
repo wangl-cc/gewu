@@ -134,6 +134,24 @@ impl Render for Document {
         let view = self.bind_actions(view, cx);
         let load = match self.import.load() {
             Load::Ready => None,
+            Load::Changed => Some(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_1()
+                    .text_body()
+                    .child(
+                        "Another window exported to this file. Reload to replace the current view.",
+                    )
+                    .child(
+                        crate::ui::button("reload-file", "Reload", false, cx)
+                            .on_click(cx.listener(|doc, _, w, cx| doc.reload(w, cx))),
+                    )
+                    .into_any_element(),
+            ),
             Load::Pending => Some(
                 div()
                     .flex_none()

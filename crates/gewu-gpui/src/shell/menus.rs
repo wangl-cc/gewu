@@ -7,8 +7,8 @@ use gpui_kit::{
 
 use super::{
     ClearRecent, CloseWindow, Documents, GetInfo, HideGewu, HideOthers, ImportOptions,
-    MinimizeWindow, OpenFiles, OpenRecent, Preferences, Quit, ShowAllApps, ToggleFullScreen,
-    ZoomWindow,
+    MinimizeWindow, OpenFiles, OpenRecent, Preferences, Quit, Reload, ShowAllApps,
+    ToggleFullScreen, ZoomWindow,
 };
 use crate::{
     actions::*,
@@ -38,6 +38,7 @@ pub(super) fn update_menus(cx: &App) {
     let mut file = vec![
         MenuItem::action("Open…", OpenFiles),
         MenuItem::submenu(history),
+        MenuItem::action("Reload", Reload),
         MenuItem::action("Import Options…", ImportOptions),
         MenuItem::action("Get Info…", GetInfo),
         MenuItem::action("Export…", ExportTable),

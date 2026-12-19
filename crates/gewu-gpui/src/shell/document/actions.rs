@@ -7,7 +7,7 @@ use crate::{
     actions,
     panels::{Inspector, InspectorPage},
     preferences::Preferences,
-    shell::{GetInfo, ImportOptions, info},
+    shell::{GetInfo, ImportOptions, Reload, info},
     table::TableView,
 };
 
@@ -24,6 +24,7 @@ impl Document {
         {
             return view;
         }
+        view = view.on_action(cx.listener(|doc, _: &Reload, w, cx| doc.reload(w, cx)));
         if self.header_available {
             view = view.on_action(
                 cx.listener(|this, _: &ImportOptions, w, cx| this.import_options(w, cx)),

@@ -70,7 +70,7 @@ impl Session {
     fn viewer(&self, index: usize) -> (Entity<Document>, VisualTestContext) {
         let handle = self
             .app
-            .read(|cx| cx.global::<Documents>().windows[index].1);
+            .read(|cx| cx.global::<Documents>().windows[index].window);
         let doc = handle
             .read(&self.app, |root: Entity<Root>, cx| {
                 root.read(cx)
@@ -89,6 +89,33 @@ impl Drop for Session {
     fn drop(&mut self) {
         self.app.quit();
     }
+}
+
+#[test]
+fn exporting_to_an_open_path_offers_reload_without_replacing_the_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("left.csv");
+    let b = dir.path().join("right.csv");
+    fs::write(&a, "v\n10\n20\n30\n").unwrap();
+    fs::write(&b, "v\n1\n").unwrap();
+    let session = Session::new();
+    session.open(vec![a]);
+    session.open(vec![b.clone()]);
+    let (_, mut source) = session.viewer(0);
+    let (doc, mut target) = session.viewer(1);
+    source.dispatch_action(crate::actions::ExportTable);
+    source.run_until_parked();
+    session.app.simulate_new_path_selection(|_| Some(b.clone()));
+    session.open(vec![b]);
+    target.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(displayed_rows(doc.read(cx), cx), 1);
+        w.click("reload-file", cx);
+    });
+    target.run_until_parked();
+    session
+        .app
+        .read(|cx| assert_eq!(displayed_rows(doc.read(cx), cx), 3));
 }
 
 #[test]

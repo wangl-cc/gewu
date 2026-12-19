@@ -14,24 +14,32 @@ pub struct Import {
 
 pub enum Load<'a> {
     Ready,
+    Changed,
     Pending,
     Failed(&'a Import, &'a Error),
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct Request {
+    options: Import,
+    revision: u64,
+}
+
 pub struct ImportSession {
-    requested: Import,
-    displayed: Option<Import>,
+    revision: u64,
+    requested: Request,
+    displayed: Option<Request>,
     error: Option<Error>,
     sheets: Vec<String>,
 }
 
 pub struct ImportJob {
-    import: Import,
+    request: Request,
     needs_catalog: bool,
 }
 
 pub struct ImportResult {
-    import: Import,
+    request: Request,
     dataset: Result<Dataset, (Error, Option<Vec<String>>)>,
 }
 
@@ -40,8 +48,8 @@ impl ImportJob {
     /// If that sheet fails, try to recover the tabs without replacing the read error.
     pub fn run(self, path: &Path) -> ImportResult {
         let options = OpenOptions {
-            sheet: self.import.sheet.clone(),
-            has_header: self.import.has_header,
+            sheet: self.request.options.sheet.clone(),
+            has_header: self.request.options.has_header,
             ..Default::default()
         };
         let dataset = Dataset::open_with_options(path, &options).map_err(|error| {
@@ -55,7 +63,7 @@ impl ImportJob {
             (error, sheets)
         });
         ImportResult {
-            import: self.import,
+            request: self.request,
             dataset,
         }
     }
@@ -64,7 +72,11 @@ impl ImportJob {
 impl ImportSession {
     pub fn new(initial: Import) -> Self {
         Self {
-            requested: initial,
+            revision: 0,
+            requested: Request {
+                options: initial,
+                revision: 0,
+            },
             displayed: None,
             error: None,
             sheets: Vec::new(),
@@ -72,15 +84,18 @@ impl ImportSession {
     }
 
     pub fn load(&self) -> Load<'_> {
+        if self.requested.revision != self.revision {
+            return Load::Changed;
+        }
         match &self.error {
-            Some(error) => Load::Failed(&self.requested, error),
-            None if self.displayed() == Some(&self.requested) => Load::Ready,
+            Some(error) => Load::Failed(&self.requested.options, error),
+            None if self.displayed.as_ref() == Some(&self.requested) => Load::Ready,
             None => Load::Pending,
         }
     }
 
     pub fn displayed(&self) -> Option<&Import> {
-        self.displayed.as_ref()
+        self.displayed.as_ref().map(|request| &request.options)
     }
 
     pub fn sheets(&self) -> &[String] {
@@ -90,20 +105,39 @@ impl ImportSession {
     /// A failed replacement leaves the controls on the table that is still displayed.
     pub fn selection(&self) -> &Import {
         match self.load() {
-            Load::Failed(..) => self.displayed().unwrap_or(&self.requested),
-            _ => &self.requested,
+            Load::Failed(..) | Load::Changed => self.displayed().unwrap_or(&self.requested.options),
+            _ => &self.requested.options,
         }
     }
 
-    pub fn request(&mut self, import: Import) {
-        self.requested = import;
+    /// A completed export replaced this path. Retire any outstanding read, but
+    /// leave the current table in place until the user requests another read.
+    pub fn source_changed(&mut self) {
+        self.revision += 1;
+    }
+
+    /// Read the file afresh. Worksheet names belong to the previous revision.
+    pub fn reload(&mut self) {
+        let has_header = self.selection().has_header;
+        self.revision += 1;
+        self.request(Import {
+            sheet: None,
+            has_header,
+        });
+    }
+
+    pub fn request(&mut self, options: Import) {
+        self.requested = Request {
+            options,
+            revision: self.revision,
+        };
         self.error = None;
     }
 
     /// Take the latest request when the reader starts and after each completion.
     pub fn pending(&self) -> Option<ImportJob> {
         matches!(self.load(), Load::Pending).then(|| ImportJob {
-            import: self.requested.clone(),
+            request: self.requested.clone(),
             needs_catalog: self.sheets.is_empty(),
         })
     }
@@ -111,13 +145,13 @@ impl ImportSession {
     /// Commit the resolved options and catalog together. Only a current success
     /// returns a dataset for the window to install.
     pub fn finish(&mut self, result: ImportResult) -> Option<Dataset> {
-        if result.import != self.requested || !matches!(self.load(), Load::Pending) {
+        if result.request != self.requested || !matches!(self.load(), Load::Pending) {
             return None;
         }
         match result.dataset {
             Ok(dataset) => {
                 if let FileMetadata::Xlsx { sheet, sheets } = dataset.metadata() {
-                    self.requested.sheet = Some(sheet.clone());
+                    self.requested.options.sheet = Some(sheet.clone());
                     self.sheets.clone_from(sheets);
                 }
                 self.displayed = Some(self.requested.clone());
