@@ -1,4 +1,4 @@
-"""Measure a release scroll example and WindowServer during complete one-second intervals on macOS."""
+"""Measure the native scrolling benchmark and WindowServer during complete one-second intervals on macOS."""
 
 import plistlib
 import re

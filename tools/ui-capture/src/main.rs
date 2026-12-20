@@ -13,7 +13,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use clap::{ArgMatches, arg, value_parser};
-use gewu_gpui::capture;
+use gewu_gpui::dev;
 
 use crate::report::{Report, ReviewMode};
 
@@ -25,7 +25,7 @@ fn cli() -> clap::Command {
                 .value_parser(value_parser!(PathBuf)),
         )
         .arg(
-            arg!(--theme <ID> ... "Select a theme (repeatable)").value_parser(capture::theme_ids()),
+            arg!(--theme <ID> ... "Select a theme (repeatable)").value_parser(dev::theme_ids()),
         )
         .arg(
             arg!(--mode <MODE> "Select a light/dark pair")
@@ -173,10 +173,7 @@ fn selected_themes(args: &ArgMatches) -> Vec<String> {
         let family = if mode == "standard" { "default" } else { mode };
         themes = vec![format!("{family}-light"), format!("{family}-dark")];
     } else if themes.is_empty() {
-        themes = capture::theme_ids()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        themes = dev::theme_ids().into_iter().map(str::to_owned).collect();
     }
     themes
 }

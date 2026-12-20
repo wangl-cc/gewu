@@ -7,6 +7,7 @@ members = [
     "crates/gewu-gpui",
     "crates/gewu-update",
     "tools/data-gen",
+    "tools/ui-bench",
     "tools/ui-capture",
 ]
 

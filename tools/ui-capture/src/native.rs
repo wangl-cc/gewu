@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, ensure};
-use gewu_gpui::capture;
+use gewu_gpui::dev;
 use gpui_kit::{
     AppContext as _, AsyncApp, QuitMode, Window,
     base::ThemeAppearance,
@@ -28,7 +28,7 @@ pub(super) fn run(
         cfg!(any(windows, target_os = "macos")),
         "use headless capture on Linux"
     );
-    capture::application()
+    dev::application()
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             cx.spawn(async move |cx| {
@@ -54,13 +54,13 @@ async fn capture_window(
     cx: &mut AsyncApp,
 ) -> Result<Report> {
     let doc = cx
-        .update(|cx| capture::open_document(dataset, Some(size(px(1050.), px(660.))), cx))
+        .update(|cx| dev::open_document(dataset, Some(size(px(1050.), px(660.))), cx))
         .await
         .context("open the native sample window")?;
     cx.update(|cx| cx.activate(false));
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let dimensions = cx.update(|cx| capture::table_dimensions(&doc, cx));
+        let dimensions = cx.update(|cx| doc.table_dimensions(cx));
         if dimensions == Some((96, 7)) {
             break;
         }
@@ -75,14 +75,14 @@ async fn capture_window(
     let mut report = Report::default();
     for theme in themes {
         ensure!(
-            cx.update(|cx| capture::select_theme(theme, cx)),
+            cx.update(|cx| dev::select_theme(theme, cx)),
             "unknown theme {theme}"
         );
         let menu = cx.update_window(doc.window, |_, w, cx| -> Result<bool> {
             w.render_frame(cx);
             w.render_frame(cx);
             ensure!(
-                capture::installed_theme_id(cx) == Some(theme.as_str()),
+                dev::installed_theme_id(cx) == Some(theme.as_str()),
                 "wrong palette for {theme}"
             );
             session::check_document_layout(w)?;
@@ -122,7 +122,7 @@ fn snapshot(w: &Window, scene: &str, theme: &str, dir: &Path) -> Result<Frame> {
         image.pixels().any(|pixel| pixel != image.get_pixel(0, 0)),
         "solid-color frame for {scene}"
     );
-    let appearance = match capture::theme_appearance(theme).context("unknown theme")? {
+    let appearance = match dev::theme_appearance(theme).context("unknown theme")? {
         ThemeAppearance::Light => "light",
         ThemeAppearance::Dark => "dark",
     };

@@ -38,11 +38,6 @@ gpui-pre = ["gpui-kit/gpui-pre"]
 native-updates = ["dep:blocking", "dep:gewu-update"]
 dev-tools = []
 
-[[example]]
-name = "scroll"
-test = true
-required-features = ["dev-tools"]
-
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
@@ -60,6 +55,3 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAccessibility", "NSApplication", "NSButton", "NSCell", "NSControl", "NSDocumentController", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard", "NSPasteboardItem", "NSPopUpButton", "NSResponder", "NSSavePanel", "NSStackView", "NSText", "NSTextField", "NSUserInterfaceLayout", "NSView", "NSWindow", "NSWorkspace", "objc2-uniform-type-identifiers"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSURL"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType"] }
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSGraphicsContext"] }

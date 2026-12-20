@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use gewu_gpui::capture::{self, DocumentSession, scatter_data_bounds};
+use gewu_gpui::dev::{self, DocumentSession, scatter_data_bounds};
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, MouseButton,
     Pixels, PlatformTextSystem, Point, Render, Role, Size, Window,
@@ -58,14 +58,13 @@ impl CaptureSession {
     ) -> Result<Self> {
         let mut app = HeadlessAppContext::with_platform(
             text_system,
-            capture::assets(),
+            dev::assets(),
             gpui_kit::platform::current_headless_renderer,
         );
         let idle: AnyWindowHandle = app
             .open_window(size(px(1.), px(1.)), |_, cx| cx.new(|_| IdleWindow))?
             .into();
-        let opening =
-            app.update(|cx| capture::open_document(dataset.to_path_buf(), window_size, cx));
+        let opening = app.update(|cx| dev::open_document(dataset.to_path_buf(), window_size, cx));
         let doc = app
             .foreground_executor()
             .block_test(opening)
@@ -79,11 +78,11 @@ impl CaptureSession {
             active_handle,
             settings: None,
             theme: theme.to_owned(),
-            appearance: capture::theme_appearance(theme).context("unknown theme")?,
+            appearance: dev::theme_appearance(theme).context("unknown theme")?,
             frames: Vec::new(),
             output,
         };
-        if !session.app.update(|cx| capture::select_theme(theme, cx)) {
+        if !session.app.update(|cx| dev::select_theme(theme, cx)) {
             bail!("unknown theme {theme:?}");
         }
         session.set_output(true)?;
@@ -170,14 +169,15 @@ impl CaptureSession {
     pub fn click_cell(&mut self, column: &str, row: u64, button: MouseButton) -> Result<()> {
         let pos = self
             .app
-            .update(|cx| capture::cell_point(&self.doc, column, row, cx))
+            .update(|cx| self.doc.cell_point(column, row, cx))
             .with_context(|| format!("missing table cell ({column:?}, {row})"))?;
         self.click_point(pos, button)
     }
 
     pub fn header_bounds(&self, column: &str) -> Result<Bounds<Pixels>> {
         let app = self.app.app.borrow();
-        capture::header_bounds(&self.doc, column, &app)
+        self.doc
+            .header_bounds(column, &app)
             .with_context(|| format!("missing table header {column:?}"))
     }
 
@@ -188,7 +188,7 @@ impl CaptureSession {
 
     pub fn table_dimensions(&self) -> Option<(u64, usize)> {
         let app = self.app.app.borrow();
-        capture::table_dimensions(&self.doc, &app)
+        self.doc.table_dimensions(&app)
     }
 
     pub fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) -> Result<()> {
@@ -223,17 +223,14 @@ impl CaptureSession {
 
     pub fn action(&mut self, name: &str) -> Result<()> {
         self.update_active(|w, cx| {
-            assert!(
-                capture::dispatch_action(name, w, cx),
-                "unknown action {name}"
-            );
+            assert!(dev::dispatch_action(name, w, cx), "unknown action {name}");
         })?;
         self.settle()
     }
 
     pub fn open_settings(&mut self) -> Result<()> {
         let before = self.app.update(|cx| cx.windows());
-        self.app.update(capture::open_settings);
+        self.app.update(dev::open_settings);
         self.app.run_until_parked();
         let handle = match self.settings {
             Some(handle) => handle,
@@ -379,7 +376,7 @@ impl CaptureSession {
         }
         let (installed, focused, scale, viewport) = self.update_active(|w, cx| {
             (
-                capture::installed_theme_id(cx),
+                dev::installed_theme_id(cx),
                 w.is_window_active(),
                 w.scale_factor(),
                 w.viewport_size(),
@@ -418,7 +415,7 @@ impl CaptureSession {
             .update_window(target, |_, w, _| w.activate_window())?;
         self.app.run_until_parked();
         self.app
-            .update(|cx| capture::set_appearance(self.appearance, cx));
+            .update(|cx| dev::set_appearance(self.appearance, cx));
         self.settle()
     }
 

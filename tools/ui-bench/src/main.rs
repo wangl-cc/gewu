@@ -1,0 +1,54 @@
+//! Native document workloads. The benchmark process owns its event loop.
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
+use std::{error::Error, fmt::Display, path::PathBuf};
+
+use gewu_gpui::dev::{self, DocumentSession};
+use gpui_kit::{ActivationPolicy, App, Bounds, Entity, Pixels, QuitMode, Render, Size, Window};
+
+mod scroll;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn fail(error: impl Display) -> ! {
+    // On macOS quitting the event loop can terminate the process with status 0.
+    eprintln!("Benchmark failed: {error}");
+    std::process::exit(1)
+}
+
+fn open<V: Render>(
+    path: PathBuf,
+    size: Option<Size<Pixels>>,
+    cx: &mut App,
+    host: impl FnOnce(DocumentSession, &mut Window, &mut App) -> Entity<V> + 'static,
+) {
+    let bounds = size.map(|size| Bounds::centered(None, size, cx));
+    let opening = DocumentSession::open_hosted(path, bounds, cx, host);
+    cx.spawn(async move |cx| {
+        if let Err(error) = opening.await {
+            fail(error);
+        }
+        cx.update(|cx| cx.activate(true));
+    })
+    .detach();
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args_os().skip(1);
+    let usage =
+        "usage: gewu-ui-bench <scroll|verify> FILE [COUNT [WIDTH HEIGHT | fullscreen [PNG]]]";
+    let command = args.next().ok_or(usage)?;
+    let path = PathBuf::from(args.next().ok_or(usage)?);
+    let options = match command.to_str() {
+        Some("scroll" | "verify") => scroll::Options::read(command == "verify", args)?,
+        _ => return Err(usage.into()),
+    };
+    dev::application()
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            cx.set_activation_policy(ActivationPolicy::Regular);
+            cx.activate(true);
+            scroll::start(path, options, cx);
+        });
+    Ok(())
+}

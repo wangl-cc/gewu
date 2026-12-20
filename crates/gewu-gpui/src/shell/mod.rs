@@ -282,8 +282,8 @@ pub(crate) fn open_paths(paths: Vec<PathBuf>, cx: &mut App) {
 }
 
 #[cfg(any(test, feature = "dev-tools"))]
-/// Install the app's actions, globals and document handling for a session that tools,
-/// examples and tests drive: the given preferences, recent documents kept in memory,
+/// Install the app's actions, globals and document handling for a session that tools
+/// and tests drive: the given preferences, recent documents kept in memory,
 /// portable dialogs and clipboard, and no opened-URL events.
 pub(crate) fn init_session(preferences: crate::preferences::Preferences, cx: &mut App) {
     gpui_kit::init(cx);

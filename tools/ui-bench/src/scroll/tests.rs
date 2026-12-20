@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gewu_gpui::examples::Document;
+use gewu_gpui::dev::DocumentSession;
 use gpui_kit::{
     AppContext, Bounds, OperatingSystem, PlatformInfo, PlatformTarget, Point, TestAppContext,
     VisualTestContext, px, size, test::TestWindowExt,
@@ -23,10 +23,9 @@ fn retina_grid_fits_inside_a_whole_point_window() {
         target: PlatformTarget::Native,
     });
     let opening = app.update(|cx| {
-        gewu_gpui::examples::init(cx);
         let bounds = Bounds::new(Point::default(), size(px(1280.), px(866.)));
-        Document::open_window(path, Some(bounds), cx, |document, _, cx| {
-            cx.new(|_| Driver::new(document, 150, Duration::from_secs(1)))
+        DocumentSession::open_hosted(path, Some(bounds), cx, |document, _, cx| {
+            cx.new(|_| Driver::new(document, Duration::from_secs(1)))
         })
     });
     let (handle, driver) = app.foreground_executor.block_test(opening).unwrap();

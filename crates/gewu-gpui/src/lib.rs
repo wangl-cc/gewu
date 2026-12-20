@@ -26,10 +26,7 @@ mod ui_fixture;
 
 #[cfg(feature = "dev-tools")]
 #[doc(hidden)]
-pub mod capture;
-#[cfg(any(test, feature = "dev-tools"))]
-#[doc(hidden)]
-pub mod examples;
+pub mod dev;
 
 pub(crate) use ui::messages::counted;
 
