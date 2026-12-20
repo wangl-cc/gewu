@@ -80,17 +80,9 @@ pub(crate) fn keymap_path() -> Option<PathBuf> {
 }
 
 pub(crate) fn state_path() -> Option<PathBuf> {
-    #[cfg(target_os = "linux")]
-    let base = if std::env::var_os("FLATPAK_ID").is_some()
-        && std::env::var_os("XDG_STATE_HOME").is_none()
-    {
-        dirs::data_local_dir()
-    } else {
-        dirs::state_dir().or_else(dirs::data_local_dir)
-    };
-    #[cfg(not(target_os = "linux"))]
-    let base = dirs::state_dir().or_else(dirs::data_local_dir);
-    base.map(|dir| dir.join(APP_DIR).join("state.json"))
+    dirs::state_dir()
+        .or_else(dirs::data_local_dir)
+        .map(|dir| dir.join(APP_DIR).join("state.json"))
 }
 
 pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {

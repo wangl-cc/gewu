@@ -18,7 +18,6 @@ on:
           - windows-x64
           - linux-x86_64
           - linux-aarch64
-          - linux-flatpak
           - macos-signed
       publish:
         description: Publish a complete Nightly from the default branch
@@ -120,29 +119,6 @@ jobs:
         run: |
           scripts/package-linux.sh
           mv "build/linux/Gewu-$PLATFORM.tar.gz" "$ASSET"
-      - name: Build Flatpak without embedded updates
-        if: matrix.platform == 'flatpak-x86_64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder appstream desktop-file-utils dbus-daemon xvfb xauth xdotool imagemagick
-          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          dbus-run-session -- scripts/package-flatpak.sh
-      - name: Install Flatpak and open the CSV fixture
-        if: matrix.platform == 'flatpak-x86_64'
-        shell: dbus-run-session -- bash -e {0}
-        run: |
-          flatpak install --user --noninteractive --bundle build/flatpak/cc.loongw.Gewu.flatpak
-          flatpak run --user cc.loongw.Gewu --gewu-build-info |
-            jq -e '.version == env.GEWU_VERSION and .build == (env.GEWU_BUILD | tonumber) and
-                   .channel == env.GEWU_CHANNEL and .commit == env.GEWU_COMMIT'
-          scripts/capture-flatpak.sh build/flatpak/gewu-x11.png
-          mv build/flatpak/cc.loongw.Gewu.flatpak "$ASSET"
-      - uses: actions/upload-artifact@v7
-        if: matrix.platform == 'flatpak-x86_64'
-        with:
-          name: Gewu-flatpak-x11
-          path: build/flatpak/gewu-x11.png
-          if-no-files-found: error
       - name: Package Windows and exercise the exit handoff
         if: runner.os == 'Windows'
         shell: pwsh

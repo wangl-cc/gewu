@@ -1,5 +1,5 @@
 {
-  description = "Linux tools for packaging and visually checking Gewu";
+  description = "Linux tools for visually checking Gewu";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
@@ -10,21 +10,6 @@
         pkgs = nixpkgs.legacyPackages.${system};
       in
       {
-        flatpak = pkgs.mkShellNoCC {
-          packages = with pkgs; [
-            appstream
-            cargo
-            dbus
-            desktop-file-utils
-            flatpak
-            flatpak-builder
-            imagemagick
-            rustc
-            xdotool
-            xvfb-run
-          ];
-        };
-
         ui-capture = pkgs.mkShell {
           packages = with pkgs; [
             cargo

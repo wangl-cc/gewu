@@ -64,7 +64,7 @@ jobs:
             ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
           changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
           changed workflows .github/workflows .github/actionlint.yaml scripts
-          changed packaging assets flatpak scripts .github/workflows Cargo.toml Cargo.lock
+          changed packaging assets scripts .github/workflows Cargo.toml Cargo.lock
 
   packaging:
     name: Check release inputs
@@ -73,12 +73,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Validate desktop metadata, manifests and icons
+      - name: Validate desktop metadata and icons
         run: |
           sudo apt-get update
-          sudo apt-get install -y desktop-file-utils appstream python3-yaml python3-pil
-          desktop-file-validate flatpak/cc.loongw.Gewu.desktop
-          appstreamcli validate --no-net flatpak/cc.loongw.Gewu.metainfo.xml
+          sudo apt-get install -y desktop-file-utils python3-pil
+          desktop-file-validate assets/linux/cc.loongw.Gewu.desktop
           /usr/bin/python3 -m py_compile scripts/release.py
           /usr/bin/python3 scripts/check-release-inputs.py
       - name: Parse Windows packaging scripts

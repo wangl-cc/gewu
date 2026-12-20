@@ -34,7 +34,7 @@ fn cli() -> clap::Command {
         )
         .arg(
             arg!(--native "Capture the sample table in a real desktop window")
-                .conflicts_with_all(["group", "sample", "report", "flatpak", "findings", "demo"]),
+                .conflicts_with_all(["group", "sample", "report", "findings", "demo"]),
         )
         .arg(
             arg!(--group <GROUP> ... "Select a scene group (repeatable)")
@@ -50,10 +50,6 @@ fn cli() -> clap::Command {
                 .conflicts_with_all(["theme", "mode", "group", "sample"]),
         )
         .arg(
-            arg!(--flatpak <PNG> "Include a Flatpak X11 screenshot")
-                .value_parser(value_parser!(PathBuf)),
-        )
-        .arg(
             arg!(--baseline <DIR> "Compare with an earlier report")
                 .value_parser(value_parser!(PathBuf)),
         )
@@ -65,11 +61,11 @@ fn cli() -> clap::Command {
             arg!(--findings <JSON> "Attach reviewer findings to an existing --output without recapturing")
                 .value_parser(value_parser!(PathBuf))
                 .requires("output")
-                .conflicts_with_all(["report","theme","mode","group","sample","flatpak","baseline","demo","review"]),
+                .conflicts_with_all(["report","theme","mode","group","sample","baseline","demo","review"]),
         )
         .arg(
             arg!(--demo "Record README animations instead of a report")
-                .conflicts_with_all(["group", "mode", "sample", "report", "flatpak", "baseline"]),
+                .conflicts_with_all(["group", "mode", "sample", "report", "baseline"]),
         )
         .arg(
             arg!(--width <PX> "Width for --demo (default 1280)")
@@ -154,9 +150,6 @@ fn main() -> Result<()> {
             &harbor,
             &workbook,
         )?;
-    }
-    if let Some(png) = args.get_one::<PathBuf>("flatpak") {
-        report.flatpak(png, stage.path())?;
     }
     if let Some(root) = baseline {
         report.compare(&root, stage.path(), !args.contains_id("report"))?;

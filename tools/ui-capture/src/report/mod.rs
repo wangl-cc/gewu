@@ -140,29 +140,6 @@ impl Report {
         Ok(())
     }
 
-    pub fn flatpak(&mut self, png: &Path, out: &Path) -> Result<()> {
-        let image = image::load_from_memory_with_format(&fs::read(png)?, image::ImageFormat::Png)?;
-        let mut frame = Frame {
-            platform: "linux".into(),
-            group: "flatpak".into(),
-            scene: "flatpak-x11".into(),
-            theme: "system".into(),
-            appearance: "system".into(),
-            active: true,
-            scale: 1.,
-            width: image.width(),
-            height: image.height(),
-            path: String::new(),
-            status: None,
-            baseline: None,
-            regions: Vec::new(),
-        };
-        frame.path = frame.image_path();
-        copy_image(png, &out.join(&frame.path))?;
-        self.frames.push(frame);
-        Ok(())
-    }
-
     pub fn compare(&mut self, root: &Path, out: &Path, limit_to_capture: bool) -> Result<()> {
         let mut previous = BTreeMap::new();
         // A focused capture does not remove other platforms, groups or themes.

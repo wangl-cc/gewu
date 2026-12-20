@@ -3,10 +3,8 @@
 import configparser
 import json
 import plistlib
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import yaml
 from PIL import Image
 
 
@@ -21,36 +19,12 @@ def check_image(path, kind, dimensions):
         image.verify()
 
 
-def check_flatpak(app_id):
-    folder = Path("flatpak")
-    manifest = yaml.safe_load((folder / f"{app_id}.yml").read_text())
-    require(manifest["id"] == app_id, "Flatpak application ID mismatch")
-    module = next(module for module in manifest["modules"] if module["name"] == "gewu")
-    sources = {source["path"]: source["type"] for source in module["sources"]}
-    # The release job generates both of these after vendoring the locked dependencies.
-    generated = {"../build/flatpak/config.toml", "../build/flatpak/vendor"}
-    for path, kind in sources.items():
-        if path not in generated:
-            source = folder / path
-            require((kind == "file" and source.is_file()) or (kind == "dir" and source.is_dir()),
-                    f"Missing or incorrect Flatpak source {path}")
-    for directory in ("assets/icons", "assets/licenses"):
-        require(any(s.get("dest") == directory and s["path"] == f"../{directory}" for s in module["sources"]),
-                f"Flatpak must preserve {directory}")
-
-    desktop = f"{app_id}.desktop"
-    metainfo = f"{app_id}.metainfo.xml"
-    for path in [desktop, metainfo, "../assets/icon-light.png"]:
-        require(sources.get(path) == "file", f"Missing Flatpak asset {path}")
+def check_linux(app_id):
     entry = configparser.ConfigParser(interpolation=None)
-    entry.read(folder / desktop)
+    entry.read(Path("assets/linux") / f"{app_id}.desktop")
     app = entry["Desktop Entry"]
     require(app["Icon"] == app["StartupWMClass"] == app_id, "Desktop application ID mismatch")
-    metadata = ET.parse(folder / metainfo)
-    require(metadata.findtext("id") == app_id and metadata.findtext("launchable") == desktop,
-            "AppStream desktop ID mismatch")
-    require(manifest["command"] == app["Exec"].split()[0] == metadata.findtext("provides/binary"),
-            "Flatpak, desktop and AppStream executables differ")
+    require(app["Exec"] == "gewu %F", "Desktop command must open files with the packaged executable")
 
 
 def check_macos(app_id):
@@ -74,7 +48,7 @@ def check_macos(app_id):
 if __name__ == "__main__":
     for name in ("lucide", "webpki-roots"):
         require((Path("assets/licenses") / f"{name}.txt").read_text().strip(), f"Empty {name} license")
-    check_flatpak("cc.loongw.Gewu")
+    check_linux("cc.loongw.Gewu")
     check_macos("cc.loongw.Gewu")
     for appearance in ["dark", "light"]:
         check_image(Path(f"assets/icon-{appearance}.png"), "PNG", (512, 512))

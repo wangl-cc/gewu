@@ -81,7 +81,7 @@ const {frames} = __MANIFEST__;
 const $ = selector => document.querySelector(selector);
 const scene = $('#scene'), platform = $('#platform'), theme = $('#theme'), state = $('#state'), pair = $('#pair');
 const gallery = $('main'), dialog = $('dialog'), viewport = $('#viewport');
-const names = {macos: 'macOS', linux: 'Linux', flatpak: 'Flatpak', frappe: 'Frappé'};
+const names = {macos: 'macOS', linux: 'Linux', frappe: 'Frappé'};
 const label = id => id.split('-').map(word => names[word] || word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 const unique = values => [...new Set(values)];
 const platforms = unique(frames.map(f => f.platform));

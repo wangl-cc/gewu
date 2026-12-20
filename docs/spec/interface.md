@@ -6,7 +6,7 @@ This page describes how to operate the document window. See [Find and filtering]
 
 The table stays visible alongside the optional Inspector. On macOS, the title bar keeps the document name, Find and the Inspector toggle in one centered row, with the window controls reachable even at narrow widths. On Windows and Linux the title bar shows the document name. The toolbar adds File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** at narrow widths. File includes Settings, Updates and Quit. On macOS, Updates appears in the Gewu menu.
 
-Windows uses system file dialogs. The Linux Flatpak accepts files shared through the desktop and uses the file chooser portal for Open and Export. Cancelling the initial picker on either platform exits Gewu if no window is open. On Linux a failure to open the picker or first document window stays visible in a separate window. If that window also fails, Gewu writes the error to standard error and requests a system notification.
+Windows uses system file dialogs. On Linux, Open and Export use the desktop file chooser portal. Cancelling the initial picker on either platform exits Gewu if no window is open. On Linux a failure to open the picker or first document window stays visible in a separate window. If that window also fails, Gewu writes the error to standard error and requests a system notification.
 
 Get Info and the open error screen offer **Show in Finder** on macOS and **Show in File Manager** elsewhere. File > Open Recent lists successful opens, newest first. If saving fails, Gewu reports the error and retains the saved list. Clear Menu leaves the list empty across restarts until another document opens. On macOS it also clears the app’s system recents, including Dock entries. Other instances refresh when they next save the list or restart.
 
@@ -14,7 +14,7 @@ Settings offers Follow System (default), On and Off for high contrast. Follow Sy
 
 ## Updates
 
-In native releases, **Updates > Check for Updates…** opens the Gewu Updates window for the current release channel. Automatic checks and downloads are off by default. Enable automatic checks to opt into automatic downloads, or select **Download Update** to save a release manually. Flatpak and development builds have no built-in update service.
+In release builds, **Updates > Check for Updates…** opens the Gewu Updates window for the current release channel. Automatic checks and downloads are off by default. Enable automatic checks to opt into automatic downloads, or select **Download Update** to save a release manually. Development builds leave the update service inactive.
 
 Before downloading or installing, select **Release Notes** to open the Stable release on GitHub. For Nightly, **View Changes** compares the installed build with the offered build in your browser.
 

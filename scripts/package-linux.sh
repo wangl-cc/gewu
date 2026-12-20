@@ -18,7 +18,7 @@ stage=$(mktemp -d "$out/.gewu-package.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
 
 install -m 755 "$binary" "$stage/gewu"
-install -m 644 "flatpak/$id.desktop" "$stage/"
+install -m 644 "assets/linux/$id.desktop" "$stage/"
 cat LICENSE assets/licenses/*.txt > "$stage/LICENSE"
 install -m 644 assets/icon-light.png "$stage/$id.png"
 tar -czf "$stage/$archive" -C "$stage" gewu "$id.desktop" "$id.png" LICENSE

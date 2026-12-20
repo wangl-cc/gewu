@@ -39,9 +39,9 @@ Choose a package from the [stable releases](https://github.com/wangl-cc/gewu/rel
 | --- | --- |
 | macOS 15 or later | Extract the `macos-arm64.zip` or `macos-x86_64.zip` package and move **Gewu.app** to Applications. Builds without Developer ID notarization may be blocked by macOS. |
 | Windows x64 | Extract the `windows-x86_64.zip` package to a writable folder and launch **Gewu.exe**. Keep the executable name when moving the folder. |
-| Linux | Extract the `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` package and run `gewu`. An [x86-64 Flatpak](DEVELOPMENT.md#linux-flatpak) is also available from Release. |
+| Linux | Extract the `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` package and run `gewu`. |
 
-Native builds check their own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and downloads are opt-in. Select **Download Update** to save an update manually. Only **Install Update** starts installation. On Windows, quit Gewu to finish installation. Reopen the application to use the new version. Use Flatpak to manage Flatpak updates.
+Gewu checks its own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and downloads are opt-in. Select **Download Update** to save an update manually. Only **Install Update** starts installation. On Windows, quit Gewu to finish installation. Reopen the application to use the new version.
 
 See the [installation and signing guide](docs/dev/app-updates.md) for the macOS and Linux installer and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
 

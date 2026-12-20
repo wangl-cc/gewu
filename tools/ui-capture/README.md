@@ -39,7 +39,7 @@ Frames match by platform, scene, theme and window state. The comparison checks d
 
 In the gallery, use the scene selector or ← and → to navigate. Filter by platform, theme or window activation. Pair images by theme, platform, window state or revision. Click a screenshot to inspect it, switch between fit and 1:1, use the arrow keys to step through images and press Escape to return.
 
-To assemble a report from two machines, copy both report directories to one machine and run the following. This step needs no renderer. Each input must contribute distinct frames. Add `--flatpak build/flatpak/gewu-x11.png` to include the [packaged application capture](../../DEVELOPMENT.md#linux-flatpak).
+To assemble a report from two machines, copy both report directories to one machine and run the following. This step needs no renderer. Each input must contribute distinct frames.
 
 ```sh
 cargo run --locked -p gewu-ui-capture -- --report target/macos --report target/linux --output target/combined

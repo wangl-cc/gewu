@@ -62,33 +62,9 @@ Run CI manually with `visual_review` for [native Windows captures](tools/ui-capt
 
 On x86-64 or ARM64, install the [desktop dependencies](.github/workflows/release.yml), Rust, a C compiler, CMake and jq. Run `scripts/package-linux.sh` on the target architecture. It builds with LTO, extracts the resulting archive and checks the executable’s embedded build information without starting a window. The archive under `build/linux` includes the binary, desktop entry, icon and license.
 
-## Linux Flatpak
-
-On x86-64 or ARM64 Linux, enter the project shell with `nix develop .#flatpak`. It provides the packaging tools. Without Nix, install Cargo, Rust, Flatpak, flatpak-builder, desktop-file-utils, AppStream and D-Bus. The host must allow unprivileged user namespaces. A desktop environment is optional for building.
-
-```sh
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-dbus-run-session -- scripts/package-flatpak.sh
-```
-
-The first command adds the Flathub remote to the current user's Flatpak installation. The [build script](scripts/package-flatpak.sh) uses the host Cargo to vendor the locked dependencies under `build/flatpak`. Flatpak Builder installs or updates the matching Freedesktop SDK, Rust extension and runtime from Flathub for this user. They remain installed after leaving the Nix shell.
-
-The [manifest](flatpak/cc.loongw.Gewu.yml) builds offline with only `gpui-fast` enabled so Flatpak manages updates. Its SDK branch selects the Rust compiler. When the [desktop app's Rust requirement](crates/gewu-gpui/Cargo.toml) changes, check the Rust extension on that branch. The script produces `build/flatpak/cc.loongw.Gewu.flatpak` without installing or publishing Gewu.
-
-To try the bundle in a graphical session with a working FileChooser portal, run the following from the repository root.
-
-```sh
-flatpak install --user --bundle build/flatpak/cc.loongw.Gewu.flatpak
-flatpak run --user --file-forwarding cc.loongw.Gewu @@ "$PWD/crates/gewu-gpui/tests/workflow.csv" @@
-```
-
-After installing the bundle, run `dbus-run-session -- scripts/capture-flatpak.sh build/flatpak/gewu-x11.png` in the Flatpak shell to capture the CSV fixture on a private Xvfb display. Outside Nix this additionally requires Xvfb, xauth, xdotool and ImageMagick with X11 support. The script isolates preferences and history inside the sandbox. Add the screenshot to a visual report with `--flatpak build/flatpak/gewu-x11.png`.
-
-The `linux-flatpak` target in Release checks an installed x86-64 build under Xvfb and uploads `Gewu-flatpak-x11`. Check file forwarding, Open and Save dialogs, and reopening exports separately on Wayland and X11. Include a path with spaces and cancel each dialog once. The manifest grants no host directories or network access.
-
 ## Package and verify
 
-CI checks manifests, desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pyyaml --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
+CI checks desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
 
 The [Release workflow](.github/workflows/release.yml) owns LTO builds, packages, upgrade rehearsals and publication. The default branch is checked at 02:17 UTC. A complete Nightly for the same commit skips compilation. An incomplete static deployment can retry independently.
 

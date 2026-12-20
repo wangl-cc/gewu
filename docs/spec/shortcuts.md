@@ -9,7 +9,7 @@ To change a shortcut, create `keymap.json` in the same folder as `settings.json`
 | Platform | Folder |
 | --- | --- |
 | macOS | `~/Library/Application Support/cc.loongw.Gewu` |
-| Linux | `~/.config/gewu`, or `~/.var/app/cc.loongw.Gewu/config/gewu` for the Flatpak |
+| Linux | `$XDG_CONFIG_HOME/gewu` (default `~/.config/gewu`) |
 | Windows | `%APPDATA%\gewu` |
 
 The file maps a command name from the tables below to a list of key sequences:

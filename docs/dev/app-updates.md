@@ -1,6 +1,6 @@
 # Distribution and updates
 
-[Release](../../.github/workflows/release.yml) builds native macOS ZIPs, a portable Windows ZIP, Linux tarballs and an x86-64 Flatpak. GitHub Releases stores versioned packages and signed records. A dedicated Cloudflare Pages project serves `install.sh`, `stable.json` and `nightly.json`. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
+[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated Cloudflare Pages project serves `install.sh`, `stable.json` and `nightly.json`. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
 
 ## Release identity
 
@@ -43,7 +43,8 @@ Only **Install Update** starts installation. Gewu verifies a private copy agains
 - macOS stages and validates the bundle beside the installation and atomically exchanges directories.
 - Linux stages the executable on the destination filesystem and replaces it with a rename. Both Unix installers run the staged build probe before replacement.
 - Windows starts a temporary copy of the running executable, transfers the verified executable over a private pipe and waits for the application to exit before replacement. The UI reports the pending installation separately. Close other instances if the executable is locked.
-- Flatpak builds omit the `native-updates` feature and its updater dependencies. The build probe still works without opening a window. Local development builds leave the update service inactive.
+
+Local development builds leave the update service inactive.
 
 ## Publication and recovery
 

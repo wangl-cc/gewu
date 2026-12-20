@@ -25,7 +25,6 @@ PACKAGES = {
     "windows-x86_64": "zip",
     "linux-x86_64": "tar.gz",
     "linux-aarch64": "tar.gz",
-    "flatpak-x86_64": "flatpak",
 }
 DIST = Path("dist")
 SITE = Path("site")
@@ -232,11 +231,10 @@ def matrix(target):
         "windows-x86_64": "windows-latest",
         "linux-x86_64": "ubuntu-24.04",
         "linux-aarch64": "ubuntu-24.04-arm",
-        "flatpak-x86_64": "ubuntu-24.04",
     }
     platforms = {
         "nightly": list(PACKAGES), "macos-signed": ["macos-arm64", "macos-x86_64"],
-        "windows-x64": ["windows-x86_64"], "linux-flatpak": ["flatpak-x86_64"],
+        "windows-x64": ["windows-x86_64"],
     }.get(target, [target])
     return [{"platform": p, "runner": runners[p], "ext": PACKAGES[p]} for p in platforms]
 
