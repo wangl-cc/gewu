@@ -43,10 +43,6 @@ name = "scroll"
 test = true
 required-features = ["dev-tools"]
 
-[[example]]
-name = "scatter_hover"
-required-features = ["dev-tools"]
-
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

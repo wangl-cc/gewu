@@ -11,7 +11,7 @@ cargo build --locked --release -p gewu-gpui
 
 The `gewu-gpui` package builds the `gewu` executable. The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
 
-Cargo unifies features across selected packages. The capture tool enables `gewu-gpui/dev-tools` and GPUI test support. Build the application on its own for distribution. Both the `scroll` and `scatter_hover` examples require `--features dev-tools`.
+Cargo unifies features across selected packages. The capture tool enables `gewu-gpui/dev-tools` and GPUI test support. Build the application on its own for distribution. The `scroll` example requires `--features dev-tools`.
 
 ## Test and lint
 

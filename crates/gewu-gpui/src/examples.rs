@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use gpui_kit::{AnyView, AnyWindowHandle, App, Bounds, Entity, Pixels, Render, Window};
 
-pub use crate::{panels::scatter_data_bounds, shell::application};
+pub use crate::shell::application;
 use crate::{preferences::Preferences, shell};
 
 #[cfg(test)]
