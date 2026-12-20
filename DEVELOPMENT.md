@@ -68,7 +68,7 @@ CI checks desktop metadata, icon files and packaging script syntax on Ubuntu whe
 
 The [Release workflow](.github/workflows/release.yml) owns LTO builds, packages, upgrade rehearsals and publication. The default branch is checked at 02:17 UTC. A complete Nightly for the same commit skips compilation. An incomplete static deployment can retry independently.
 
-Run Release manually with `nightly` for the full matrix or select a single platform. Manual runs upload Actions artifacts. To publish, select `nightly` and `publish` on the default branch. Push a `vX.Y.Z` tag matching the workspace version for Stable. Configure the [signing keys and Pages project](docs/dev/app-updates.md) before enabling public builds.
+Run Release manually with `nightly` for the full matrix or select a single platform. Manual runs upload Actions artifacts. To publish, select `nightly` and `publish` on the default branch. Push a `vX.Y.Z` tag matching the workspace version for Stable. Configure the [signing keys and update site](docs/dev/app-updates.md) before enabling public builds.
 
 Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
 

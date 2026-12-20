@@ -213,12 +213,11 @@ jobs:
         run: |
           /usr/bin/python3 scripts/release.py site
           sh -n site/install.sh
-      - name: Deploy both channels to Cloudflare Pages
+      - name: Deploy both channels to Workers Static Assets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
-        run: npx --yes wrangler@4 pages deploy site --project-name "$PROJECT" --branch "$DEFAULT_BRANCH"
+        run: npx --yes wrangler@4 deploy --config scripts/wrangler.toml
       - name: Verify the public site before retiring older Nightlies
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,4 +1,4 @@
-"""Publish one build per channel. GitHub stores packages, Pages serves the two signed feeds."""
+"""Publish one build per channel. GitHub stores packages and Cloudflare serves the signed feeds."""
 
 import base64
 import hashlib

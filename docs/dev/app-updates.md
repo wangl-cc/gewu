@@ -1,6 +1,6 @@
 # Distribution and updates
 
-[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated Cloudflare Pages project serves `install.sh`, `stable.json` and `nightly.json`. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
+[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../scripts/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
 
 ## Release identity
 
@@ -10,13 +10,13 @@ Every package embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU
 
 ## First publication
 
-Use a dedicated Pages Direct Upload project whose production branch matches the GitHub default branch. Protect that branch, release tags and the workflow. A site deployment replaces the project contents. The installer is trusted on first use, so restrict write access to the site as carefully as access to release signing.
+Bind `gewu-updates.loongw.cc` to `gewu-updates` as a Cloudflare custom domain before publishing. Manage the domain separately so GitHub Actions only needs permission to deploy the Worker. Each deployment replaces the complete set of static assets. The installer is trusted on first use, so restrict write access to the Worker as carefully as access to release signing. Protect the default branch, release tags and the workflow.
 
 | Actions setting | Kind | Purpose |
 | --- | --- | --- |
-| `GEWU_UPDATE_BASE` | Variable | Public HTTPS origin of that Pages project, without a trailing slash |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_PAGES_PROJECT` | Variables | Account and project for Pages Direct Upload |
-| `CLOUDFLARE_API_TOKEN` | Secret | Deployment credential for the Pages account |
+| `GEWU_UPDATE_BASE` | Variable | Public HTTPS origin of the update Worker, without a trailing slash |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable | Cloudflare account that owns the Worker |
+| `CLOUDFLARE_API_TOKEN` | Secret | Workers Scripts Edit permission scoped to that account |
 | `STABLE_UPDATE_KEYS`, `NIGHTLY_UPDATE_KEYS` | Variables | Distinct per-channel lists of base64 raw Ed25519 public keys, comma-separated |
 | `STABLE_UPDATE_SIGNING_KEY`, `NIGHTLY_UPDATE_SIGNING_KEY` | Secrets | The active base64 32-byte Ed25519 private seed for each channel |
 
@@ -26,7 +26,7 @@ macOS builds use ad-hoc signing by default. To sign Stable builds with Developer
 
 ## Installation
 
-The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download it from the configured site, review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../scripts/install.sh) has no download locations until Release fills them in.
+The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download [install.sh](https://gewu-updates.loongw.cc/install.sh), review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../scripts/install.sh) has no download locations until Release fills them in.
 
 macOS installs Gewu.app in Applications or the user’s Applications directory. Linux installs the executable at `~/.local/bin/gewu` and puts the desktop entry, icon and licenses under `XDG_DATA_HOME` (default `~/.local/share`). Rerun the script to refresh desktop integration. On Windows, extract the portable ZIP and run Gewu.exe. None of these installers elevates privileges.
 
