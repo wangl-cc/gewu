@@ -5,12 +5,6 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      visual_review:
-        type: boolean
-        description: Capture Windows desktop scenes with DirectX
-        default: false
 
 permissions:
   contents: read
@@ -35,16 +29,15 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
-      docs: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.docs }}
-      workflows: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.workflows }}
-      packaging: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.packaging }}
+      code: ${{ steps.filter.outputs.code }}
+      docs: ${{ steps.filter.outputs.docs }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+      packaging: ${{ steps.filter.outputs.packaging }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'push'
       - uses: dorny/paths-filter@v4
         id: filter
-        if: github.event_name != 'workflow_dispatch'
         with:
           predicate-quantifier: some-with-excludes
           filters: |
@@ -254,11 +247,14 @@ jobs:
             echo 'CARGO_PROFILE_TEST_DEBUG=0'
           } >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
-      - name: Install Linux desktop dependencies
+      - name: Install Linux desktop dependencies and configure software Vulkan
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          xargs sudo apt-get install -y < .github/linux-packages.txt
+          xargs sudo apt-get install -y mesa-vulkan-drivers fonts-dejavu-core < .github/linux-packages.txt
+          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${drivers[0]}"
+          echo "VK_DRIVER_FILES=${drivers[0]}" >> "$GITHUB_ENV"
       - name: Lint the desktop app without developer tools
         run: cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
       - name: Lint the workspace including developer tools
@@ -278,22 +274,10 @@ jobs:
         run: |
           cargo test --locked -p gewu-ui-capture
           cargo test --locked -p gewu-gpui --features dev-tools --example scroll
-      - name: Capture Linux scenes with software Vulkan
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y mesa-vulkan-drivers fonts-dejavu-core
-          drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
-          test -f "${drivers[0]}"
-          export VK_DRIVER_FILES="${drivers[0]}"
-          cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --mode standard --group overview --group facets --group chart
-      - name: Capture Windows desktop scenes
-        if: runner.os == 'Windows' && inputs.visual_review
-        timeout-minutes: 10
-        run: cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --native --mode standard
+      - name: Capture desktop scenes
+        run: cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --mode standard --group overview --group facets --group chart
       - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux' || (runner.os == 'Windows' && inputs.visual_review)
         with:
-          name: Gewu-${{ runner.os == 'Linux' && 'linux' || 'windows' }}-visual-review
+          name: Gewu-${{ matrix.platform }}-visual-review
           path: ${{ env.CAPTURE_DIR }}
           if-no-files-found: error
-          retention-days: ${{ runner.os == 'Linux' && 7 || 14 }}

@@ -43,7 +43,7 @@ Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rule
 
 ## Visual review
 
-Follow the [visual review guide](tools/ui-capture/README.md) to capture scenes, [compare a change](tools/ui-capture/README.md#review-a-change) or record findings. Check the rendered images against the [visual design](docs/dev/visual-design.md). Linux CI provides a subset as `Gewu-linux-visual-review`.
+Each desktop CI job uploads a [visual review report](tools/ui-capture/README.md) for its platform. Check the rendered images against the [visual design](docs/dev/visual-design.md). Follow the guide to [compare a change](tools/ui-capture/README.md#review-a-change) or record findings.
 
 ## Package and verify
 
@@ -86,7 +86,7 @@ cargo build --locked --release --bin gewu --target x86_64-pc-windows-msvc
 ./scripts/package-windows.ps1 target/x86_64-pc-windows-msvc/release/gewu.exe build/Gewu-windows-x86_64.zip
 ```
 
-Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture).
+Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Use [desktop capture](tools/ui-capture/README.md#windows-desktop-capture) to inspect the app in a real window.
 
 ## Measure scrolling
 
