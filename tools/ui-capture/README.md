@@ -1,12 +1,16 @@
 # Gewu visual review
 
-Run the following from the workspace root. On macOS, use Xcode with the Metal toolchain and allow access to a Metal device. On Linux, enter `nix develop .#ui-capture` first. This shell selects Mesa's Lavapipe software Vulkan driver and supplies DejaVu fonts. No display server, GPU or desktop session is required on Linux.
+Run the following from the workspace root. GPUI Fast renders the same scenes offscreen on all three platforms.
 
-Capture uses the app’s default GPUI Fast backend. To run with GPUI Pre, add `--no-default-features --features gpui-pre` to the Cargo command before `--`.
+- On macOS, use Xcode with the Metal toolchain and allow access to a Metal device.
+- On Linux, enter `nix develop .#ui-capture` first. This shell supplies DejaVu fonts and Mesa's Lavapipe software Vulkan driver. No display server or GPU is required.
+- On Windows, use the [Windows build environment](../../DEVELOPMENT.md#windows-x64). Capture uses DirectWrite and Direct3D 11, with WARP for software rendering.
 
 ```sh
 cargo run --locked -p gewu-ui-capture
 ```
+
+On macOS and Linux, add `--no-default-features --features gpui-pre` to the Cargo command before `--` to capture with GPUI Pre.
 
 Open `target/ui-capture/index.html` in a browser. It shows findings first, then a compact queue grouped by scene. The default full review selects one example per scene, preferring active windows and rotating through available themes and platforms. This samples the matrix and can miss issues specific to a variant. Open `gallery.html` for all images. Keep the directory together to use the report offline. Capture and import publish the complete report in one rename. The destination must not exist. For another run, choose a new path with `--output DIR`.
 
@@ -14,7 +18,7 @@ The capture command runs deterministic checks and prepares images. Ask an agent 
 
 ## Windows desktop capture
 
-Use the [Windows build environment](../../DEVELOPMENT.md#windows-x64) on an interactive desktop with DirectX. The Windows backend needs a real window. Run the following command for a small review.
+To check actual window activation and the File menu on an interactive Windows desktop, run the following command.
 
 ```powershell
 cargo run --locked -p gewu-ui-capture -- --native --mode standard --output target/native
