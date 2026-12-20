@@ -86,6 +86,6 @@ cargo build --locked --release --bin gewu --target x86_64-pc-windows-msvc
 
 Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Use [desktop capture](tools/ui-capture/README.md#windows-desktop-capture) to inspect the app in a real window.
 
-## Measure scrolling
+## Measure UI performance
 
-Follow the [macOS scrolling procedure](tools/ui-bench/README.md#measure-scrolling-on-macos) to time a release build, check for blank cells and sample resources. Use a real display for the [performance targets](tools/ui-bench/README.md#performance-targets). Window tests simulate drawing and input.
+Use the [native benchmark tool](tools/ui-bench/README.md) to time document interactions and scrolling, check for blank cells and sample process resources. Use a real display for the [performance targets](tools/ui-bench/README.md#performance-targets).

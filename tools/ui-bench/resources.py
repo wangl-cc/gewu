@@ -1,7 +1,8 @@
-"""Measure the native scrolling benchmark and WindowServer during complete one-second intervals on macOS."""
+"""Measure benchmark process resources and display-paced scrolling on macOS."""
 
 import plistlib
 import re
+import resource
 import statistics
 import subprocess
 import sys
@@ -49,6 +50,19 @@ def snapshot(pids):
 
 
 def main(args):
+    if len(args) < 3:
+        sys.exit("usage: resources.py PATH_TO_BENCH SCENARIO FILE [ARGS...]")
+    if args[1] != "scroll":
+        # Short interactions can finish between polls. Only the benchmark is a child.
+        status = subprocess.run(args).returncode
+        if status == 0:
+            usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+            print(
+                f"process CPU_seconds={usage.ru_utime + usage.ru_stime:.2f} "
+                f"RSS_MiB_peak={usage.ru_maxrss / 1024**2:.1f}"
+            )
+        return status
+
     ws = command("/usr/bin/pgrep", "-x", "WindowServer").decode().split()[0]
     with subprocess.Popen(args, stdout=subprocess.PIPE, text=True, bufsize=1) as app:
         pids = [str(app.pid), ws]

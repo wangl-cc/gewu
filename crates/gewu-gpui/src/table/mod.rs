@@ -333,6 +333,12 @@ impl TableView {
     }
 
     #[cfg(feature = "dev-tools")]
+    pub(crate) fn painted_rows(&self) -> Option<&std::sync::Arc<gewu_core::OrderedView>> {
+        // Publishing a different row order resets the layout until its first paint.
+        (self.layouts.drawn().bounds.size.width > px(0.)).then(|| self.view())
+    }
+
+    #[cfg(feature = "dev-tools")]
     pub(crate) fn capture_dimensions(&self) -> (u64, usize) {
         (self.row_count(), self.columns().len())
     }

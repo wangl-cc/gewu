@@ -16,6 +16,7 @@ gpui-fast = ["gewu-gpui/gpui-fast"]
 gpui-pre = ["gewu-gpui/gpui-pre"]
 
 [dependencies]
+async-channel = "2"
 gewu-core.workspace = true
 gewu-gpui = { path = "../../crates/gewu-gpui", default-features = false, features = ["dev-tools", "native-updates"] }
 gpui-kit = { workspace = true, features = ["test-support"] }

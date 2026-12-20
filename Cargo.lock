@@ -2628,6 +2628,7 @@ dependencies = [
 name = "gewu-ui-bench"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "gewu-core",
  "gewu-gpui",
  "gpui-kit",

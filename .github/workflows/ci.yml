@@ -171,7 +171,7 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - run: >-
-          cargo llvm-cov --locked --workspace --exclude gewu-data-gen --exclude 'gewu-ui-*'
+          cargo llvm-cov --locked --workspace --exclude gewu-data-gen --exclude gewu-ui-bench --exclude gewu-ui-capture
           --codecov --output-path codecov.json
       - uses: codecov/codecov-action@v7
         with:

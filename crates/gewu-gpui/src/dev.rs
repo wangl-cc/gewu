@@ -147,9 +147,9 @@ impl DocumentSession {
         Some(self.document.read(cx).table()?.read(cx))
     }
 
-    /// The displayed snapshot. Holding it keeps its source dataset alive.
-    pub fn rows(&self, cx: &App) -> Option<Arc<gewu_core::OrderedView>> {
-        Some(self.table(cx)?.snapshot().applied().view().clone())
+    /// Only returns the current order after its first paint. Holding it keeps the dataset alive.
+    pub fn painted_rows(&self, cx: &App) -> Option<Arc<gewu_core::OrderedView>> {
+        self.table(cx)?.painted_rows().cloned()
     }
 
     pub fn scroll_to_row(&self, row: u64, cx: &mut App) {

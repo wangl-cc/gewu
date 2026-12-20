@@ -267,7 +267,10 @@ async fn run(opts: Options, driver: Entity<Driver>, cx: &mut AsyncWindowContext)
     let pause = Duration::from_millis(120);
     let deadline = Instant::now() + Duration::from_secs(60);
     let view = loop {
-        if let Some(view) = driver.read_with(cx, |d, cx| d.document.rows(cx)) {
+        if opts.verify {
+            cx.update(|w, cx| w.render_frame(cx))?;
+        }
+        if let Some(view) = driver.read_with(cx, |d, cx| d.document.painted_rows(cx)) {
             break view;
         }
         if Instant::now() >= deadline {
