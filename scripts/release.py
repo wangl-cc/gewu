@@ -190,11 +190,17 @@ def site_files(feeds):
 
 
 def served(name, expected):
+    # Cloudflare rejects urllib's default user agent on the update host.
+    request = urllib.request.Request(f"{os.environ['GEWU_UPDATE_BASE']}/{name}",
+                                     headers={"User-Agent": "Gewu-Release/1.0"})
     try:
-        with urllib.request.urlopen(f"{os.environ['GEWU_UPDATE_BASE']}/{name}", timeout=15) as response:
-            return response.read(len(expected) + 1) == expected
-    except (urllib.error.URLError, TimeoutError):
-        return False
+        with urllib.request.urlopen(request, timeout=15) as response:
+            if response.read(len(expected) + 1) == expected:
+                return True
+        print(f"{name} differs from the release", file=sys.stderr)
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"Cannot read {name}: {error}", file=sys.stderr)
+    return False
 
 
 def site_matches(files):
