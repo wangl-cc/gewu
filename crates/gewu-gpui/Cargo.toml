@@ -12,6 +12,15 @@ description = "Native GPUI table over gewu-core"
 name = "gewu"
 path = "src/main.rs"
 
+[[bench]]
+name = "ui"
+harness = false
+required-features = ["dev-tools"]
+
+[[test]]
+name = "ui_bench"
+required-features = ["dev-tools"]
+
 [lints]
 workspace = true
 

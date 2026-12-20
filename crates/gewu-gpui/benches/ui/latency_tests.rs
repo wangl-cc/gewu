@@ -1,11 +1,11 @@
-use std::{cell::Cell, rc::Rc};
-
-use gpui_kit::{AppContext, TestAppContext, VisualTestContext, test::TestWindowExt};
-
-use super::{DocumentSession, Host, Instant, Scenario, measure};
-
 #[test]
 fn each_interaction_reaches_its_painted_result() {
+    use std::{cell::Cell, rc::Rc};
+
+    use gpui_kit::{AppContext, TestAppContext, VisualTestContext, test::TestWindowExt};
+
+    use super::{DocumentSession, Host, Instant, Scenario, measure};
+
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("table.csv");
     let mut csv = String::from("id,label,price,city\n");
@@ -23,7 +23,7 @@ fn each_interaction_reaches_its_painted_result() {
     ] {
         let file = if matches!(scenario, Scenario::Sheet) {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../crates/gewu-gpui/tests/fixtures/unicode-sheets.xlsx")
+                .join("tests/fixtures/unicode-sheets.xlsx")
         } else {
             path.clone()
         };

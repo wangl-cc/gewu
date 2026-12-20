@@ -1,5 +1,4 @@
-//! Native document workloads. The benchmark process owns its event loop.
-#![cfg_attr(test, allow(clippy::unwrap_used))]
+// Native document workloads. The benchmark process owns its event loop.
 
 use std::{error::Error, fmt::Display, path::PathBuf};
 
@@ -41,13 +40,18 @@ enum Command {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: gewu-ui-bench <open|sort|filter|find|inspect|reload|sheet> FILE
-       gewu-ui-bench <scroll|verify> FILE [COUNT [WIDTH HEIGHT | fullscreen [PNG]]]";
-    let command = args.next().ok_or(usage)?;
-    if command == "--help" {
-        println!("{usage}");
+    // Cargo appends --bench only for benchmarks. Never start a window for cargo test --all-targets.
+    if !args.next_back().is_some_and(|arg| arg == "--bench") {
         return Ok(());
     }
+    let usage = "cargo bench --bench ui --features dev-tools -- <scenario> FILE [ARGS...]
+  open | sort | filter | find | inspect | reload | sheet
+  scroll [SECONDS [WIDTH HEIGHT | fullscreen]]
+  verify [FRAMES [WIDTH HEIGHT | fullscreen [PNG]]]";
+    let Some(command) = args.next().filter(|arg| arg != "--help") else {
+        println!("{usage}");
+        return Ok(());
+    };
     let path = PathBuf::from(args.next().ok_or(usage)?);
     let command = match command.to_str() {
         Some("scroll" | "verify") => {

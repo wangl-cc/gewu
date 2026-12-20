@@ -1,15 +1,15 @@
-use std::time::Duration;
-
-use gewu_gpui::dev::DocumentSession;
-use gpui_kit::{
-    AppContext, Bounds, OperatingSystem, PlatformInfo, PlatformTarget, Point, TestAppContext,
-    VisualTestContext, px, size, test::TestWindowExt,
-};
-
-use super::{Driver, frame};
-
 #[test]
 fn retina_grid_fits_inside_a_whole_point_window() {
+    use std::time::Duration;
+
+    use gewu_gpui::dev::DocumentSession;
+    use gpui_kit::{
+        AppContext, Bounds, OperatingSystem, PlatformInfo, PlatformTarget, Point, TestAppContext,
+        VisualTestContext, px, size, test::TestWindowExt,
+    };
+
+    use super::{Driver, frame};
+
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("table.csv");
     let mut csv = String::from("a,b,c,d,e,f,g,h,i,j\n");

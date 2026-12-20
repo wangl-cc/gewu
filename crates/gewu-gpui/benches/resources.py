@@ -1,4 +1,4 @@
-"""Measure benchmark process resources and display-paced scrolling on macOS."""
+"""Cargo runner for measuring UI benchmark process resources on macOS."""
 
 import plistlib
 import re
@@ -50,8 +50,8 @@ def snapshot(pids):
 
 
 def main(args):
-    if len(args) < 3:
-        sys.exit("usage: resources.py PATH_TO_BENCH SCENARIO FILE [ARGS...]")
+    if len(args) < 4 or args[-1] != "--bench":
+        sys.exit("Use resources.py as the Cargo runner with a UI scenario and file.")
     if args[1] != "scroll":
         # Short interactions can finish between polls. Only the benchmark is a child.
         status = subprocess.run(args).returncode

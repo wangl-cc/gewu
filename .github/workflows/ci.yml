@@ -107,7 +107,7 @@ jobs:
         run: |
           sudo apt-get update
           xargs sudo apt-get install -y < .github/linux-packages.txt
-      - run: cargo clippy --locked -p gewu-gpui -p 'gewu-ui-*' --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
+      - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
       - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu
 
   build:
@@ -171,7 +171,7 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - run: >-
-          cargo llvm-cov --locked --workspace --exclude gewu-data-gen --exclude gewu-ui-bench --exclude gewu-ui-capture
+          cargo llvm-cov --locked --workspace --exclude gewu-data-gen --exclude gewu-ui-capture
           --codecov --output-path codecov.json
       - uses: codecov/codecov-action@v7
         with:

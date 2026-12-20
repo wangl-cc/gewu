@@ -35,4 +35,4 @@ Use `mod.rs` for multi-file modules. Put unit tests in `foo_tests.rs` beside `fo
 
 Core and its benchmarks keep their own lint policy. The application model and UI inherit workspace lints. Test the default backend, lint and build the fallback separately as described in [Development](../../DEVELOPMENT.md#test-and-lint), and keep Core and App free of GPUI dependencies.
 
-Keep one change per commit. Separate deletions, Core API changes, refactors and features. State what was verified in each commit. After hot-path changes, [measure representative workloads](../../tools/ui-bench/README.md#measure-scrolling-on-macos) on a real display and report the revision, workload, machine, display and percentiles in the commit or pull request.
+Keep one change per commit. Separate deletions, Core API changes, refactors and features. State what was verified in each commit. After hot-path changes, [measure representative workloads](../../crates/gewu-gpui/benches/README.md#measure-scrolling-on-macos) on a real display and report the revision, workload, machine, display and percentiles in the commit or pull request.

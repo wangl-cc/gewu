@@ -1,4 +1,4 @@
-//! Drive real document windows from the capture and benchmark tools.
+//! Drive real document windows from the capture tool and UI benchmarks.
 
 use std::{path::PathBuf, sync::Arc};
 
