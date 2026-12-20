@@ -1,6 +1,6 @@
 # Distribution and updates
 
-[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../scripts/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
+[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../distribution/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
 
 ## Release identity
 
@@ -26,7 +26,7 @@ macOS builds use ad-hoc signing by default. To sign Stable builds with Developer
 
 ## Installation
 
-The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download [install.sh](https://gewu-updates.loongw.cc/install.sh), review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../scripts/install.sh) has no download locations until Release fills them in.
+The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download [install.sh](https://gewu-updates.loongw.cc/install.sh), review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../distribution/install.sh.in) has no download locations until Release fills them in.
 
 macOS installs Gewu.app in Applications or the user’s Applications directory. Linux installs the executable at `~/.local/bin/gewu` and puts the desktop entry, icon and licenses under `XDG_DATA_HOME` (default `~/.local/share`). Rerun the script to refresh desktop integration. On Windows, extract the portable ZIP and run Gewu.exe. None of these installers elevates privileges.
 

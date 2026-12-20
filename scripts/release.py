@@ -183,7 +183,7 @@ def site_files(feeds):
         for platform, record in batch.records.items():
             if platform.startswith(("macos-", "linux-")):
                 cases.append(f"    {channel}:{platform}) url={shlex.quote(record['url'])}; sha256={record['sha256']} ;;")
-    template = Path("scripts/install.sh").read_text()
+    template = Path("distribution/install.sh.in").read_text()
     require(template.count("    # GEWU_ARTIFACTS") == 1, "Missing installer template slot")
     files["install.sh"] = template.replace("    # GEWU_ARTIFACTS", "\n".join(cases)).encode()
     return files

@@ -63,8 +63,8 @@ jobs:
             docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/workflows/ci.yml \
             ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
           changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
-          changed workflows .github/workflows .github/actionlint.yaml scripts
-          changed packaging assets scripts .github/workflows Cargo.toml Cargo.lock
+          changed workflows .github/workflows .github/actionlint.yaml scripts distribution
+          changed packaging assets scripts distribution .github/workflows Cargo.toml Cargo.lock
 
   packaging:
     name: Check release inputs
@@ -98,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - run: shellcheck scripts/*.sh
+      - run: shellcheck scripts/*.sh distribution/install.sh.in
 
   docs:
     name: Docs

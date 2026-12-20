@@ -33,7 +33,17 @@ For files without column headers, use **File → Import Options…**. Save the c
 
 ## Install and update
 
-Choose a package from the [stable releases](https://github.com/wangl-cc/gewu/releases/latest) or the [Nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly). The Nightly page can include two builds. Match the version in the release title.
+On macOS and Linux, download the [installer](https://gewu-updates.loongw.cc/install.sh) and review it before running it.
+
+```sh
+curl -fsSL https://gewu-updates.loongw.cc/install.sh -o install.sh
+less install.sh
+sh install.sh
+```
+
+The installer defaults to Stable. For Nightly, run `GEWU_CHANNEL=nightly sh install.sh` instead. On Linux, the installer puts `gewu` in `~/.local/bin` and adds a desktop launcher.
+
+For manual installation, choose a package from the [stable releases](https://github.com/wangl-cc/gewu/releases/latest) or the [Nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly). The Nightly page can include two builds. Match the version in the release title.
 
 | Platform | Package |
 | --- | --- |
@@ -43,7 +53,7 @@ Choose a package from the [stable releases](https://github.com/wangl-cc/gewu/rel
 
 Gewu checks its own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and downloads are opt-in. Select **Download Update** to save an update manually. Only **Install Update** starts installation. On Windows, quit Gewu to finish installation. Reopen the application to use the new version.
 
-See the [installation and signing guide](docs/dev/app-updates.md) for the macOS and Linux installer and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
+See the [installation and signing guide](docs/dev/app-updates.md) for details and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
 
 ## Windows and Linux shortcuts
 
