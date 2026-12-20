@@ -95,27 +95,6 @@ jobs:
             cargo test --locked -p gewu-core --no-default-features --features "$codec"
           done
 
-  coverage:
-    name: Coverage
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup component add llvm-tools-preview
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov
-      - name: Measure Core coverage
-        run: cargo llvm-cov --locked -p gewu-core --all-features --codecov --output-path codecov.json
-      - uses: codecov/codecov-action@v7
-        with:
-          use_oidc: true
-          files: codecov.json
-          fail_ci_if_error: false
-
   gpui-pre:
     name: GPUI Pre
     needs: changes
@@ -168,3 +147,34 @@ jobs:
           name: Gewu-${{ runner.os }}-visual-review
           path: build/ui-capture
           if-no-files-found: error
+
+  coverage:
+    name: Coverage (${{ matrix.runner }})
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest, windows-latest]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          xargs sudo apt-get install -y < .github/linux-packages.txt
+      - run: rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - run: >-
+          cargo llvm-cov --locked --workspace --exclude gewu-data-gen --exclude gewu-ui-capture
+          --codecov --output-path codecov.json
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: codecov.json
+          fail_ci_if_error: true

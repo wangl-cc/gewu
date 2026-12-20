@@ -37,6 +37,8 @@ done
 
 [CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and the `scroll` example. Clippy also checks the default app separately without developer tools. The GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile.
 
+After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and the capture tool so it measures the default application without capture hooks.
+
 Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
 ## Visual review
