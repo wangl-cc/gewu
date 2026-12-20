@@ -39,7 +39,7 @@ done
 
 [CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile. Both packages forward the same backend selection. Building the app separately keeps capture hooks and toolkit test support out of the executable.
 
-Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
+Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
 ## Visual review
 
@@ -47,7 +47,7 @@ Each desktop CI job uploads a [visual review report](tools/ui-capture/README.md)
 
 ## Package and verify
 
-[CI](.github/workflows/ci.yml) runs tests and checks release inputs on pull requests and pushes to `main`. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check packaging metadata and artwork locally.
+[CI (Packaging)](.github/workflows/ci-packaging.yml) checks workflows, scripts, desktop metadata and icons when their inputs change on pull requests or pushes to `main`. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check packaging metadata and artwork locally.
 
 The [Release workflow](.github/workflows/release.yml) builds Gewu with LTO on native runners for macOS (Apple Silicon and Intel), Linux (x86-64 and ARM64) and Windows (x64). Each job verifies the package with the native updater. The publication job requires all five packages.
 

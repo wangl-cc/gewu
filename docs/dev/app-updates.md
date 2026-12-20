@@ -1,6 +1,6 @@
 # Distribution and updates
 
-[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../distribution/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package. CI runs tests and checks release inputs without packaging or using signing keys.
+[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../distribution/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package. [CI (Packaging)](../../.github/workflows/ci-packaging.yml) checks release inputs without building packages or using signing keys.
 
 ## Release identity
 

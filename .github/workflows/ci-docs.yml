@@ -1,0 +1,30 @@
+name: CI (Docs)
+
+on:
+  push:
+    branches: [main]
+    paths: ['**/*.md', '.markdownlint.yaml', '.github/workflows/ci-docs.yml']
+  pull_request:
+    branches: [main]
+    paths: ['**/*.md', '.markdownlint.yaml', '.github/workflows/ci-docs.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Lint Markdown
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DavidAnson/markdownlint-cli2-action@v25
+        with:
+          config: .markdownlint.yaml
+          globs: |
+            **/*.md
+            !target/**
+            !build/**

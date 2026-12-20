@@ -1,0 +1,55 @@
+name: CI (Packaging)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+      - 'scripts/**'
+      - 'distribution/**'
+      - 'assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+      - 'scripts/**'
+      - 'distribution/**'
+      - 'assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Check workflows and release inputs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - run: shellcheck scripts/*.sh distribution/install.sh.in
+      - name: Parse Windows packaging scripts
+        shell: pwsh
+        run: |
+          foreach ($script in Get-ChildItem scripts/*.ps1) {
+            $tokens = $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              $script.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors) { throw ($errors -join [Environment]::NewLine) }
+          }
+      - name: Validate desktop metadata and icons
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils python3-pil
+          desktop-file-validate assets/linux/cc.loongw.Gewu.desktop
+          /usr/bin/python3 -m py_compile scripts/release.py
+          /usr/bin/python3 scripts/check-release-inputs.py

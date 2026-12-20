@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -23,16 +23,13 @@ defaults:
 
 jobs:
   changes:
-    name: Select checks
+    name: Detect code changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
-      docs: ${{ steps.filter.outputs.docs }}
-      workflows: ${{ steps.filter.outputs.workflows }}
-      packaging: ${{ steps.filter.outputs.packaging }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'push'
@@ -58,71 +55,6 @@ jobs:
               - 'deny.toml'
               - '.github/linux-packages.txt'
               - '.github/workflows/ci.yml'
-            docs:
-              - '**/*.md'
-              - '.markdownlint.yaml'
-              - '.github/workflows/ci.yml'
-            workflows:
-              - '.github/workflows/**'
-              - '.github/actionlint.yaml'
-              - 'scripts/**'
-              - 'distribution/**'
-            packaging:
-              - 'assets/**'
-              - 'scripts/**'
-              - 'distribution/**'
-              - '.github/workflows/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-
-  packaging:
-    name: Check release inputs
-    needs: changes
-    if: needs.changes.outputs.packaging == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Validate desktop metadata and icons
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y desktop-file-utils python3-pil
-          desktop-file-validate assets/linux/cc.loongw.Gewu.desktop
-          /usr/bin/python3 -m py_compile scripts/release.py
-          /usr/bin/python3 scripts/check-release-inputs.py
-      - name: Parse Windows packaging scripts
-        shell: pwsh
-        run: |
-          foreach ($script in Get-ChildItem scripts/*.ps1) {
-            $tokens = $errors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseFile(
-              $script.FullName, [ref]$tokens, [ref]$errors)
-            if ($errors) { throw ($errors -join [Environment]::NewLine) }
-          }
-
-  workflows:
-    name: Check workflows and shell scripts
-    needs: changes
-    if: needs.changes.outputs.workflows == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - run: shellcheck scripts/*.sh distribution/install.sh.in
-
-  docs:
-    name: Docs
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: DavidAnson/markdownlint-cli2-action@v25
-        with:
-          config: .markdownlint.yaml
-          globs: |
-            **/*.md
-            !target/**
-            !build/**
 
   format:
     name: Format
