@@ -11,13 +11,12 @@ cargo build --locked --release -p gewu-gpui
 
 The `gewu-gpui` package builds the `gewu` executable. The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
 
-Cargo unifies features across selected packages. The capture tool enables `gewu-gpui/dev-tools` and GPUI test support. Build the application on its own for distribution.
+Build the application on its own for distribution. Cargo unifies dependency features across selected packages, and the capture tool enables GPUI test support.
 
 ## Test and lint
 
 ```sh
 cargo test --locked --workspace
-cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
 cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu
@@ -35,9 +34,9 @@ for codec in csv parquet xlsx; do
 done
 ```
 
-[CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and simulated UI benchmark scenarios. Clippy also checks the default app separately without developer tools. The GPUI Pre job on Ubuntu lints the app, its benchmarks and the capture tool together, then links the application alone in the dev profile.
+[CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and simulated UI benchmark scenarios. The GPUI Pre job on Ubuntu lints the app, its benchmarks and the capture tool together, then links the application alone in the dev profile.
 
-After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and capture tool so it measures the default application without capture hooks.
+After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and capture tool.
 
 Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 

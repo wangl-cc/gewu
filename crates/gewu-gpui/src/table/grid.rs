@@ -244,7 +244,6 @@ impl GridModel {
         self.scroll.set_row_height(height);
     }
 
-    #[cfg(any(test, feature = "dev-tools"))]
     pub(super) fn scroll_to_row(&mut self, row: u64) {
         self.scroll
             .set_anchor(super::scroll::Anchor { row, offset: 0.0 });

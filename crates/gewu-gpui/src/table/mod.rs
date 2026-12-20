@@ -292,12 +292,10 @@ impl TableView {
         )
     }
 
-    #[cfg(any(test, feature = "dev-tools"))]
     pub(crate) fn scroll_to_row(&mut self, row: u64) {
         self.grid.scroll_to_row(row);
     }
 
-    #[cfg(feature = "dev-tools")]
     pub(crate) fn capture_cell_point(&self, column: &str, row: u64) -> Option<Point<Pixels>> {
         let index = self.capture_column(column)?;
         let layout = self.layouts.drawn();
@@ -312,7 +310,6 @@ impl TableView {
         )
     }
 
-    #[cfg(feature = "dev-tools")]
     pub(crate) fn capture_header_bounds(&self, column: &str) -> Option<Bounds<Pixels>> {
         let index = self.capture_column(column)?;
         let layout = self.layouts.drawn();
@@ -324,7 +321,6 @@ impl TableView {
         ))
     }
 
-    #[cfg(feature = "dev-tools")]
     fn capture_column(&self, name: &str) -> Option<columns::VisibleCol> {
         let columns = &self.columns();
         columns
@@ -332,13 +328,11 @@ impl TableView {
             .find(|&column| columns.entry(column).label == name)
     }
 
-    #[cfg(feature = "dev-tools")]
     pub(crate) fn painted_rows(&self) -> Option<&std::sync::Arc<gewu_core::OrderedView>> {
         // Publishing a different row order resets the layout until its first paint.
         (self.layouts.drawn().bounds.size.width > px(0.)).then(|| self.view())
     }
 
-    #[cfg(feature = "dev-tools")]
     pub(crate) fn capture_dimensions(&self) -> (u64, usize) {
         (self.row_count(), self.columns().len())
     }

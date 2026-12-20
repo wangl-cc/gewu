@@ -19,7 +19,7 @@ gpui-pre = ["gewu-gpui/gpui-pre"]
 anyhow = "1"
 clap = { version = "4", default-features = false, features = ["std", "help", "usage", "error-context"] }
 tempfile.workspace = true
-gewu-gpui = { path = "../../crates/gewu-gpui", default-features = false, features = ["dev-tools"] }
+gewu-gpui = { path = "../../crates/gewu-gpui", default-features = false }
 gpui-kit = { workspace = true, features = ["test-support"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 png = "0.18"

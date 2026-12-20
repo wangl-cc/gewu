@@ -82,7 +82,6 @@ fn circle_bounds(center: Point<Pixels>, radius: Pixels) -> Bounds<Pixels> {
     Bounds::centered_at(center, size(radius * 2., radius * 2.))
 }
 
-#[cfg(any(test, feature = "dev-tools"))]
 /// Bounds occupied by the data inside the scatter canvas, excluding labels and padding.
 pub fn scatter_data_bounds(canvas: Bounds<Pixels>) -> Bounds<Pixels> {
     data_bounds(plot_bounds(canvas))

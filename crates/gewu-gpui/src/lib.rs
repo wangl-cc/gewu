@@ -24,7 +24,6 @@ mod ui;
 #[cfg(test)]
 mod ui_fixture;
 
-#[cfg(feature = "dev-tools")]
 #[doc(hidden)]
 pub mod dev;
 

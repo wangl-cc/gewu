@@ -130,10 +130,7 @@ jobs:
           drivers=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           test -f "${drivers[0]}"
           echo "VK_DRIVER_FILES=${drivers[0]}" >> "$GITHUB_ENV"
-      - name: Lint the desktop app without developer tools
-        run: cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
-      - name: Lint the workspace including developer tools
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Check Rust documentation
         if: runner.os == 'Linux'
         env:

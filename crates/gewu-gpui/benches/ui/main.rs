@@ -44,7 +44,7 @@ fn main() -> Result<()> {
     if !args.next_back().is_some_and(|arg| arg == "--bench") {
         return Ok(());
     }
-    let usage = "cargo bench --bench ui --features dev-tools -- <scenario> FILE [ARGS...]
+    let usage = "cargo bench --bench ui -- <scenario> FILE [ARGS...]
   open | sort | filter | find | inspect | reload | sheet
   scroll [SECONDS [WIDTH HEIGHT | fullscreen]]
   verify [FRAMES [WIDTH HEIGHT | fullscreen [PNG]]]";

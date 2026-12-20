@@ -11,7 +11,6 @@ pub(super) use histogram::{BinStyle, HistogramPlot, histogram};
 pub(super) use labels::significant_digits;
 pub(super) use options::{BinChoices, HistogramDisplay};
 pub(super) use scatter::ScatterChart;
-#[cfg(any(test, feature = "dev-tools"))]
 pub use scatter::scatter_data_bounds;
 
 use crate::ui::style::RoleStyles;
