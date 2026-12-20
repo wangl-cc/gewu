@@ -4,7 +4,7 @@
 
 ## Release identity
 
-The [release tool](../../scripts/release.py) reads the workspace version and the creation time of the original Actions run. Stable uses a matching `vX.Y.Z` tag. Nightly uses the fixed `nightly` prerelease tag and versioned assets such as `Gewu-v1.2.0-nightly-20261218021700-macos-arm64.zip`. The timestamp is UTC. Unix seconds from the same instant supply the build number. Reruns keep the same identity. Both version and build must advance within a channel.
+The [release tool](../../scripts/release.py) reads the workspace version and the original Actions run creation time once for all five builds. Stable uses a matching `vX.Y.Z` tag. Nightly uses the fixed `nightly` prerelease tag and versioned assets such as `Gewu-v1.2.0-nightly-20261218021700-macos-arm64.zip`. The timestamp is UTC. Unix seconds from the same instant supply the build number. Reruns keep the same identity. Both version and build must advance within a channel.
 
 Every package embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU_CHANNEL` and `GEWU_COMMIT`. macOS uses the numeric base version and build in Info.plist. Windows retains the full version in its string resources. The internal `--gewu-build-info` probe and the native updater read the same [build identity](../../crates/gewu-build-info/src/lib.rs).
 
@@ -48,6 +48,6 @@ Local development builds leave the update service inactive.
 
 ## Publication and recovery
 
-Release rehearses replacement on temporary installations, signs records and verifies a signed archive using the Rust client. It uploads packages before their signed record and verifies the GitHub asset digests before generating the site. Both channels share one deployment. Only after verifying the public site does it retire Nightly packages older than the previous batch.
+Release tests the built packages on temporary installations, signs the records and verifies a signed archive using the Rust client. It uploads packages before their signed record and verifies the GitHub asset digests before generating the site. Both channels share one deployment. Only after verifying the public site does it retire Nightly packages older than the previous batch.
 
 Rerun a failed workflow to resume deployment of an already published batch. A repeat run skips deployment only when the public installer and every published channel feed match the expected site. A mismatch redeploys the site without rebuilding or signing packages again. A new scheduled run can rebuild a Nightly with missing assets. If a published Stable asset is damaged, restore the exact signed bytes or publish a higher Stable version. A damaged channel must be repaired before deploying a site that points to it. Never replace a published Stable package with different bytes under the same version.

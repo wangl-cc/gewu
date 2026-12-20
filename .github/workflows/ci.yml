@@ -11,11 +11,6 @@ on:
         type: boolean
         description: Capture Windows desktop scenes with DirectX
         default: false
-  workflow_call:
-    inputs:
-      release:
-        type: boolean
-        required: true
 
 permissions:
   contents: read
@@ -48,7 +43,7 @@ jobs:
       - id: scope
         name: Match changed files against build inputs
         env:
-          BASE: ${{ !inputs.release && (github.event.pull_request.base.sha || github.event.before) || '' }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           # PRs check out the merge commit. A missing base or manual run gets all checks.
           changed() {
@@ -60,7 +55,7 @@ jobs:
           }
           # The shortcuts page is a compile-time input to the keymap tests.
           changed code crates tools Cargo.toml Cargo.lock .cargo 'rust-toolchain*' assets/icons assets/windows \
-            docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/workflows/ci.yml \
+            docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/linux-packages.txt .github/workflows/ci.yml \
             ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
           changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
           changed workflows .github/workflows .github/actionlint.yaml scripts distribution
@@ -93,7 +88,7 @@ jobs:
   workflows:
     name: Check workflows and shell scripts
     needs: changes
-    if: needs.changes.outputs.workflows == 'true' && !inputs.release
+    if: needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -103,7 +98,7 @@ jobs:
   docs:
     name: Docs
     needs: changes
-    if: needs.changes.outputs.docs == 'true' && !inputs.release
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -168,7 +163,6 @@ jobs:
   coverage:
     name: Coverage
     needs: core
-    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -192,7 +186,7 @@ jobs:
   gpui-pre:
     name: GPUI Pre
     needs: changes
-    if: needs.changes.outputs.code == 'true' && !inputs.release
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -200,12 +194,10 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - &linux-dependencies
-        name: Install Linux desktop dependencies
-        if: runner.os == 'Linux'
+      - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
+          xargs sudo apt-get install -y < .github/linux-packages.txt
       - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
       - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu
 
@@ -241,7 +233,11 @@ jobs:
             echo 'CARGO_PROFILE_TEST_DEBUG=0'
           } >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
-      - *linux-dependencies
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          xargs sudo apt-get install -y < .github/linux-packages.txt
       - name: Lint the desktop app without developer tools
         run: cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
       - name: Lint the workspace including developer tools

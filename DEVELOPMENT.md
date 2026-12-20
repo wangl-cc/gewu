@@ -45,39 +45,48 @@ Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rule
 
 Follow the [visual review guide](tools/ui-capture/README.md) to capture scenes, [compare a change](tools/ui-capture/README.md#review-a-change) or record findings. Check the rendered images against the [visual design](docs/dev/visual-design.md). Linux CI provides a subset as `Gewu-linux-visual-review`.
 
-## Windows x64
-
-Use stable Rust for `x86_64-pc-windows-msvc`, the Visual Studio C++ build tools, a Windows SDK with `rc.exe` and `fxc.exe`, and PowerShell 7.4 or later. Run these commands on Windows from the repository root.
-
-```powershell
-cargo run --locked -p gewu-gpui -- "tools/ui-capture/fixtures/Harbor observations.csv"
-pwsh -File scripts/package-windows.ps1
-```
-
-The [packaging script](scripts/package-windows.ps1) checks the release executable and verifies `Gewu.exe` and `LICENSE` in `build/windows/Gewu-windows-x86_64.zip`. The portable build uses the static MSVC runtime and stores preferences and recent documents in the user profile. Published builds authenticate updates with Ed25519. Run `scripts/rehearse-windows.ps1 build/windows/Gewu-windows-x86_64.zip` to exercise the temporary worker and verify the installed executable after the parent exits.
-
-Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture). Select `windows-x64` in Release to build just the portable ZIP.
-
-## Native Linux
-
-On x86-64 or ARM64, install the [desktop dependencies](.github/workflows/release.yml), Rust, a C compiler, CMake and jq. Run `scripts/package-linux.sh` on the target architecture. It builds with LTO, extracts the resulting archive and checks the executable’s embedded build information without starting a window. The archive under `build/linux` includes the binary, desktop entry, icon and license.
-
 ## Package and verify
 
-CI checks desktop metadata, icon files and packaging script syntax on Ubuntu when release inputs change. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check the shared metadata and artwork locally.
+[CI](.github/workflows/ci.yml) runs tests and checks release inputs on pull requests and pushes to `main`. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check packaging metadata and artwork locally.
 
-The [Release workflow](.github/workflows/release.yml) owns LTO builds, packages, upgrade rehearsals and publication. The default branch is checked at 02:17 UTC. A complete Nightly for the same commit skips compilation. An incomplete static deployment can retry independently.
+The [Release workflow](.github/workflows/release.yml) builds Gewu with LTO on native runners for macOS (Apple Silicon and Intel), Linux (x86-64 and ARM64) and Windows (x64). Each job verifies the package with the native updater. The publication job requires all five packages.
 
-Run Release manually with `nightly` for the full matrix or select a single platform. Manual runs upload Actions artifacts. To publish, select `nightly` and `publish` on the default branch. Push a `vX.Y.Z` tag matching the workspace version for Stable. Configure the [signing keys and update site](docs/dev/app-updates.md) before enabling public builds.
+- **Stable** — After CI passes on `main`, push a `vX.Y.Z` tag matching the workspace version at that commit.
+- **Scheduled Nightly** — At 02:17 UTC, publish changes from the default branch. A complete Nightly for the same commit skips compilation. An incomplete site deployment can retry independently.
+- **Manual Nightly** — Run Release to build all five Actions artifacts. Select `publish` on the default branch to update the public Nightly.
 
-Assemble an ad-hoc signed local app on a Mac with Xcode, Icon Composer support and `jq` for reading the version from Cargo. Use the distribution CPU target so the binary also runs on older supported machines. The Apple Silicon example uses M1 instructions. Intel builds use `-Ctarget-cpu=x86-64`. Choose an output directory without an existing `Gewu.app`.
+Configure the [signing keys and update site](docs/dev/app-updates.md) before publishing. For local packages, run the commands for your platform from the repository root. Pass the executable’s actual path if you use a custom Cargo target directory.
+
+### macOS
+
+Use Xcode with Icon Composer support and `jq`. The [packaging script](scripts/package-macos.sh) reads the executable’s build information to populate the ad-hoc signed bundle. Choose an output directory without an existing `Gewu.app`. This example targets Apple Silicon. On Intel, use `-Ctarget-cpu=x86-64`.
 
 ```sh
-MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 scripts/build-macos.sh release 1 build/native
+MACOSX_DEPLOYMENT_TARGET=15.0 RUSTFLAGS=-Ctarget-cpu=apple-m1 GEWU_BUILD=1 cargo build --locked --release --bin gewu
+scripts/package-macos.sh target/release/gewu build/native
 open build/native/Gewu.app
 ```
 
-With Developer ID configured, use `macos-signed` on the default branch to rehearse both signed architectures without publishing. See the [signing and update guide](docs/dev/app-updates.md).
+### Linux
+
+Install the [Ubuntu desktop dependencies](.github/linux-packages.txt), Rust, a C compiler and CMake. Build on the target architecture. The archive contains the executable, desktop entry, icon and licenses.
+
+```sh
+cargo build --locked --release --bin gewu
+scripts/package-linux.sh target/release/gewu "build/Gewu-linux-$(uname -m).tar.gz"
+```
+
+### Windows x64
+
+Use stable Rust for `x86_64-pc-windows-msvc`, the Visual Studio C++ build tools, a Windows SDK with `rc.exe` and `fxc.exe`, and PowerShell 7.4 or later. The portable build links the static MSVC runtime. The [packaging script](scripts/package-windows.ps1) checks the executable’s resources and verifies both files in the ZIP.
+
+```powershell
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-Ctarget-feature=+crt-static'
+cargo build --locked --release --bin gewu --target x86_64-pc-windows-msvc
+./scripts/package-windows.ps1 target/x86_64-pc-windows-msvc/release/gewu.exe build/Gewu-windows-x86_64.zip
+```
+
+Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Run CI manually with `visual_review` for [native Windows captures](tools/ui-capture/README.md#windows-desktop-capture).
 
 ## Measure scrolling
 
