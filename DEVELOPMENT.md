@@ -47,8 +47,6 @@ Each desktop CI job uploads a [visual review report](tools/ui-capture/README.md)
 
 ## Package and verify
 
-[CI (Packaging)](.github/workflows/ci-packaging.yml) checks workflows, scripts, desktop metadata and icons when their inputs change on pull requests or pushes to `main`. Run `uv run --no-project --with pillow scripts/check-release-inputs.py` to check packaging metadata and artwork locally.
-
 The [Release workflow](.github/workflows/release.yml) builds Gewu with LTO on native runners for macOS (Apple Silicon and Intel), Linux (x86-64 and ARM64) and Windows (x64). Each job verifies the package with the native updater. The publication job requires all five packages.
 
 - **Stable** — After CI passes on `main`, push a `vX.Y.Z` tag matching the workspace version at that commit.

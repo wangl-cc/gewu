@@ -267,6 +267,9 @@ def prepare():
                     return tuple(map(int, v.split("-")[0].split("."))), v
                 require(build > old["build"] and order(version) > order(old["version"]),
                         "Release version and build must advance")
+    if action == "build":
+        for name in ("LICENSE", "assets/licenses/lucide.txt", "assets/licenses/webpki-roots.txt"):
+            require(Path(name).read_text().strip(), f"Empty license file: {name}")
     print(f"version={version}\nbuild={build}\naction={action}")
 
 
