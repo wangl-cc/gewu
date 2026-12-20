@@ -162,7 +162,7 @@ jobs:
           - platform: Linux
             runner: ubuntu-latest
           - platform: macOS
-            runner: xcode-27
+            runner: macos-latest
           - platform: Windows
             runner: windows-latest
     steps:

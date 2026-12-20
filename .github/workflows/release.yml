@@ -65,7 +65,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: arm64, runner: xcode-27, cpu: apple-m1 }
+          - { arch: arm64, runner: macos-latest, cpu: apple-m1 }
           - { arch: x86_64, runner: macos-26-intel, cpu: x86-64 }
     runs-on: ${{ matrix.runner }}
     env:
