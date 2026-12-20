@@ -31,35 +31,56 @@ jobs:
   changes:
     name: Select checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      code: ${{ steps.scope.outputs.code }}
-      docs: ${{ steps.scope.outputs.docs }}
-      workflows: ${{ steps.scope.outputs.workflows }}
-      packaging: ${{ steps.scope.outputs.packaging }}
+      code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code }}
+      docs: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.docs }}
+      workflows: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.workflows }}
+      packaging: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.packaging }}
     steps:
       - uses: actions/checkout@v7
+        if: github.event_name == 'push'
+      - uses: dorny/paths-filter@v4
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
         with:
-          fetch-depth: 0
-      - id: scope
-        name: Match changed files against build inputs
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
-        run: |
-          # PRs check out the merge commit. A missing base or manual run gets all checks.
-          changed() {
-            local output=$1
-            shift
-            if [[ -z "$BASE" ]] || ! git diff --quiet --no-renames "$BASE" HEAD -- "$@"; then
-              echo "$output=true" >> "$GITHUB_OUTPUT"
-            fi
-          }
-          # The shortcuts page is a compile-time input to the keymap tests.
-          changed code crates tools Cargo.toml Cargo.lock .cargo 'rust-toolchain*' assets/icons assets/windows \
-            docs/spec/shortcuts.md clippy.toml rustfmt.toml deny.toml .github/linux-packages.txt .github/workflows/ci.yml \
-            ':(exclude)crates/**/*.md' ':(exclude)tools/**/*.md'
-          changed docs '*.md' .markdownlint.yaml .github/workflows/ci.yml
-          changed workflows .github/workflows .github/actionlint.yaml scripts distribution
-          changed packaging assets scripts distribution .github/workflows Cargo.toml Cargo.lock
+          predicate-quantifier: some-with-excludes
+          filters: |
+            code:
+              - 'crates/**'
+              - 'tools/**'
+              - '!crates/**/*.md'
+              - '!tools/**/*.md'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - '.cargo/**'
+              - 'rust-toolchain*'
+              - 'assets/icons/**'
+              - 'assets/windows/**'
+              - 'docs/spec/shortcuts.md' # Embedded in the keymap tests.
+              - 'clippy.toml'
+              - 'rustfmt.toml'
+              - 'deny.toml'
+              - '.github/linux-packages.txt'
+              - '.github/workflows/ci.yml'
+            docs:
+              - '**/*.md'
+              - '.markdownlint.yaml'
+              - '.github/workflows/ci.yml'
+            workflows:
+              - '.github/workflows/**'
+              - '.github/actionlint.yaml'
+              - 'scripts/**'
+              - 'distribution/**'
+            packaging:
+              - 'assets/**'
+              - 'scripts/**'
+              - 'distribution/**'
+              - '.github/workflows/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
 
   packaging:
     name: Check release inputs
