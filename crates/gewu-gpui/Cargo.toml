@@ -8,6 +8,10 @@ repository.workspace = true
 publish = false
 description = "Native GPUI table over gewu-core"
 
+[[bin]]
+name = "gewu"
+path = "src/main.rs"
+
 [lints]
 workspace = true
 

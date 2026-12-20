@@ -11,9 +11,9 @@ $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-J
 $version = $env:GEWU_VERSION ?? ($metadata.packages | Where-Object name -eq 'gewu-gpui').version
 # Link the MSVC runtime into the portable executable. Leave host build tools unchanged.
 $runtime = 'target.x86_64-pc-windows-msvc.rustflags=["-Ctarget-feature=+crt-static"]'
-cargo build --config $runtime --locked --release --target $target -p gewu-gpui --bin gewu-gpui
+cargo build --config $runtime --locked --release --target $target -p gewu-gpui --bin gewu
 
-$binary = Join-Path $metadata.target_directory "$target/release/gewu-gpui.exe"
+$binary = Join-Path $metadata.target_directory "$target/release/gewu.exe"
 $reader = [System.Reflection.PortableExecutable.PEReader]::new([IO.File]::OpenRead($binary))
 try {
     $headers = $reader.PEHeaders

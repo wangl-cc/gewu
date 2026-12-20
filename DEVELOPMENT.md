@@ -9,7 +9,7 @@ cargo run --locked -p gewu-gpui -- path/to/data.parquet
 cargo build --locked --release -p gewu-gpui
 ```
 
-The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
+The `gewu-gpui` package builds the `gewu` executable. The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
 
 Cargo unifies features across selected packages. The capture tool enables `gewu-gpui/dev-tools` and GPUI test support. Build the application on its own for distribution. Both the `scroll` and `scatter_hover` examples require `--features dev-tools`.
 
@@ -19,10 +19,10 @@ Cargo unifies features across selected packages. The capture tool enables `gewu-
 cargo test --locked --workspace --exclude gewu-ui-capture
 cargo test --locked -p gewu-ui-capture
 cargo test --locked -p gewu-gpui --features dev-tools --example scroll
-cargo clippy --locked -p gewu-gpui --lib --bin gewu-gpui -- -D warnings
+cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
-cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu-gpui
+cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu
 cargo +nightly fmt --all --check
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check

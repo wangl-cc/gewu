@@ -8,6 +8,6 @@ case "${1:-}" in
   *) echo "Usage: $0 debug|release" >&2; exit 2 ;;
 esac
 
-cargo build --locked --profile "$profile" -p gewu-gpui --bin gewu-gpui --message-format=json-render-diagnostics |
-  jq -ser '[.[] | select(.reason == "compiler-artifact" and .target.name == "gewu-gpui") | .executable // empty]
+cargo build --locked --profile "$profile" -p gewu-gpui --bin gewu --message-format=json-render-diagnostics |
+  jq -ser '[.[] | select(.reason == "compiler-artifact" and .target.name == "gewu") | .executable // empty]
            | if length == 1 then .[0] else error("Expected one Gewu executable") end'

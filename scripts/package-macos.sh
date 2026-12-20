@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble a macOS bundle from a compiled gewu-gpui executable.
+# Assemble a macOS bundle from a compiled gewu executable.
 set -euo pipefail
 
 if [[ $# -ne 4 ]]; then
