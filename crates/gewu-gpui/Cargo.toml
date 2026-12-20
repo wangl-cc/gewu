@@ -40,6 +40,7 @@ dev-tools = []
 
 [[example]]
 name = "scroll"
+test = true
 required-features = ["dev-tools"]
 
 [[example]]

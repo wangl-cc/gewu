@@ -16,9 +16,7 @@ Cargo unifies features across selected packages. The capture tool enables `gewu-
 ## Test and lint
 
 ```sh
-cargo test --locked --workspace --exclude gewu-ui-capture
-cargo test --locked -p gewu-ui-capture
-cargo test --locked -p gewu-gpui --features dev-tools --example scroll
+cargo test --locked --workspace
 cargo clippy --locked -p gewu-gpui --lib --bin gewu -- -D warnings
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
@@ -37,7 +35,7 @@ for codec in csv parquet xlsx; do
 done
 ```
 
-[CI](.github/workflows/ci.yml) tests the default backend on Linux, macOS and Windows. The separate GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile. Both packages forward the same backend selection. Building the app separately keeps capture hooks and toolkit test support out of the executable.
+[CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and the `scroll` example. Clippy also checks the default app separately without developer tools. The GPUI Pre job on Ubuntu lints the app and the capture tool together, then links the application alone in the dev profile.
 
 Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 

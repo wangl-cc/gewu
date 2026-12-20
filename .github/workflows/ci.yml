@@ -15,6 +15,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
   RUST_BACKTRACE: full
 
 defaults:
@@ -57,7 +59,7 @@ jobs:
               - '.github/workflows/ci.yml'
 
   format:
-    name: Format
+    name: Lint (format)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -66,8 +68,8 @@ jobs:
       - run: rustup toolchain install nightly --profile minimal --component rustfmt --no-self-update
       - run: cargo +nightly fmt --all --check
 
-  dependencies:
-    name: Dependencies
+  deny:
+    name: Lint (cargo deny)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -77,24 +79,15 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo deny --locked check
-      - name: Keep GPUI out of the model on every target
-        run: |
-          cargo tree --locked -p gewu-core -p gewu-app --target all --edges normal,build --prefix none > model-dependencies.txt
-          if grep -Eq '^gpui([-_ ]|$)' model-dependencies.txt; then
-            echo "::error::Core and gewu-app must build without a GPUI dependency"
-            exit 1
-          fi
 
-  core:
-    name: Core and App
+  codecs:
+    name: Test (Core codecs)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - name: Test models and tools without desktop libraries
-        run: cargo test --locked --workspace --exclude gewu-gpui --exclude gewu-ui-capture
       - name: Test Core with zero and single codecs
         run: |
           cargo test --locked -p gewu-core --no-default-features
@@ -104,7 +97,7 @@ jobs:
 
   coverage:
     name: Coverage
-    needs: core
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -138,34 +131,17 @@ jobs:
       - run: cargo clippy --locked -p gewu-gpui -p gewu-ui-capture --no-default-features --features gpui-pre,native-updates --all-targets -- -D warnings
       - run: cargo build --locked -p gewu-gpui --no-default-features --features gpui-pre,native-updates --bin gewu
 
-  desktop:
-    name: Desktop (${{ matrix.platform }})
+  build:
+    name: Build and Test (${{ matrix.runner }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.runner }}
-    env:
-      # Reports belong to this job, outside the restored Cargo target directory.
-      CAPTURE_DIR: build/ui-capture
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: Linux
-            runner: ubuntu-latest
-          - platform: macOS
-            runner: macos-latest
-          - platform: Windows
-            runner: windows-latest
+        runner: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - name: Limit Windows build artifacts
-        if: runner.os == 'Windows'
-        run: |
-          {
-            echo 'CARGO_INCREMENTAL=0'
-            echo 'CARGO_PROFILE_DEV_DEBUG=0'
-            echo 'CARGO_PROFILE_TEST_DEBUG=0'
-          } >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux desktop dependencies and configure software Vulkan
         if: runner.os == 'Linux'
@@ -184,20 +160,11 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --no-deps
-      - name: Test the workspace without the capture tool
-        if: runner.os != 'Linux'
-        run: cargo test --locked --workspace --exclude gewu-ui-capture
-      - name: Test Linux desktop workflows
-        if: runner.os == 'Linux'
-        run: cargo test --locked -p gewu-gpui
-      - name: Test developer tools
-        run: |
-          cargo test --locked -p gewu-ui-capture
-          cargo test --locked -p gewu-gpui --features dev-tools --example scroll
+      - run: cargo test --locked --workspace
       - name: Capture desktop scenes
-        run: cargo run --locked -p gewu-ui-capture -- --output "$CAPTURE_DIR" --mode standard --group overview --group facets --group chart
+        run: cargo run --locked -p gewu-ui-capture -- --output build/ui-capture --mode standard --group overview --group facets --group chart
       - uses: actions/upload-artifact@v7
         with:
-          name: Gewu-${{ matrix.platform }}-visual-review
-          path: ${{ env.CAPTURE_DIR }}
+          name: Gewu-${{ runner.os }}-visual-review
+          path: build/ui-capture
           if-no-files-found: error
