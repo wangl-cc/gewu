@@ -55,8 +55,7 @@ pub struct ColumnInfo {
     pub has_storage_details: bool,
     /// Whether the source schema permits null, regardless of this dataset’s missing count.
     pub nullable: bool,
-    /// Lists, structs and maps. Only Parquet exports them structurally; other
-    /// formats need [`crate::ExportOptions::nested_as_text`].
+    /// Lists, structs and maps retain their structure in Parquet and use display text elsewhere.
     pub nested: bool,
     pub capabilities: ColumnCapabilities,
     pub analysis: crate::AnalysisCapabilities,

@@ -170,7 +170,6 @@ fn export_preserves_selected_values_and_literal_strings() {
             schema: batch.schema(),
             columns: batch.columns(),
             rows: &crate::file::export::ExportRows::selected(&[1, 0]),
-            as_text: &[false; 8][..batch.num_columns()],
         },
         WriteProgress {
             cancelled: &cancelled,
@@ -263,7 +262,6 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
         schema: schema.clone(),
         columns: batch.columns(),
         rows: &crate::file::export::ExportRows::selected(&[]),
-        as_text: &[false; 8][..batch.num_columns()],
     };
     let progress = WriteProgress {
         cancelled: &cancelled,

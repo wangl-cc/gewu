@@ -8,10 +8,7 @@ use crate::{ColumnId, Export, FileType, Result, file::export::ExportRows};
 impl OrderedView {
     /// Capture every row of this view and a column order for export without
     /// copying cells or row indices. The job stays valid when the current view
-    /// changes. Nested columns are checked when writing, where
-    /// [`crate::ExportOptions::nested_as_text`] decides whether they are allowed.
-    ///
-    /// Rejects a disabled format, an empty projection, and unknown or repeated columns.
+    /// changes. Rejects an empty projection and unknown or repeated columns.
     pub fn export(&self, columns: &[ColumnId], format: FileType) -> Result<Export> {
         self.export_rows(
             std::slice::from_ref(&(0..self.row_count())),
@@ -55,7 +52,6 @@ impl OrderedView {
             self.filtered.dataset.source.clone(),
             schema,
             arrays,
-            columns.to_vec(),
             ExportRows::new(self.rows.clone(), ranges.iter().cloned()),
             format,
         ))

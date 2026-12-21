@@ -248,17 +248,6 @@ pub(super) fn write(
         }
         .into());
     }
-    if data
-        .columns
-        .iter()
-        .zip(data.as_text)
-        .any(|(column, &as_text)| !as_text && column.data_type().is_nested())
-    {
-        return Err(crate::InternalError::Invariant(
-            "nested columns reached the XLSX writer despite export validation".into(),
-        )
-        .into());
-    }
     progress.check()?;
     let options = FormatOptions::default();
     let formatters = data

@@ -136,9 +136,6 @@ pub enum ParquetCompression {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExportOptions {
     pub parquet_compression: ParquetCompression,
-    /// Write nested columns to CSV, TSV and XLSX as their display text, such
-    /// as `[a, b]`, instead of rejecting them. Parquet always keeps their structure.
-    pub nested_as_text: bool,
     /// Start CSV and TSV output with a row of column names.
     pub include_header: bool,
 }
@@ -147,7 +144,6 @@ impl Default for ExportOptions {
     fn default() -> Self {
         Self {
             parquet_compression: ParquetCompression::default(),
-            nested_as_text: false,
             include_header: true,
         }
     }
@@ -254,62 +250,30 @@ fn collect_batches(
 /// directly or gather them into batches; no mandatory intermediate copy.
 #[derive(Clone)]
 pub(crate) struct ExportData<'a> {
-    /// The written schema: nested columns written as text appear as `Utf8`.
     pub schema: SchemaRef,
     pub columns: &'a [ArrayRef],
     pub rows: &'a export::ExportRows,
-    /// One flag per column: write its display text instead of its values.
-    pub as_text: &'a [bool],
 }
 
 impl ExportData<'_> {
-    /// Borrow contiguous source rows; gather sorted/filtered rows only for the
-    /// current bounded chunk. Neither codec needs a whole-column copy. Columns
-    /// written as text are formatted for this chunk only.
-    fn batch(&self, rows: RowSlice<'_>) -> Result<RecordBatch, crate::InternalError> {
-        let columns: Vec<ArrayRef> = if let Some(range) = rows.contiguous_range() {
-            self.columns
+    /// Only gather a bounded chunk for non-contiguous source rows.
+    fn batch_columns(&self, rows: RowSlice<'_>) -> Result<Vec<ArrayRef>, crate::InternalError> {
+        if let Some(range) = rows.contiguous_range() {
+            Ok(self
+                .columns
                 .iter()
                 .map(|array| array.slice(range.start, range.len()))
-                .collect()
+                .collect())
         } else {
             let indices = arrow::array::UInt32Array::from_iter_values(rows.iter_u32());
             self.columns
                 .iter()
-                .map(|array| arrow::compute::take(array.as_ref(), &indices, None))
-                .collect::<std::result::Result<Vec<_>, _>>()?
-        };
-        let columns = columns
-            .into_iter()
-            .zip(self.as_text)
-            .map(|(array, &as_text)| {
-                if as_text {
-                    display_text(array.as_ref())
-                } else {
-                    Ok(array)
-                }
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(RecordBatch::try_new(self.schema.clone(), columns)?)
-    }
-}
-
-/// The display text of every value, keeping nulls.
-fn display_text(array: &dyn arrow::array::Array) -> Result<ArrayRef, crate::InternalError> {
-    use std::fmt::Write as _;
-    let formatter = crate::format::formatter(array)?;
-    let mut builder = arrow::array::StringBuilder::with_capacity(array.len(), array.len() * 8);
-    let mut text = String::new();
-    for row in 0..array.len() {
-        if array.is_null(row) {
-            builder.append_null();
-        } else {
-            text.clear();
-            write!(text, "{}", formatter.value(row)).expect("formatting into String succeeds");
-            builder.append_value(&text);
+                .map(|array| {
+                    arrow::compute::take(array.as_ref(), &indices, None).map_err(Into::into)
+                })
+                .collect()
         }
     }
-    Ok(std::sync::Arc::new(builder.finish()))
 }
 
 #[derive(Clone, Copy)]

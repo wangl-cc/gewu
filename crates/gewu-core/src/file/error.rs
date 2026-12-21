@@ -2,7 +2,7 @@
 use arrow::datatypes::DataType;
 use thiserror::Error;
 
-use crate::{ColumnId, InternalError, IoError};
+use crate::{InternalError, IoError};
 
 #[derive(Debug, Error)]
 pub enum FileError {
@@ -53,11 +53,6 @@ pub enum ExportError {
     SourceIsDestination {
         source_path: std::path::PathBuf,
         destination: std::path::PathBuf,
-    },
-    #[error("{format} cannot export nested columns {columns:?}; use Parquet to preserve them")]
-    NestedColumns {
-        format: crate::FileType,
-        columns: Vec<ColumnId>,
     },
     #[error("could not encode {format}: {source}")]
     Encode {

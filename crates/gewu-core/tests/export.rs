@@ -131,7 +131,7 @@ fn nested_sample() -> RecordBatch {
 }
 
 #[test]
-fn flat_formats_reject_nested_columns_but_parquet_preserves_native_values() {
+fn parquet_preserves_native_nested_values() {
     let batch = nested_sample();
     let (directory, doc) = document_from_batch(&batch);
     let (c0, c1, c2, c3) = (
@@ -140,25 +140,6 @@ fn flat_formats_reject_nested_columns_but_parquet_preserves_native_values() {
         ColumnId::from_raw(2),
         ColumnId::from_raw(3),
     );
-    for format in [FileType::Csv, FileType::Tsv, FileType::Xlsx] {
-        // Nested columns are checked when writing, where options decide.
-        let destination = directory.path().join(format!("rejected.{format}"));
-        let result = doc.export(&[c0, c2], format).unwrap().write(&destination);
-        assert!(matches!(
-            result,
-            Err(Error::Export(gewu_core::ExportError::NestedColumns {
-                columns,
-                ..
-            })) if columns == [c2]
-        ));
-        assert!(!destination.exists());
-        assert!(
-            doc.export(&[c0], format)
-                .unwrap()
-                .write(&destination)
-                .is_ok()
-        );
-    }
     let path = directory.path().join("native.parquet");
     doc.export(&[c0, c1, c2, c3], FileType::Parquet)
         .unwrap()
@@ -524,26 +505,34 @@ fn nested_columns_can_be_written_as_their_display_text() {
     let batch = nested_sample();
     let (directory, doc) = document_from_batch(&batch);
     let (c0, c1) = (ColumnId::from_raw(0), ColumnId::from_raw(1));
-    let options = ExportOptions {
-        nested_as_text: true,
-        ..ExportOptions::default()
-    };
+
     let mut display = doc.reader(c1).unwrap();
     let text = doc
         .export(&[c0, c1], FileType::Tsv)
         .unwrap()
-        .write_to_memory(&options, 1 << 20)
+        .write_to_memory(&ExportOptions::default(), 1 << 20)
         .unwrap();
     let text = String::from_utf8(text).unwrap();
     // The nested column carries the same text the table shows.
     let first = display.text(gewu_core::ViewRow(0)).unwrap().unwrap();
     assert!(text.contains(&first.replace('"', "\"\"")) || text.contains(first));
-    let path = directory.path().join("nested.csv");
-    doc.export(&[c0, c1], FileType::Csv)
-        .unwrap()
-        .write_with_options(&path, &options)
-        .unwrap();
-    assert!(fs::read_to_string(&path).unwrap().lines().count() > 1);
+    for format in [FileType::Csv, FileType::Tsv, FileType::Xlsx] {
+        let path = directory
+            .path()
+            .join(format!("nested.{}", format.extension()));
+        doc.export(&[c0, c1], format).unwrap().write(&path).unwrap();
+        let reloaded = Arc::new(gewu_core::Dataset::open(path).unwrap())
+            .unfiltered()
+            .unsorted();
+        assert_eq!(
+            reloaded
+                .reader(c1)
+                .unwrap()
+                .text(gewu_core::ViewRow(0))
+                .unwrap(),
+            Some(first)
+        );
+    }
 }
 
 #[test]

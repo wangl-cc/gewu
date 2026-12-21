@@ -289,10 +289,6 @@ fn export_message(error: &ExportError) -> String {
         ExportError::SourceIsDestination { .. } => {
             "The export would replace its source file. Choose another destination.".into()
         }
-        ExportError::NestedColumns { format, .. } => format!(
-            "Choose Parquet to preserve nested values, or export them as text in {}.",
-            format_name(*format)
-        ),
         ExportError::Encode { format, source } => {
             format!(
                 "Could not write the data as {}. {source}",

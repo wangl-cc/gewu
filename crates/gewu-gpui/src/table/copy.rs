@@ -82,7 +82,6 @@ fn copy_tsv(
 ) -> gewu_core::Result<String> {
     let export = encoder.prepare(|| view.export_rows(rows, columns, FileType::Tsv))?;
     let options = ExportOptions {
-        nested_as_text: true,
         include_header,
         ..ExportOptions::default()
     };

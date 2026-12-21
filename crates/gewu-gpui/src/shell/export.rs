@@ -134,7 +134,6 @@ impl ExportController {
         };
         let writer = job.clone();
         let options = ExportOptions {
-            nested_as_text: true,
             parquet_compression: compression,
             ..Default::default()
         };

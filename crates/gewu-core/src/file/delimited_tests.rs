@@ -25,7 +25,6 @@ fn cancellation_during_a_write_stops_before_processing_every_chunk() {
         schema: schema.clone(),
         columns: batch.columns(),
         rows: &crate::file::export::ExportRows::selected(&rows),
-        as_text: &[false; 8][..batch.num_columns()],
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
@@ -72,7 +71,6 @@ fn logical_nulls_export_as_empty_fields() {
         schema: schema.clone(),
         columns: batch.columns(),
         rows: &crate::file::export::ExportRows::selected(&[0, 1]),
-        as_text: &[false; 8][..batch.num_columns()],
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
