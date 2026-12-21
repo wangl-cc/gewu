@@ -47,7 +47,7 @@ struct Tally {
 impl FilteredView {
     /// The values an editor for `column`'s filter can offer: those in rows
     /// passing every filter except `column`'s own, so its alternatives stay
-    /// visible. See [`Self::facet`].
+    /// visible.
     ///
     /// Only values with a positive count appear. [`FilterChoices::values`] is
     /// `None` when a complete bounded list is unavailable. The null count

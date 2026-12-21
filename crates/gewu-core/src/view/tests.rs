@@ -171,54 +171,6 @@ fn repeated_sorts_on_one_filtered_view_are_independent_and_empty_sort_shares_row
 }
 
 #[test]
-fn facet_drops_only_its_own_condition_and_matches_refiltering() {
-    let ds = dataset();
-    let c0 = ds.column_id("number").unwrap();
-    let c1 = ds.column_id("label").unwrap();
-    let number = ColumnFilter {
-        column: c0,
-        filter: Filter::range(Some("100".into()), Some("9000".into()), false),
-    };
-    let label = ColumnFilter {
-        column: c1,
-        filter: Filter::exact(vec!["odd".into()], false, false),
-    };
-    let filtered = ds.filter(&[number.clone(), label.clone()]).unwrap();
-    assert_eq!(filtered.row_count(), 4_450);
-
-    let source_rows = |view: &FilteredView| view.rows.as_slice().iter_u32().collect::<Vec<_>>();
-    let number_facet = filtered.facet(c0).unwrap();
-    assert_eq!(
-        source_rows(&number_facet),
-        source_rows(&ds.filter(std::slice::from_ref(&label)).unwrap())
-    );
-    let label_facet = filtered.facet(c1).unwrap();
-    assert_eq!(
-        source_rows(&label_facet),
-        source_rows(&ds.filter(std::slice::from_ref(&number)).unwrap())
-    );
-    let choices = label_facet.filter_choices(c1).unwrap().values.unwrap();
-    assert_eq!(choices.iter().map(|c| c.count).collect::<Vec<_>>(), [
-        4_451, 4_450
-    ]);
-
-    // An unfiltered column keeps the view; the last condition yields all rows.
-    let only_number = ds.filter(std::slice::from_ref(&number)).unwrap();
-    assert!(Arc::ptr_eq(&only_number.facet(c1).unwrap(), &only_number));
-    assert!(matches!(
-        only_number.facet(c0).unwrap().rows,
-        RowIds::All(12_000)
-    ));
-    assert!(matches!(
-        number_facet.facet(c1).unwrap().rows,
-        RowIds::All(12_000)
-    ));
-    let unfiltered = ds.unfiltered();
-    assert!(Arc::ptr_eq(&unfiltered.facet(c0).unwrap(), &unfiltered));
-    assert!(unfiltered.facet(ColumnId::new(9)).is_err());
-}
-
-#[test]
 fn duplicate_columns_in_filter_and_sort_return_specific_operation() {
     let ds = dataset();
     let c0 = ds.column_id("number").unwrap();
