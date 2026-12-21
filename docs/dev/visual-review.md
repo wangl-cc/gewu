@@ -6,7 +6,7 @@ Open the extracted `index.html` for the review queue or `gallery.html` for all s
 
 ## Capture locally
 
-From the repository root, run `cargo run --locked -p gewu-ui-capture`. The default output is `target/ui-capture`. Choose a fresh `--output DIR` for each capture or import.
+For a full capture, [prepare the benchmark sample](benchmarks.md) once, then run `cargo run --locked -p gewu-ui-capture` from the repository root. The default output is `target/ui-capture`. Choose a fresh `--output DIR` for each capture or import.
 
 | Platform | Rendering requirements |
 | --- | --- |
@@ -28,7 +28,7 @@ Choose scenes with `--group` and palettes with `--theme` (both repeatable). Omit
 | `corrupt`, `workbook` | Open errors, retry and worksheet tabs |
 | `large`, `truncated` | Find across two million rows and highlighting on a clipped ellipsis |
 
-Most [scenes](../../tools/ui-capture/src/scenes.rs) use the [harbor fixture](../../tools/ui-capture/fixtures/Harbor%20observations.csv). For `large`, pass `--sample FILE` to reuse the [benchmark sample](benchmarks.md) or let the tool generate it.
+Most [scenes](../../tools/ui-capture/src/scenes.rs) use the [harbor fixture](../../tools/ui-capture/fixtures/Harbor%20observations.csv). Only `large` needs the benchmark sample. It uses `--sample FILE`, then `GEWU_BENCH_FILE`, then `target/bench/sample.parquet` in the repository.
 
 ## Review a change
 

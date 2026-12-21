@@ -1,6 +1,6 @@
 # Benchmarks
 
-Run from the repository root. Generate the two-million-row, 28-column Parquet sample once for both Core and UI runs. Regenerate it when the [data generator](../../tools/data-gen) changes.
+Run from the repository root. Generate the two-million-row, 28-column Parquet sample once for Core, UI benchmarks and the [large capture scene](visual-review.md#capture-locally). Regenerate it when the [data generator](../../tools/data-gen) changes.
 
 ```sh
 mkdir -p target/bench
