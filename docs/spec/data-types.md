@@ -24,7 +24,7 @@ Find computes both edges in decimal and converts them to the column's floating-p
 
 Value selection groups `-0.0` with `0.0` and every NaN payload into one NaN option, so a column never shows duplicate zero or NaN choices.
 
-Selecting a floating-point value compares its stored value, including the precision of the column. Range filters use inclusive endpoints without widening them to the input precision.
+Selecting a floating-point value compares its stored value, including the precision of the column. Range filters use inclusive endpoints. A finite limit such as `1e999` still excludes positive infinity at the upper end. Enter `inf` to include it.
 
 Statistics count NaNs separately from nulls. The Inspector rounds floating-point statistics from the stored values and keeps the original labels in tooltips. Histograms omit NaNs. The two endpoint labels describe the selected values even when the plotting coordinates are rounded or logarithmic. With at least one finite value, a linear histogram places infinities in the outer bins. Logarithmic histograms exclude infinities and report their count.
 

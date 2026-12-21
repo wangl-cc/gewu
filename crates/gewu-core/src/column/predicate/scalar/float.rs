@@ -23,11 +23,6 @@ fn native(data_type: &DataType, text: &str) -> Option<f64> {
     }
 }
 
-fn explicit_infinity(text: &str) -> bool {
-    let magnitude = text.strip_prefix(['+', '-']).unwrap_or(text);
-    magnitude.eq_ignore_ascii_case("inf") || magnitude.eq_ignore_ascii_case("infinity")
-}
-
 pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a>> {
     let ty = array.data_type();
     let target = native(ty, text)?;
@@ -35,7 +30,7 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a
         return Some(nan(array));
     }
     if target.is_infinite() {
-        if explicit_infinity(text) {
+        if crate::scalar::float::explicit_infinity(text) {
             return Some(bound_range(array, target, target));
         }
         // An interval centered outside a narrow column can still overlap it.

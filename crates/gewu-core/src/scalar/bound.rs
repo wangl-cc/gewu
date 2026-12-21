@@ -134,12 +134,13 @@ impl Bound {
                         reason: crate::ValueParseError::NaNNotAllowed,
                     });
                 }
+                let (lower, upper) = float::endpoints(text, value);
                 Ok(Self::new(BoundData {
                     data_type: data_type.clone(),
                     value: Value::Float {
                         value,
-                        lower: float::integer_endpoint(text, value, true),
-                        upper: float::integer_endpoint(text, value, false),
+                        lower,
+                        upper,
                         exact: Literal::parse(text),
                     },
                     display: text.to_owned(),
@@ -385,12 +386,13 @@ impl Bound {
 
     fn float_integer(data_type: &DataType, value: i128) -> Result<Self> {
         let rounded = value as f64;
+        let (lower, upper) = float::integer_endpoints(value, rounded);
         Ok(Self::new(BoundData {
             data_type: data_type.clone(),
             value: Value::Float {
                 value: rounded,
-                lower: float::integer_value_endpoint(value, rounded, true),
-                upper: float::integer_value_endpoint(value, rounded, false),
+                lower,
+                upper,
                 exact: Some(Literal::from_coefficient(i256::from_i128(value), 0)),
             },
             display: value.to_string(),

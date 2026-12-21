@@ -110,6 +110,24 @@ fn bounds_are_tied_to_full_logical_type() {
 }
 
 #[test]
+fn finite_limits_beyond_float_range_still_exclude_infinities() {
+    let array: ArrayRef = Arc::new(Float64Array::from(vec![
+        f64::NEG_INFINITY,
+        f64::MIN,
+        f64::MAX,
+        f64::INFINITY,
+    ]));
+    let bound = |text| Bound::parse(array.data_type(), text).unwrap();
+    assert_eq!(
+        matches(&array, Some(&bound("-1e999")), Some(&bound("1e999"))),
+        [false, true, true, false]
+    );
+    assert_eq!(matches(&array, Some(&bound("inf")), Some(&bound("inf"))), [
+        false, false, false, true
+    ]);
+}
+
+#[test]
 fn native_float_bounds_preserve_integer_endpoints_and_between_value_cuts() {
     let top = u64::MAX as f64;
     let array: ArrayRef = Arc::new(Float64Array::from(vec![top.next_down(), top]));
