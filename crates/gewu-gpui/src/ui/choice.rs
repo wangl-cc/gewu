@@ -51,7 +51,8 @@ impl<T: Clone + PartialEq> SearchableListItem for Choice<T> {
 pub(crate) enum ChoiceStyle {
     /// A bordered field.
     Field,
-    /// A row of a compact popover, filled only under the pointer.
+    /// A row of a compact popover, filled only under the pointer. Its chevron lines up with
+    /// the icon buttons of the rows around it. Without a selection the row is a command.
     Row,
 }
 
@@ -172,11 +173,23 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
                 (frame, metrics::MENU_ROW_HEIGHT)
             }
         };
+        let row = self.style == ChoiceStyle::Row;
+        // Select mutes its placeholder, which would make a command look disabled.
+        let command = (row && self.selected.is_none()).then(|| {
+            div()
+                .absolute()
+                .inset_0()
+                .px_2()
+                .flex()
+                .items_center()
+                .text_body()
+                .child(self.label)
+        });
         let trigger = Select::new(&select)
             .appearance(false)
             .id(self.id)
             .accessibility_label(self.label)
-            .placeholder(self.label)
+            .placeholder(if command.is_some() { "" } else { self.label })
             .when_some(self.search_prompt, |select, prompt| {
                 select.search_placeholder(prompt)
             })
@@ -187,8 +200,14 @@ impl<T: Clone + PartialEq + 'static> ChoiceField<T> {
             .text_body()
             .rounded_control()
             .w_full()
+            .when(row, |select| select.pr_1())
             .menu_max_h(px(220.));
-        frame.w_full().child(trigger).into_any_element()
+        frame
+            .relative()
+            .w_full()
+            .child(trigger)
+            .children(command)
+            .into_any_element()
     }
 }
 

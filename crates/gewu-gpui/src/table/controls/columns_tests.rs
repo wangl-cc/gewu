@@ -276,7 +276,7 @@ fn batch_hide_counts_all_columns_but_names_only_those_losing_conditions() {
 
 #[test]
 fn column_checkboxes_align_and_only_visible_columns_have_grips() {
-    use gpui_kit::{Role, test::TestQueryExt};
+    use gpui_kit::{Role, px, test::TestQueryExt};
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
     let group = ids[0].index();
@@ -291,6 +291,11 @@ fn column_checkboxes_align_and_only_visible_columns_have_grips() {
         let all = window.find("all-columns");
         assert_eq!(all.label(), Some("All Columns"));
         assert_eq!(all.checked(), Some(true));
+        assert_eq!(
+            window.find("restore-column-order").bounds().left() + px(8.),
+            window.find("find-column").bounds().left(),
+            "the unfilled button's label starts where the search field does"
+        );
         let bounds = window.find(("toggle-column", score)).bounds();
         for id in [
             "all-columns".into(),
