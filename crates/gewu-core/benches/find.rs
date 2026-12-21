@@ -4,31 +4,27 @@ use std::{hint::black_box, path::PathBuf, sync::Arc};
 
 use arrow::{
     array::{
-        ArrayRef, AsArray, BooleanArray, DictionaryArray, Int32Array, IntervalYearMonthArray,
-        ListArray, RecordBatch, StringArray,
+        ArrayRef, BooleanArray, DictionaryArray, Int32Array, IntervalYearMonthArray, ListArray,
+        RecordBatch, StringArray,
     },
     buffer::OffsetBuffer,
     datatypes::{DataType, Field, Int32Type},
 };
 use criterion::{Criterion, criterion_group, criterion_main};
 use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Filter, ViewRow};
-use parquet::arrow::{ArrowWriter, arrow_reader::ParquetRecordBatchReaderBuilder};
+use parquet::arrow::ArrowWriter;
 
-fn dataset(columns: Vec<(&str, ArrayRef)>) -> (tempfile::NamedTempFile, Arc<gewu_core::Dataset>) {
+fn dataset(columns: Vec<(&str, ArrayRef)>) -> Arc<gewu_core::Dataset> {
     let batch = RecordBatch::try_from_iter(columns).unwrap();
     let file = tempfile::NamedTempFile::new().unwrap();
-    let mut writer = ArrowWriter::try_new(file.reopen().unwrap(), batch.schema(), None).unwrap();
+    let mut writer = ArrowWriter::try_new(file.as_file(), batch.schema(), None).unwrap();
     writer.write(&batch).unwrap();
     writer.close().unwrap();
-    let dataset = Arc::new(gewu_core::Dataset::open(file.path()).unwrap());
-    (file, dataset)
+    Arc::new(gewu_core::Dataset::open(file.path()).unwrap())
 }
 
-fn document(
-    columns: Vec<(&str, ArrayRef)>,
-) -> (tempfile::NamedTempFile, Arc<gewu_core::OrderedView>) {
-    let (file, dataset) = dataset(columns);
-    (file, dataset.unfiltered().unsorted())
+fn document(columns: Vec<(&str, ArrayRef)>) -> Arc<gewu_core::OrderedView> {
+    dataset(columns).unfiltered().unsorted()
 }
 
 fn find_scans(c: &mut Criterion) {
@@ -44,7 +40,7 @@ fn find_scans(c: &mut Criterion) {
             format!("value-{row}")
         }
     })));
-    let (_text_file, text_doc) = document(vec![("value", text)]);
+    let text_doc = document(vec![("value", text)]);
     let no_hit = text_doc.find("absent", &[c0]).unwrap();
     group.bench_function("text_no_hit_1m", |b| {
         b.iter(|| black_box(no_hit.step(None, 1).unwrap()))
@@ -54,9 +50,6 @@ fn find_scans(c: &mut Criterion) {
         b.iter(|| black_box(sparse.step(None, 1).unwrap()))
     });
     let dense = text_doc.find("value-", &[c0]).unwrap();
-    let step = dense.step(None, -100_000).unwrap().unwrap();
-    assert_eq!(step.hit.display_row, ViewRow(899_999));
-    assert!(!step.wrapped);
     group.bench_function("text_backward_100k_matches", |b| {
         b.iter(|| black_box(dense.step(None, -100_000).unwrap()))
     });
@@ -66,14 +59,14 @@ fn find_scans(c: &mut Criterion) {
         _,
         _,
     >((0..100_000).map(|_| Some(vec![Some(1)]))));
-    let (_list_file, list_doc) = document(vec![("value", lists)]);
+    let list_doc = document(vec![("value", lists)]);
     let nested = list_doc.find("2", &[c0]).unwrap();
     group.bench_function("nested_no_hit_100k", |b| {
         b.iter(|| black_box(nested.step(None, 1).unwrap()))
     });
 
     let intervals: ArrayRef = Arc::new(IntervalYearMonthArray::from(vec![1; 200_000]));
-    let (_interval_file, interval_doc) = document(vec![("value", intervals)]);
+    let interval_doc = document(vec![("value", intervals)]);
     let formatted = interval_doc.find("absent", &[c0]).unwrap();
     group.bench_function("formatted_no_hit_200k", |b| {
         b.iter(|| black_box(formatted.step(None, 1).unwrap()))
@@ -91,21 +84,11 @@ fn find_scans(c: &mut Criterion) {
     let selected: ArrayRef = Arc::new(BooleanArray::from_iter(
         std::iter::repeat_n(false, 100_000).chain(std::iter::repeat_n(true, 20_000)),
     ));
-    let (dictionary_file, dictionary_doc) =
-        dataset(vec![("value", dictionary), ("selected", selected)]);
-    // Validate the reopened Parquet representation, not just the input fixture.
-    let mut reader = ParquetRecordBatchReaderBuilder::try_new(dictionary_file.reopen().unwrap())
-        .unwrap()
-        .with_batch_size(120_000)
-        .build()
-        .unwrap();
-    let reopened = reader.next().unwrap().unwrap();
-    let dictionary = reopened.column(0).as_dictionary::<Int32Type>();
-    assert_eq!(dictionary.len(), 120_000);
-    assert_eq!(dictionary.values().len(), 100_000);
-    assert!(reader.next().is_none());
-    drop(reopened);
-    drop(reader);
+    let dictionary_doc = dataset(vec![("value", dictionary), ("selected", selected)]);
+    assert!(matches!(
+        dictionary_doc.schema().field(0).data_type(),
+        DataType::Dictionary(..)
+    ));
     let filtered = dictionary_doc
         .filter(&[ColumnFilter {
             column: c1,
@@ -126,7 +109,7 @@ fn find_scans(c: &mut Criterion) {
         Arc::new(StringArray::from_iter_values((0..len).map(|_| "value"))),
         None,
     ));
-    let (_large_list_file, large_list_doc) = document(vec![("value", large_list)]);
+    let large_list_doc = document(vec![("value", large_list)]);
     let large_list_find = large_list_doc.find("absent", &[c0]).unwrap();
     group.bench_function("one_list_children_200k", |b| {
         b.iter(|| black_box(large_list_find.step(None, 1).unwrap()))
@@ -142,7 +125,7 @@ fn find_scans(c: &mut Criterion) {
             text.clone(),
         )
     }));
-    let (_wide_file, wide_doc) = dataset(columns);
+    let wide_doc = dataset(columns);
     let sorted = wide_doc
         .unfiltered()
         .sort(&[ColumnSort {

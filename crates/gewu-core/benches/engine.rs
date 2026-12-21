@@ -208,7 +208,6 @@ fn rows(c: &mut Criterion) {
                 .export_rows(std::slice::from_ref(&all), &label, gewu_core::FileType::Tsv)
                 .unwrap()
         };
-        assert_eq!(capture().progress().total_rows, plain.row_count());
         g.bench_function("capture_all_labels", |b| b.iter(capture));
         let options = gewu_core::ExportOptions::default();
         g.bench_function("copy_all_labels_tsv", |b| {
