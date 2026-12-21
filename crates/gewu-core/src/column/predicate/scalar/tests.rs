@@ -9,6 +9,12 @@ use arrow::{
 };
 
 use super::*;
+use crate::{column::predicate::range::compile_range, scalar::Bound};
+
+fn point<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
+    let bound = Bound::parse(array.data_type(), text)?;
+    compile_range(array, Some(&bound), Some(&bound))
+}
 
 fn matches(predicate: Predicate<'_>, len: usize) -> Vec<bool> {
     let mut matched = vec![false; len];
@@ -28,7 +34,7 @@ fn decimal_equality_and_ranges_keep_large_coefficients_exact() {
         .with_precision_and_scale(38, 0)
         .unwrap(),
     );
-    assert_eq!(matches(equals(&array, "9007199254740993").unwrap(), 4), [
+    assert_eq!(matches(point(&array, "9007199254740993").unwrap(), 4), [
         false, true, false, false
     ]);
     let lower = Bound::parse(array.data_type(), "9007199254740992.1").unwrap();
@@ -52,7 +58,7 @@ fn decimal_equality_and_ranges_keep_large_coefficients_exact() {
             .with_precision_and_scale(76, 0)
             .unwrap(),
     );
-    assert_eq!(matches(equals(&array, &n.to_string()).unwrap(), 2), [
+    assert_eq!(matches(point(&array, &n.to_string()).unwrap(), 2), [
         true, false
     ]);
     assert_eq!(
@@ -74,13 +80,13 @@ fn decimal_search_precision_differs_from_equality_and_respects_scale() {
     assert_eq!(matches(search(&array, "1.20").unwrap().unwrap(), 7), [
         false, true, false, false, false, false, false
     ]);
-    assert_eq!(matches(equals(&array, "1.2").unwrap(), 7), [
+    assert_eq!(matches(point(&array, "1.2").unwrap(), 7), [
         false, true, false, false, false, false, false
     ]);
     assert_eq!(matches(search(&array, "-1.2").unwrap().unwrap(), 7), [
         false, false, false, false, true, true, false
     ]);
-    assert_eq!(matches(equals(&array, "1.201").unwrap(), 7), [false; 7]);
+    assert_eq!(matches(point(&array, "1.201").unwrap(), 7), [false; 7]);
     let array: ArrayRef = Arc::new(
         Decimal128Array::from(vec![12, 13])
             .with_precision_and_scale(20, -2)
@@ -89,7 +95,7 @@ fn decimal_search_precision_differs_from_equality_and_respects_scale() {
     assert_eq!(matches(search(&array, "1.2e3").unwrap().unwrap(), 2), [
         true, false
     ]);
-    assert_eq!(matches(equals(&array, "1200").unwrap(), 2), [true, false]);
+    assert_eq!(matches(point(&array, "1200").unwrap(), 2), [true, false]);
 }
 
 #[test]
@@ -113,13 +119,13 @@ fn decimal_extreme_input_precision_and_magnitude_do_not_round_or_overflow() {
         ),
         [true; 3]
     );
-    assert_eq!(matches(equals(&array, "1.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000001").unwrap(), 3), [false; 3]);
+    assert_eq!(matches(point(&array, "1.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000001").unwrap(), 3), [false; 3]);
     assert_eq!(
         matches(search(&array, "0e-1000000").unwrap().unwrap(), 3),
         [false, true, false]
     );
     for input in ["NaN", "inf", "1e", "1.2.3", "--2", ""] {
-        assert!(equals(&array, input).is_err(), "{input}");
+        assert!(point(&array, input).is_err(), "{input}");
         assert!(search(&array, input).unwrap().is_none(), "{input}");
     }
 }
@@ -153,13 +159,13 @@ fn integer_ranges_are_exact_and_do_not_narrow_inputs_to_column_width() {
     );
     let array: ArrayRef = Arc::new(UInt64Array::from(vec![u64::MAX - 1, u64::MAX]));
     assert_eq!(
-        matches(equals(&array, "18446744073709551615").unwrap(), 2),
+        matches(point(&array, "18446744073709551615").unwrap(), 2),
         [false, true]
     );
 }
 
 #[test]
-fn native_floats_preserve_search_semantics_and_parse_equality_to_their_type() {
+fn float_search_expands_precision_while_selection_uses_the_stored_value() {
     let array: ArrayRef = Arc::new(Float32Array::from(vec![
         Some(1.2),
         Some(1.23),
@@ -169,9 +175,13 @@ fn native_floats_preserve_search_semantics_and_parse_equality_to_their_type() {
     assert_eq!(matches(search(&array, "1.2").unwrap().unwrap(), 4), [
         true, true, false, false
     ]);
-    assert_eq!(matches(equals(&array, "1.2").unwrap(), 4), [
-        true, false, false, false
-    ]);
+    assert_eq!(
+        matches(
+            exact(&array, &crate::ExactValue::at(&array, 0).unwrap()).unwrap(),
+            4
+        ),
+        [true, false, false, false]
+    );
     assert_eq!(matches(search(&array, "NaN").unwrap().unwrap(), 4), [
         false, false, true, false
     ]);
@@ -182,13 +192,12 @@ fn native_floats_preserve_search_semantics_and_parse_equality_to_their_type() {
     let lower = Bound::parse(array.data_type(), "9007199254740993").unwrap();
     let upper = Bound::parse(array.data_type(), "9007199254740992").unwrap();
     assert!(compile_range(&array, Some(&lower), Some(&upper)).is_err());
-    assert_eq!(matches(equals(&array, "1e100").unwrap(), 4), [false; 4]);
+    assert_eq!(matches(point(&array, "1e100").unwrap(), 4), [false; 4]);
     let array: ArrayRef = Arc::new(Float64Array::from(vec![f64::INFINITY, f64::NEG_INFINITY]));
     assert_eq!(matches(search(&array, "+inf").unwrap().unwrap(), 2), [
         true, false
     ]);
     assert!(search(&array, "1e999").unwrap().is_none());
-    assert_eq!(matches(equals(&array, "1e999").unwrap(), 2), [false, false]);
     let array: ArrayRef = Arc::new(Float64Array::from(vec![
         9_007_199_254_740_992.0,
         9_007_199_254_740_994.0,
@@ -231,7 +240,7 @@ fn axis_projection_is_approximate_and_does_not_limit_exact_filters() {
             .unwrap()
             .axis_value()
     );
-    assert_eq!(matches(equals(&array, "9007199254740993").unwrap(), 2), [
+    assert_eq!(matches(point(&array, "9007199254740993").unwrap(), 2), [
         false, true
     ]);
     assert_eq!(
@@ -318,7 +327,7 @@ fn temporal_axes_and_exact_filters_share_units_without_float_roundtrips() {
             array.data_type()
         );
         assert_eq!(
-            matches(equals(&array, text).unwrap(), 1),
+            matches(point(&array, text).unwrap(), 1),
             [true],
             "{}",
             array.data_type()
@@ -333,7 +342,7 @@ fn temporal_axes_and_exact_filters_share_units_without_float_roundtrips() {
         Bound::parse(array.data_type(), text).unwrap().axis_value(),
         9_007_199_254_740_992.0
     );
-    assert_eq!(matches(equals(&array, text).unwrap(), 2), [false, true]);
+    assert_eq!(matches(point(&array, text).unwrap(), 2), [false, true]);
     let lower = Bound::parse(array.data_type(), "1970-04-16").unwrap();
     let upper = Bound::parse(array.data_type(), "1970-04-15").unwrap();
     assert!(compile_range(&array, Some(&lower), Some(&upper)).is_err());
@@ -348,10 +357,10 @@ fn invalid_global_search_skips_scalar_columns_but_explicit_filters_fail() {
         Arc::new(Date32Array::from(vec![1])),
     ] {
         assert!(search(&array, "cat").unwrap().is_none());
-        assert!(equals(&array, "cat").is_err());
+        assert!(Bound::parse(array.data_type(), "cat").is_err());
     }
     let array: ArrayRef = Arc::new(BooleanArray::from(vec![Some(true), Some(false), None]));
-    assert_eq!(matches(equals(&array, " TRUE ").unwrap(), 3), [
+    assert_eq!(matches(search(&array, " TRUE ").unwrap().unwrap(), 3), [
         true, false, false
     ]);
 }

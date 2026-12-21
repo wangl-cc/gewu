@@ -5,12 +5,9 @@ use arrow::{
     datatypes::{DataType, Float16Type, Float32Type, Float64Type},
 };
 
-use crate::{
-    column::predicate::Result,
-    execution::{
-        predicate::{Predicate, collect_bits, with_nulls},
-        selection::RowSelection,
-    },
+use crate::execution::{
+    predicate::{Predicate, collect_bits, with_nulls},
+    selection::RowSelection,
 };
 
 /// Parse at the column's resolution before widening for comparison. In
@@ -125,22 +122,6 @@ pub(super) fn nan(array: &ArrayRef) -> Predicate<'_> {
         DataType::Float64 => native!(Float64Type),
         _ => unreachable!("float dispatch"),
     }
-}
-
-pub(super) fn equals<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
-    let target =
-        native(array.data_type(), text).ok_or_else(|| crate::FilterError::InvalidValue {
-            value: text.into(),
-            expected: array.data_type().clone(),
-            reason: crate::ValueParseError::InvalidSyntax,
-        })?;
-    if target.is_infinite() && !explicit_infinity(text) {
-        return Ok(Predicate::empty());
-    }
-    if target.is_nan() {
-        return Ok(nan(array));
-    }
-    Ok(bound_range(array, target, target))
 }
 
 #[cfg(test)]

@@ -105,6 +105,8 @@ pub enum TextMatch {
 }
 
 impl Filter {
+    /// Match selected values in their original logical type. Use [Self::range]
+    /// for numeric or temporal text entered by the user.
     pub fn exact(values: Vec<ExactValue>, exclude: bool, include_nulls: bool) -> Self {
         Self::Condition {
             condition: FilterCondition::Exact { values, exclude },

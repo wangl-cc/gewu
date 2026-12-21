@@ -31,12 +31,6 @@ pub enum ColumnOperation {
 
 #[derive(Debug, Error)]
 pub enum FilterError {
-    #[error("cannot read {value:?} as {expected}: {reason:?}")]
-    InvalidValue {
-        value: String,
-        expected: DataType,
-        reason: ValueParseError,
-    },
     #[error("minimum {min:?} must not exceed maximum {max:?}")]
     ReversedRange { min: String, max: String },
     #[error("cannot compile text filter: {source}")]

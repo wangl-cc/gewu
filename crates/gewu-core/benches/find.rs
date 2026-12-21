@@ -11,7 +11,7 @@ use arrow::{
     datatypes::{DataType, Field, Int32Type},
 };
 use criterion::{Criterion, criterion_group, criterion_main};
-use gewu_core::{ColumnFilter, ColumnId, ColumnSort, Filter, ViewRow};
+use gewu_core::{ColumnId, ColumnSort, ViewRow};
 use parquet::arrow::ArrowWriter;
 
 fn dataset(columns: Vec<(&str, ArrayRef)>) -> Arc<gewu_core::Dataset> {
@@ -90,10 +90,12 @@ fn find_scans(c: &mut Criterion) {
         DataType::Dictionary(..)
     ));
     let filtered = dictionary_doc
-        .filter(&[ColumnFilter {
-            column: c1,
-            filter: Filter::exact(vec!["true".into()], false, false),
-        }])
+        .filter(&[dictionary_doc
+            .unfiltered()
+            .unsorted()
+            .exact_filter_for_cell(c1, ViewRow(100_000))
+            .unwrap()
+            .unwrap()])
         .unwrap()
         .unsorted();
     assert_eq!(filtered.row_count(), 20_000);

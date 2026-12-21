@@ -228,11 +228,6 @@ fn bound_message(error: &BoundError) -> String {
 
 fn filter_message(error: &FilterError) -> String {
     match error {
-        FilterError::InvalidValue {
-            value,
-            expected,
-            reason,
-        } => invalid_value(value, expected, *reason),
         FilterError::ReversedRange { min, max } => {
             format!("The minimum {min} is greater than the maximum {max}.")
         }

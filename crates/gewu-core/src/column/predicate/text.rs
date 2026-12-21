@@ -23,13 +23,11 @@ pub(super) fn selected_values<'a>(
 ) -> Result<Predicate<'a>> {
     let selected: RapidHashSet<Arc<str>> = values
         .iter()
-        .map(|v| {
-            let crate::column::exact::Value::Text(text) = &v.0 else {
-                unreachable!("exact values are checked against the text column")
-            };
-            text.clone()
+        .map(|value| match &value.0 {
+            crate::column::exact::Value::Text(text) => Ok(text.clone()),
+            _ => Err(value.type_mismatch(array.data_type())),
         })
-        .collect();
+        .collect::<Result<_>>()?;
     strings(array, FilterKind::Exact, move |value| {
         selected.contains(value)
     })

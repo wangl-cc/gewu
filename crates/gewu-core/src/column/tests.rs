@@ -87,6 +87,8 @@ fn unsupported_children_are_rejected_at_loading() {
 #[test]
 fn typed_membership_validates_every_input_and_empty_lists_match_nothing() {
     let array: ArrayRef = Arc::new(Int32Array::from(vec![Some(1), None, Some(2)]));
+    let number = ExactValue::at(&array, 2).unwrap();
+    let text: ArrayRef = Arc::new(StringArray::from(vec!["001"]));
     let column = col(array);
     let test = column
         .compile_filter(&Filter::exact(Vec::new(), false, false))
@@ -96,13 +98,11 @@ fn typed_membership_validates_every_input_and_empty_lists_match_nothing() {
     assert_eq!(hits, [false; 3]);
     assert!(matches!(
         column.compile_filter(&Filter::exact(
-            vec!["1".into(), "invalid".into()],
+            vec![number, ExactValue::at(&text, 0).unwrap()],
             false,
             false
         )),
-        Err(crate::FilterError::Bound(
-            crate::BoundError::InvalidValue { .. }
-        ))
+        Err(crate::FilterError::ValueTypeMismatch { .. })
     ));
 
     let array: ArrayRef = Arc::new(
@@ -429,9 +429,10 @@ fn dictionary_search_and_filter_keep_typed_values_and_key_offsets() {
         .unwrap(),
     );
     assert_eq!(matches(&array, "2", 1..4), [true, false, true]);
+    let selected = ExactValue::at(&array, 1).unwrap();
     let column = col(array);
     let test = column
-        .compile_filter(&Filter::exact(vec!["2".into()], false, false))
+        .compile_filter(&Filter::exact(vec![selected], false, false))
         .unwrap();
     let mut first = [false; 2];
     let mut second = [false; 2];

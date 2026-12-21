@@ -28,10 +28,12 @@ fn leaves(array: &ArrayRef) -> Vec<(String, Predicate<'_>)> {
         }
     }
     if range::supports(data_type) || *data_type == DataType::Boolean {
-        for value in ["7", "NaN", "2.5", "true", "inf"] {
-            if let Ok(p) = scalar::equals(array, value) {
-                leaves.push((format!("equals {value}"), p));
-            }
+        for row in [0, 1, 7] {
+            let value = crate::ExactValue::at(array, row).unwrap();
+            leaves.push((
+                format!("exact {value:?}"),
+                scalar::exact(array, &value).unwrap(),
+            ));
         }
     }
     if supports_text_match(data_type) {

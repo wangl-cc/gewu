@@ -3,9 +3,8 @@ use std::sync::Arc;
 use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, StringArray};
 
 use crate::{
-    CellMatch, ColumnFilter, ColumnHighlight, ColumnId, ColumnSort, Error, Filter, FindCounts,
-    FindError, FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
-    dataset::fixture::from_columns,
+    CellMatch, ColumnHighlight, ColumnId, ColumnSort, Error, FindCounts, FindError, FindStep,
+    MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow, dataset::fixture::from_columns,
 };
 
 fn document(columns: Vec<(&str, ArrayRef)>) -> Arc<OrderedView> {
@@ -134,10 +133,12 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         ColumnId::from_raw(2),
     );
     let view = doc
-        .filter(&[ColumnFilter {
-            column: c2,
-            filter: Filter::exact(vec!["true".into()], false, false),
-        }])
+        .filter(&[doc
+            .unfiltered()
+            .unsorted()
+            .exact_filter_for_cell(c2, ViewRow(0))
+            .unwrap()
+            .unwrap()])
         .unwrap()
         .sort(&[ColumnSort {
             column: c0,

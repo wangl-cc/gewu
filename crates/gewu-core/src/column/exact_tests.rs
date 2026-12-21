@@ -6,7 +6,7 @@ use super::*;
 use crate::{Filter, column::Column};
 
 #[test]
-fn native_selections_and_their_literals_distinguish_adjacent_values() {
+fn native_selections_distinguish_adjacent_values() {
     let arrays: Vec<ArrayRef> = vec![
         Arc::new(Float16Array::from(vec![
             half::f16::ONE,
@@ -52,16 +52,13 @@ fn native_selections_and_their_literals_distinguish_adjacent_values() {
         let column = Column::new("value", array.clone()).unwrap();
         for row in 0..2 {
             let selected = ExactValue::at(&array, row).unwrap();
-            let literal = ExactValue::from(selected.literal().into_owned());
-            for value in [selected, literal] {
-                let filter = Filter::exact(vec![value], false, false);
-                let mut matched = [false; 2];
-                column
-                    .compile_filter(&filter)
-                    .unwrap()
-                    .evaluate(0..2, &mut matched);
-                assert_eq!(matched, [row == 0, row == 1], "{:?}", array.data_type());
-            }
+            let filter = Filter::exact(vec![selected], false, false);
+            let mut matched = [false; 2];
+            column
+                .compile_filter(&filter)
+                .unwrap()
+                .evaluate(0..2, &mut matched);
+            assert_eq!(matched, [row == 0, row == 1], "{:?}", array.data_type());
         }
     }
 }

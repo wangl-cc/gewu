@@ -325,7 +325,7 @@ fn empty_results_keep_headers_and_parquet_schema() {
     let doc = doc
         .filter(&[ColumnFilter {
             column: c0,
-            filter: Filter::exact(vec!["-1".into()], false, false),
+            filter: Filter::range(None, Some("-1".into()), false),
         }])
         .unwrap()
         .unsorted();

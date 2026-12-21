@@ -32,7 +32,7 @@ pub(crate) fn supports_text_match(data_type: &DataType) -> bool {
     )
 }
 
-/// Equality parses scalar values or compares text; dictionaries follow values.
+/// Exact selections compare logical values, including dictionary entries.
 pub(crate) fn supports_equals(data_type: &DataType) -> bool {
     let data_type = types::value_type(data_type);
     range::supports(data_type)
@@ -130,13 +130,7 @@ fn compile_condition<'a>(
             range::compile_range(array, min.as_ref(), max.as_ref())?.into()
         }
         FilterCondition::Exact { values, exclude } if supports_equals(array.data_type()) => {
-            for value in values {
-                value.check_type(array.data_type())?;
-            }
-            let selector: Selector<'a> = if matches!(
-                types::value_type(array.data_type()),
-                DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View
-            ) {
+            let selector: Selector<'a> = if supports_text_match(array.data_type()) {
                 text::selected_values(array, values)?.into()
             } else {
                 Selector::any_of(
