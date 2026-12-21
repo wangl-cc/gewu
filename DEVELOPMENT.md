@@ -38,7 +38,7 @@ done
 
 After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and capture tool.
 
-Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
+Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. Among Markdown files, only the [shortcut reference](docs/spec/shortcuts.md) triggers Rust CI because the keymap tests embed it. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
 
 ## Visual review
 

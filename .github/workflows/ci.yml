@@ -3,8 +3,22 @@ name: CI
 on:
   push:
     branches: [main]
+    paths: [
+      'crates/**', 'tools/**', '!crates/**/*.md', '!tools/**/*.md',
+      'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*',
+      'assets/icons/**', 'assets/windows/**', 'docs/spec/shortcuts.md',
+      'clippy.toml', 'rustfmt.toml', 'deny.toml',
+      '.github/linux-packages.txt', '.github/workflows/ci.yml'
+    ]
   pull_request:
     branches: [main]
+    paths: [
+      'crates/**', 'tools/**', '!crates/**/*.md', '!tools/**/*.md',
+      'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain*',
+      'assets/icons/**', 'assets/windows/**', 'docs/spec/shortcuts.md',
+      'clippy.toml', 'rustfmt.toml', 'deny.toml',
+      '.github/linux-packages.txt', '.github/workflows/ci.yml'
+    ]
 
 permissions:
   contents: read
@@ -24,44 +38,8 @@ defaults:
     shell: bash
 
 jobs:
-  changes:
-    name: Detect code changes
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      code: ${{ steps.filter.outputs.code }}
-    steps:
-      - uses: actions/checkout@v7
-        if: github.event_name == 'push'
-      - uses: dorny/paths-filter@v4
-        id: filter
-        with:
-          predicate-quantifier: some-with-excludes
-          filters: |
-            code:
-              - 'crates/**'
-              - 'tools/**'
-              - '!crates/**/*.md'
-              - '!tools/**/*.md'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - '.cargo/**'
-              - 'rust-toolchain*'
-              - 'assets/icons/**'
-              - 'assets/windows/**'
-              - 'docs/spec/shortcuts.md' # Embedded in the keymap tests.
-              - 'clippy.toml'
-              - 'rustfmt.toml'
-              - 'deny.toml'
-              - '.github/linux-packages.txt'
-              - '.github/workflows/ci.yml'
-
   format:
     name: Lint (format)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,8 +48,6 @@ jobs:
 
   deny:
     name: Lint (cargo deny)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -82,8 +58,6 @@ jobs:
 
   codecs:
     name: Test (Core codecs)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -97,8 +71,6 @@ jobs:
 
   gpui-pre:
     name: GPUI Pre
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -112,8 +84,6 @@ jobs:
 
   build:
     name: Build and Test (${{ matrix.runner }})
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
