@@ -39,7 +39,7 @@ fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
     let first = lo.log10().ceil();
     let last = hi.log10().floor();
     if first >= last {
-        return vec![lo, hi];
+        return ticks_within_two_decades(lo, hi, count);
     }
     let n = count.min((last - first) as usize + 1);
     let ticks = (0..n)
@@ -51,6 +51,24 @@ fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
     } else {
         ticks
     }
+}
+
+/// At most one power of ten falls in the domain, too few to read a scale from. Use the
+/// multiples 1, 2 and 5 of each power, or even decimal steps when those are also too few.
+fn ticks_within_two_decades(lo: f64, hi: f64, count: usize) -> Vec<f64> {
+    let multiples: Vec<_> = (lo.log10().floor() as i32..=hi.log10().floor() as i32)
+        .flat_map(|power| [1., 2., 5.].map(|multiple| multiple * 10f64.powi(power)))
+        .filter(|v| (lo..=hi).contains(v))
+        .collect();
+    if multiples.len() > 2 {
+        let every = multiples.len().div_ceil(count);
+        return multiples.into_iter().step_by(every).collect();
+    }
+    (2..=count)
+        .rev()
+        .map(|count| numeric_ticks(lo, hi, count, false))
+        .find(|ticks| ticks.len() <= count)
+        .unwrap_or_else(|| vec![lo, hi])
 }
 
 fn log_tick_label(v: f64) -> String {
@@ -223,9 +241,9 @@ impl Axis {
             });
             utc_pattern(same_day, same_year, spacing)
         });
-        // Three or more log ticks are powers of ten. A narrow log range instead
-        // uses its endpoints, which may require the same precision as linear ticks.
-        let decades = scale == AxisScale::Log10 && ticks.len() > 2;
+        // Powers of ten need no more digits however far apart they are. The ticks of a
+        // narrow log range may require the same precision as linear ticks.
+        let decades = scale == AxisScale::Log10 && hi / lo >= 100.;
         for v in ticks {
             let digits = tick_digits(v, spacing);
             let label = if rows {

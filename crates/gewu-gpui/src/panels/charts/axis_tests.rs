@@ -162,25 +162,18 @@ fn log_ticks_stay_in_original_units_and_row_labels_respect_the_base() {
 }
 
 #[test]
-fn log_ticks_format_ordinary_magnitudes_without_scientific_notation() {
-    let ordinary = Axis::for_points(
-        &[10.2, 19.2],
-        |i| ["10.2", "19.2"][i].to_owned(),
-        NumericDomain::Number,
-        AxisScale::Log10,
-        false,
-        4,
-    )
-    .unwrap();
-    assert_eq!(
-        ordinary
-            .ticks
-            .iter()
-            .map(|t| t.label.text(0))
-            .collect::<Vec<_>>(),
-        ["10.2", "19.2"]
-    );
+fn log_ticks_within_two_decades_are_round_values() {
+    let labels = |lo, hi| tick_labels([lo, hi], NumericDomain::Number, AxisScale::Log10);
+    assert_eq!(labels(10.2, 19.2), ["12", "14", "16", "18"]);
+    assert_eq!(labels(2., 3.), ["2", "2.5", "3"]);
+    assert_eq!(labels(3., 60.), ["5", "10", "20", "50"]);
+    assert_eq!(labels(1.1, 99.), ["2", "10", "50"]);
+    assert_eq!(labels(0.03, 0.6), ["0.05", "0.1", "0.2", "0.5"]);
+    assert_eq!(labels(10010., 10013.), ["10010", "10011", "10012", "10013"]);
+}
 
+#[test]
+fn log_ticks_format_ordinary_magnitudes_without_scientific_notation() {
     let decades = Axis::for_points(
         &[1., 1000.],
         |i| ["1", "1000"][i].to_owned(),
