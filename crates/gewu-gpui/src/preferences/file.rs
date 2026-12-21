@@ -2,9 +2,14 @@
 //! the defaults.
 use std::path::Path;
 
+use gewu_core::{FileType, ParquetCompression};
+use gpui_kit::base::ThemeAppearance;
 use serde::{Deserialize, Serialize};
 
-use super::*;
+use super::{
+    HighContrast, MAX_FONT_SIZE, MAX_STATISTICS_DIGITS, MIN_FONT_SIZE, MIN_STATISTICS_DIGITS,
+    ROW_HEIGHTS, Theme,
+};
 use crate::platform::storage::{StorageError, read_json, update_json_at};
 
 const FORMATS: &[(&str, FileType)] = &[
@@ -27,100 +32,114 @@ const CODECS: &[(&str, ParquetCompression)] = &[
     ("uncompressed", ParquetCompression::Uncompressed),
 ];
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct SettingsFile {
-    light_theme: Option<String>,
-    dark_theme: Option<String>,
-    high_contrast: Option<String>,
-    font_size: Option<f32>,
-    row_height: Option<f32>,
-    show_row_numbers: Option<bool>,
-    row_number_base: Option<u64>,
-    copy_includes_headers: Option<bool>,
-    statistics_digits: Option<usize>,
-    remember_export_format: Option<bool>,
-    last_export_format: Option<String>,
-    parquet_compression: Option<String>,
-    show_inspector: Option<bool>,
-    skip_hide_warning: Option<bool>,
-    automatic_update_checks: Option<bool>,
-    automatic_update_download: Option<bool>,
-    #[serde(flatten)]
-    extra: serde_json::Map<String, serde_json::Value>,
+fn themes(choices: &[&'static Theme]) -> impl Iterator<Item = (&'static str, &'static Theme)> {
+    choices.iter().map(|&theme| (theme.id, theme))
 }
 
-fn decode_choice<T: Copy>(value: Option<&str>, items: &[(&str, T)], fallback: T) -> T {
-    value
-        .and_then(|name| items.iter().find(|(label, _)| *label == name))
-        .map_or(fallback, |(_, item)| *item)
+// Declare each preference once. Named choices persist their stable IDs.
+// Edit only changed fields so unrelated unknown or out-of-range values survive.
+macro_rules! preferences {
+    (
+        values { $($field:ident: $ty:ty = $default:expr,)* }
+        choices { $($choice:ident: $kind:ty = $fallback:expr => $items:expr,)* }
+    ) => {
+        #[derive(Clone, Copy, PartialEq)]
+        pub(crate) struct Preferences {
+            $(pub $field: $ty,)*
+            $(pub $choice: $kind,)*
+        }
+
+        impl Default for Preferences {
+            fn default() -> Self {
+                Self {
+                    $($field: $default,)*
+                    $($choice: $fallback,)*
+                }
+            }
+        }
+
+        #[derive(Default, Serialize, Deserialize)]
+        #[serde(default)]
+        struct SettingsFile {
+            $($field: Option<$ty>,)*
+            $($choice: Option<String>,)*
+            #[serde(flatten)]
+            extra: serde_json::Map<String, serde_json::Value>,
+        }
+
+        impl SettingsFile {
+            fn decode(&self) -> Preferences {
+                let defaults = Preferences::default();
+                Preferences {
+                    $($field: self.$field.unwrap_or(defaults.$field),)*
+                    $($choice: $items
+                        .find(|(id, _)| Some(*id) == self.$choice.as_deref())
+                        .map_or(defaults.$choice, |(_, value)| value),)*
+                }.validated()
+            }
+
+            fn apply_changes(&mut self, before: Preferences, after: Preferences) {
+                $(if before.$field != after.$field {
+                    self.$field = Some(after.$field);
+                })*
+                $(if before.$choice != after.$choice {
+                    self.$choice = $items
+                        .find(|(_, value)| *value == after.$choice)
+                        .map(|(id, _)| id.to_owned());
+                })*
+            }
+        }
+    };
 }
 
-fn encode_choice<T: PartialEq>(value: T, items: &[(&str, T)]) -> Option<String> {
-    items
-        .iter()
-        .find(|(_, item)| *item == value)
-        .map(|(label, _)| (*label).to_owned())
+preferences! {
+    values {
+        font_size: f32 = crate::theme::metrics::TEXT_BODY.as_f32(),
+        row_height: f32 = 28.,
+        show_row_numbers: bool = true,
+        row_number_base: u64 = 1,
+        copy_includes_headers: bool = true,
+        statistics_digits: usize = 5,
+        remember_export_format: bool = true,
+        // New documents start with this value, then track visibility independently.
+        show_inspector: bool = true,
+        skip_hide_warning: bool = false,
+        automatic_update_checks: bool = false,
+        automatic_update_download: bool = false,
+    }
+    choices {
+        light_theme: &'static Theme = Theme::default_for(ThemeAppearance::Light) => themes(Theme::LIGHT),
+        dark_theme: &'static Theme = Theme::default_for(ThemeAppearance::Dark) => themes(Theme::DARK),
+        high_contrast: HighContrast = HighContrast::System => CONTRAST.iter().copied(),
+        last_export_format: FileType = FileType::Parquet => FORMATS.iter().copied(),
+        parquet_compression: ParquetCompression = ParquetCompression::Zstd => CODECS.iter().copied(),
+    }
 }
 
-fn decode_theme(
-    value: Option<&str>,
-    choices: &[&'static Theme],
-    fallback: &'static Theme,
-) -> &'static Theme {
-    value
-        .and_then(|id| choices.iter().copied().find(|theme| theme.id == id))
-        .unwrap_or(fallback)
+impl Preferences {
+    fn validated(mut self) -> Self {
+        self.font_size = if self.font_size.is_finite() {
+            self.font_size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)
+        } else {
+            Self::default().font_size
+        };
+        if !ROW_HEIGHTS.contains(&self.row_height) {
+            self.row_height = Self::default().row_height;
+        }
+        self.row_number_base = self.row_number_base.min(1);
+        self.statistics_digits = self
+            .statistics_digits
+            .clamp(MIN_STATISTICS_DIGITS, MAX_STATISTICS_DIGITS);
+        self
+    }
 }
 
 pub(super) fn load_from(path: &Path) -> Preferences {
-    decode(&read_json(path).ok().flatten().unwrap_or_default())
-}
-
-fn decode(file: &SettingsFile) -> Preferences {
-    let d = Preferences::default();
-    Preferences {
-        light_theme: decode_theme(file.light_theme.as_deref(), Theme::LIGHT, d.light_theme),
-        dark_theme: decode_theme(file.dark_theme.as_deref(), Theme::DARK, d.dark_theme),
-        high_contrast: decode_choice(file.high_contrast.as_deref(), CONTRAST, d.high_contrast),
-        font_size: file
-            .font_size
-            .filter(|v| v.is_finite())
-            .map_or(d.font_size, |v| v.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE)),
-        row_height: file
-            .row_height
-            .filter(|v| ROW_HEIGHTS.contains(v))
-            .unwrap_or(d.row_height),
-        show_row_numbers: file.show_row_numbers.unwrap_or(d.show_row_numbers),
-        row_number_base: file.row_number_base.map_or(d.row_number_base, |v| v.min(1)),
-        copy_includes_headers: file
-            .copy_includes_headers
-            .unwrap_or(d.copy_includes_headers),
-        statistics_digits: file.statistics_digits.map_or(d.statistics_digits, |v| {
-            v.clamp(MIN_STATISTICS_DIGITS, MAX_STATISTICS_DIGITS)
-        }),
-        remember_export_format: file
-            .remember_export_format
-            .unwrap_or(d.remember_export_format),
-        last_export_format: decode_choice(
-            file.last_export_format.as_deref(),
-            FORMATS,
-            d.last_export_format,
-        ),
-        parquet_compression: decode_choice(
-            file.parquet_compression.as_deref(),
-            CODECS,
-            d.parquet_compression,
-        ),
-        show_inspector: file.show_inspector.unwrap_or(d.show_inspector),
-        skip_hide_warning: file.skip_hide_warning.unwrap_or(d.skip_hide_warning),
-        automatic_update_checks: file
-            .automatic_update_checks
-            .unwrap_or(d.automatic_update_checks),
-        automatic_update_download: file
-            .automatic_update_download
-            .unwrap_or(d.automatic_update_download),
-    }
+    read_json::<SettingsFile>(path)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .decode()
 }
 
 pub(super) fn update_at(
@@ -129,55 +148,13 @@ pub(super) fn update_at(
 ) -> Result<Preferences, StorageError> {
     let file = update_json_at(path, |path| {
         let mut file: SettingsFile = read_json(path)?.unwrap_or_default();
-        let before = decode(&file);
+        let before = file.decode();
         let mut after = before;
         edit(&mut after);
         file.apply_changes(before, after);
         Ok(file)
     })?;
-    Ok(decode(&file))
-}
-
-impl SettingsFile {
-    // Preserve the original representation of unrelated settings, even when
-    // decoding used a fallback for an unknown theme or an out-of-range number.
-    fn apply_changes(&mut self, before: Preferences, after: Preferences) {
-        macro_rules! copy_changed {
-            ($($field:ident),+ $(,)?) => {
-                $(if before.$field != after.$field {
-                    self.$field = Some(after.$field);
-                })+
-            };
-        }
-        copy_changed!(
-            font_size,
-            row_height,
-            show_row_numbers,
-            row_number_base,
-            copy_includes_headers,
-            statistics_digits,
-            remember_export_format,
-            show_inspector,
-            skip_hide_warning,
-            automatic_update_checks,
-            automatic_update_download,
-        );
-        if before.light_theme != after.light_theme {
-            self.light_theme = Some(after.light_theme.id.to_owned());
-        }
-        if before.dark_theme != after.dark_theme {
-            self.dark_theme = Some(after.dark_theme.id.to_owned());
-        }
-        if before.high_contrast != after.high_contrast {
-            self.high_contrast = encode_choice(after.high_contrast, CONTRAST);
-        }
-        if before.last_export_format != after.last_export_format {
-            self.last_export_format = encode_choice(after.last_export_format, FORMATS);
-        }
-        if before.parquet_compression != after.parquet_compression {
-            self.parquet_compression = encode_choice(after.parquet_compression, CODECS);
-        }
-    }
+    Ok(file.decode())
 }
 
 #[cfg(test)]

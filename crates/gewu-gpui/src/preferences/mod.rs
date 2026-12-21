@@ -1,10 +1,10 @@
 //! Application-wide display, export, and update preferences.
-use gewu_core::{FileType, ParquetCompression};
-use gpui_kit::{base::ThemeAppearance, *};
+use gpui_kit::*;
 
 use crate::theme::Theme;
 
 mod file;
+pub(crate) use file::Preferences;
 mod window;
 pub(crate) use window::open;
 
@@ -28,51 +28,6 @@ impl HighContrast {
             Self::System => system,
             Self::Off => false,
             Self::On => true,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Preferences {
-    pub light_theme: &'static Theme,
-    pub dark_theme: &'static Theme,
-    pub high_contrast: HighContrast,
-    pub font_size: f32,
-    pub row_height: f32,
-    pub show_row_numbers: bool,
-    pub row_number_base: u64,
-    pub copy_includes_headers: bool,
-    pub statistics_digits: usize,
-    pub remember_export_format: bool,
-    pub last_export_format: FileType,
-    pub parquet_compression: ParquetCompression,
-    /// Whether a newly opened document shows its Inspector. Each document keeps its own
-    /// visibility afterwards; toggling it there also changes this default.
-    pub show_inspector: bool,
-    pub skip_hide_warning: bool,
-    pub automatic_update_checks: bool,
-    pub automatic_update_download: bool,
-}
-
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            light_theme: Theme::default_for(ThemeAppearance::Light),
-            dark_theme: Theme::default_for(ThemeAppearance::Dark),
-            high_contrast: HighContrast::System,
-            font_size: crate::theme::metrics::TEXT_BODY.as_f32(),
-            row_height: 28.,
-            show_row_numbers: true,
-            row_number_base: 1,
-            copy_includes_headers: true,
-            statistics_digits: 5,
-            remember_export_format: true,
-            last_export_format: FileType::Parquet,
-            parquet_compression: ParquetCompression::Zstd,
-            show_inspector: true,
-            skip_hide_warning: false,
-            automatic_update_checks: false,
-            automatic_update_download: false,
         }
     }
 }

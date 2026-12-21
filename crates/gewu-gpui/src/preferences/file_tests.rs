@@ -96,7 +96,11 @@ fn row_height_must_be_one_of_the_settings_choices() {
 fn export_updates_preserve_unrelated_and_unknown_settings() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
-    fs::write(&path, br#"{"unknown":42}"#).unwrap();
+    fs::write(
+        &path,
+        br#"{"unknown":42,"dark_theme":"future","row_height":31}"#,
+    )
+    .unwrap();
     update_at(&path, |p| p.font_size = 16.).unwrap();
     let committed = update_at(&path, |p| p.last_export_format = FileType::Csv).unwrap();
     assert_eq!(committed.font_size, 16.);
@@ -104,6 +108,8 @@ fn export_updates_preserve_unrelated_and_unknown_settings() {
     assert!(load_from(&path) == committed);
     let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(saved["unknown"], 42);
+    assert_eq!(saved["dark_theme"], "future");
+    assert_eq!(saved["row_height"], 31.);
 }
 
 #[test]
