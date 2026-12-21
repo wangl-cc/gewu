@@ -1,12 +1,14 @@
 # Distribution and updates
 
-[Release](../../.github/workflows/release.yml) builds macOS ZIPs, a portable Windows ZIP and Linux tarballs. GitHub Releases stores versioned packages and signed records. A dedicated [Cloudflare Worker](../../distribution/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json` as static assets. Clients only fetch their own channel and the selected package.
+The [Release workflow](../../.github/workflows/release.yml) builds and verifies all five native packages. GitHub Releases hosts the packages and signed records. A [Cloudflare Worker](../../distribution/wrangler.toml) serves `install.sh`, `stable.json` and `nightly.json`.
+
+- **Stable** — After CI passes on `main`, push a `vX.Y.Z` tag matching the workspace version at that commit.
+- **Scheduled Nightly** — At 02:17 UTC, publish new builds from the default branch under the `nightly` tag. A complete build for the same commit skips compilation.
+- **Manual Nightly** — Run Release for all five artifacts. Select `publish` on the default branch to update the public Nightly.
 
 ## Release identity
 
-The [release tool](../../scripts/release.py) reads the workspace version and the original Actions run creation time once for all five builds. Stable uses a matching `vX.Y.Z` tag. Nightly uses the fixed `nightly` prerelease tag and versioned assets such as `Gewu-v1.2.0-nightly-20261218021700-macos-arm64.zip`. The timestamp is UTC. Unix seconds from the same instant supply the build number. Reruns keep the same identity. Both version and build must advance within a channel.
-
-Every package embeds `GEWU_VERSION` without the leading `v`, `GEWU_BUILD`, `GEWU_CHANNEL` and `GEWU_COMMIT`. macOS uses the numeric base version and build in Info.plist. Windows retains the full version in its string resources. The internal `--gewu-build-info` probe and the native updater read the same [build identity](../../crates/gewu-build-info/src/lib.rs).
+The [release tool](../../scripts/release.py) uses the original workflow run's creation time for the build number (Unix seconds) and Nightly version suffix (UTC). Reruns keep the same identity. Both version and build must advance within a channel. Run a packaged binary with `--gewu-build-info` to inspect its [build identity](../../crates/gewu-build-info/src/lib.rs).
 
 ## First publication
 
@@ -26,25 +28,22 @@ macOS builds use ad-hoc signing by default. To sign Stable builds with Developer
 
 ## Installation
 
-The generated POSIX installer selects the platform and uses URLs and SHA-256 digests from verified records. Download [install.sh](https://gewu-updates.loongw.cc/install.sh), review it and run it with `sh install.sh` for Stable or `GEWU_CHANNEL=nightly sh install.sh` for Nightly. The [source template](../../distribution/install.sh.in) has no download locations until Release fills them in.
+See [Install and update](../../README.md#install-and-update) for user instructions. Release fills the [installer template](../../distribution/install.sh.in) with verified download URLs and SHA-256 digests. The script runs without privilege elevation.
 
-macOS installs Gewu.app in Applications or the user’s Applications directory. Linux installs the executable at `~/.local/bin/gewu` and puts the desktop entry, icon and licenses under `XDG_DATA_HOME` (default `~/.local/share`). Rerun the script to refresh desktop integration. On Windows, extract the portable ZIP and run Gewu.exe. None of these installers elevates privileges.
+On macOS the script uses Applications or the user’s Applications directory. On Linux it installs the launcher, icon and licenses under `XDG_DATA_HOME` (default `~/.local/share`). Rerun it to refresh desktop integration.
 
 ## Update transaction
 
-The [library](../../crates/gewu-update/src/lib.rs) verifies each selected record’s Ed25519 signature over the exact decoded payload bytes before reading the offer. The payload binds the version, build, commit, channel, OS, architecture, minimum OS where applicable, HTTPS URL, size and SHA-256 digest. The client rejects mismatched channels or targets and checks both version and build. Authentication does not guarantee that a server has offered the latest release.
+The [updater](../../crates/gewu-update/src/lib.rs) checks the Ed25519 signature on the exact payload bytes, then validates the channel, platform, minimum OS, version and build. A valid signature authenticates an offer but cannot prove it is the latest release.
 
-The shell schedules blocking work off the UI thread. It checks every 24 hours when enabled and retries transient network failures after one hour while running. Automatic downloads require a separate opt-in. Both manual and automatic downloads stop at the same confirmation window.
+When enabled, automatic checks run every 24 hours and retry transient network failures after one hour. [Downloads and installation](../spec/interface.md#updates) require separate user choices. Development builds disable updates.
 
-The [cache](../../crates/gewu-update/src/cache.rs) holds one download per channel and platform in the user's cache directory. Gewu publishes the signed feed and archive together after verifying the length and SHA-256 digest. On launch it authenticates the cached offer against the installed build and current keys, then checks the archive again. The window tracks the saved offer independently of the current check or download. A replacement becomes ready only after verification and cache publication. This allows offline installation. **Check Again** requests a fresh offer.
+The [cache](../../crates/gewu-update/src/cache.rs) holds one verified download per channel and platform. A new download replaces the previous one only after its length and digest match the signed record. On launch, Gewu rechecks cached updates against the installed build and current keys.
 
-Only **Install Update** starts installation. Gewu verifies a private copy against the offer the user confirmed before passing it to the platform installer. The installation must be writable and still refer to the executable captured at startup. A failed installation leaves the download available for another attempt. Unix removes the cached download after replacement. Windows retires it when the updated application next starts.
+Installation requires a writable destination that still identifies the original executable. Gewu verifies a private copy of the selected update before replacing the installation. A failed attempt keeps the download available for retry.
 
-- macOS stages and validates the bundle beside the installation and atomically exchanges directories.
-- Linux stages the executable on the destination filesystem and replaces it with a rename. Both Unix installers run the staged build probe before replacement.
-- Windows starts a temporary copy of the running executable, transfers the verified executable over a private pipe and waits for the application to exit before replacement. The UI reports the pending installation separately. Close other instances if the executable is locked.
-
-Local development builds leave the update service inactive.
+- macOS and Linux run the staged build probe, then atomically exchange app bundles or rename the executable on the same filesystem. Successful installation removes the cached download.
+- Windows waits for the app to exit before replacement and clears the download on the next launch. Close other instances if the executable is locked.
 
 ## Publication and recovery
 

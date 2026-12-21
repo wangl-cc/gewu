@@ -7,33 +7,21 @@
 
 <h1 align="center">gewu 格物</h1>
 
-<p align="center">A Rust table viewer for large datasets.</p>
+<p align="center">A native table viewer for macOS, Windows and Linux.</p>
 
-Open downloaded data, explore its values and distributions, and find the rows that matter before moving to Python for deeper analysis.
-
-## Features
-
-- Browse, sort, find and filter your data in a native desktop interface on macOS, Linux and Windows.
-- Keep a column's statistics and distribution in view while filtering other columns, or explore a sampled scatter plot.
-- Switch between XLSX worksheets in the same window.
-- Read Parquet, CSV, TSV and XLSX files, including nested Parquet data.
-- Copy selected rows or export filtered results. Browsing leaves the source file unchanged.
-
-## Get started on macOS
-
-Requires **macOS 15 or later**.
-
-1. Download the [latest stable release](https://github.com/wangl-cc/gewu/releases/latest). Choose `arm64` for Apple Silicon or `x86_64` for Intel.
-2. Unzip the download. You can keep **Gewu.app** in that folder or move it to **Applications**.
-3. Launch Gewu and choose a file, or use **File → Open…** (`⌘O`).
-
-Use **Gewu → Settings…** (`⌘,`) for display and copy preferences. Adjust histogram bins and scatter point limits beside their charts.
-
-For files without column headers, use **File → Import Options…**. Save the current results with **File → Export…** (`⇧⌘E`); the initial default is Parquet with Zstd compression. See [file formats](docs/spec/file-formats.md) for import and export details.
+Open Parquet, CSV, TSV or XLSX files to explore large tables. Sort and filter rows, find a value, or inspect a column with summary statistics, histograms and scatter plots. Copy a selection or export the filtered table without changing the source file.
 
 ## Install and update
 
-On macOS and Linux, download the [installer](https://gewu-updates.loongw.cc/install.sh) and review it before running it.
+Download [Stable](https://github.com/wangl-cc/gewu/releases/latest) or [Nightly](https://github.com/wangl-cc/gewu/releases/tag/nightly). If Nightly lists two builds, choose the version in the release title.
+
+| Platform | Installation |
+| --- | --- |
+| macOS 15+ | Choose `macos-arm64.zip` for Apple Silicon or `macos-x86_64.zip` for Intel. Extract **Gewu.app** and move it to Applications. macOS may block builds without notarization. |
+| Windows x64 | Extract `windows-x86_64.zip` to a writable folder. Run **Gewu.exe** and keep its name for updates. |
+| Linux | Extract `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` and run `gewu`. |
+
+On macOS and Linux you can also download and review the installer, then run it for Stable. For Nightly, use `GEWU_CHANNEL=nightly sh install.sh` in the last step.
 
 ```sh
 curl -fsSL https://gewu-updates.loongw.cc/install.sh -o install.sh
@@ -41,45 +29,25 @@ less install.sh
 sh install.sh
 ```
 
-The installer defaults to Stable. For Nightly, run `GEWU_CHANNEL=nightly sh install.sh` instead. On Linux, the installer puts `gewu` in `~/.local/bin` and adds a desktop launcher.
+On Linux the installer adds a desktop launcher and puts `gewu` in `~/.local/bin`.
 
-For manual installation, choose a package from the [stable releases](https://github.com/wangl-cc/gewu/releases/latest) or the [Nightly prerelease](https://github.com/wangl-cc/gewu/releases/tag/nightly). The Nightly page can include two builds. Match the version in the release title.
+Open **Gewu → Updates** on macOS or **File → Updates** elsewhere. Automatic checks and downloads are optional. [Updates](docs/spec/interface.md#updates) install only when you choose **Install Update**. On Windows, quit Gewu to finish.
 
-| Platform | Package |
-| --- | --- |
-| macOS 15 or later | Extract the `macos-arm64.zip` or `macos-x86_64.zip` package and move **Gewu.app** to Applications. Builds without Developer ID notarization may be blocked by macOS. |
-| Windows x64 | Extract the `windows-x86_64.zip` package to a writable folder and launch **Gewu.exe**. Keep the executable name when moving the folder. |
-| Linux | Extract the `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz` package and run `gewu`. |
+## Explore a table
 
-Gewu checks its own release channel. Open **Gewu → Updates** on macOS or **File → Updates** on Windows and Linux. Automatic checks and downloads are opt-in. Select **Download Update** to save an update manually. Only **Install Update** starts installation. On Windows, quit Gewu to finish installation. Reopen the application to use the new version.
-
-See the [installation and signing guide](docs/dev/app-updates.md) for details and the [development guide](DEVELOPMENT.md#build-and-run) for local builds.
-
-## Windows and Linux shortcuts
-
-Open files with **Ctrl+O** or drag them onto a document window. Use **File > Import Options** to change the header row and **Ctrl+Shift+E** to export. The filename extension selects the export format. In narrow windows, open **Menu** to reach the same commands.
+Open a file with **⌘O** on macOS or **Ctrl+O** elsewhere. Use **File → Import Options** for files without headers. Click a column header to sort, use [Find and filters](docs/spec/search-and-filter.md) to locate rows, and choose **File → Export** to save the visible result.
 
 ## File formats and limits
 
-Gewu decodes the opened table into memory, so the dataset size you can explore depends on available RAM. Compressed file size can be much smaller than the memory required; for XLSX, only the selected worksheet is loaded as a table.
+The decoded table must fit in memory. A compressed file can take much more RAM than its size on disk. For XLSX, Gewu loads one worksheet at a time.
 
-| Format | Read and export | Main considerations |
-| --- | --- | --- |
-| Parquet | Typed tables, including lists and structs. | Preferred for preserving types, nested values and nulls. |
-| CSV / TSV | Flat tables with inferred column types. | Types can change on import. Identifiers read as numbers lose leading zeros. Empty strings and nulls read as null. Nested values export as display text. |
-| XLSX | Read individual worksheets; export one worksheet. | Dates/times and high-precision numbers export as text. Nested values export as display text; workbook formatting and formulas are not preserved. |
+| Format | What to watch for |
+| --- | --- |
+| [Parquet](docs/spec/file-formats.md#parquet) | Preserves nested values, types and nulls. |
+| [CSV and TSV](docs/spec/file-formats.md#csv-and-tsv) | Type inference can remove leading zeros from numeric identifiers. Empty fields read as null. |
+| [XLSX](docs/spec/file-formats.md#xlsx) | Exports one sheet with up to 1,048,575 data rows. Formulas and formatting are lost. |
 
-See [format details](docs/spec/file-formats.md) for type inference, date handling and conversion rules.
-
-> [!IMPORTANT]
-> XLSX worksheets support up to **1,048,576 rows × 16,384 columns**. Gewu reserves one row for headers, allowing **1,048,575 data rows** per export.
-
-## Documentation
-
-- [Development](DEVELOPMENT.md) — build, run, test and package Gewu for each desktop.
-- [Data types](docs/spec/data-types.md) — values, precision and typed input.
-- [Find and filtering](docs/spec/search-and-filter.md) — typed cell navigation and filter conditions.
-- [File formats](docs/spec/file-formats.md) — reading, exporting and format limits.
+See the [interface guide](docs/spec/interface.md), [keyboard shortcuts](docs/spec/shortcuts.md) and [data types](docs/spec/data-types.md). To build or contribute, start with [Development](DEVELOPMENT.md).
 
 ## License
 

@@ -14,6 +14,39 @@
 //! The default features are `parquet`, `csv` (including TSV) and `xlsx`.
 //! [`FileType`] covers every format in all builds. Using a disabled codec
 //! returns [`FileError::FormatDisabled`].
+//!
+//! # Filter, sort and read a column
+//!
+//! With the `csv` feature, read a file with `name` and `score` headers and list
+//! people who scored at least five, highest score first.
+//!
+//! ```no_run
+//! use std::sync::Arc;
+//!
+//! use gewu_core::{ColumnFilter, ColumnSort, Dataset, Filter, ViewRow};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let data = Arc::new(Dataset::open("scores.csv")?);
+//! let score = data.column_id("score").ok_or("missing score column")?;
+//! let passing = data.filter(&[ColumnFilter {
+//!     column: score,
+//!     filter: Filter::range(Some("5".into()), None, false),
+//! }])?;
+//! let ranked = passing.sort(&[ColumnSort {
+//!     column: score,
+//!     descending: true,
+//! }])?;
+//! let mut names = ranked.reader(data.column_id("name").ok_or("missing name column")?)?;
+//! for row in 0..ranked.row_count() {
+//!     println!("{}", names.text(ViewRow(row))?.unwrap_or("(unnamed)"));
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Reuse the [`ColumnReader`] across rows. For a selection, use
+//! [`OrderedView::exact_filter_for_cell`] to preserve the original value
+//! even when its display text is rounded or truncated.
 
 mod col_view;
 mod column;

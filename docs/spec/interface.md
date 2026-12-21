@@ -4,9 +4,9 @@ This page describes how to operate the document window. See [Find and filtering]
 
 ## Workspace
 
-The table stays visible alongside the optional Inspector. On macOS, the title bar keeps the document name, Find and the Inspector toggle in one centered row, with the window controls reachable even at narrow widths. On Windows and Linux the title bar shows the document name. The toolbar adds File, Edit, View, Filter and Window beside Find and the Inspector toggle. These menus collapse into **Menu** at narrow widths. File includes Settings, Updates and Quit. On macOS, Updates appears in the Gewu menu.
+Use the toolbar to find values or show the Inspector beside the table. On macOS these controls share the title bar with the document name. On Windows and Linux, narrow windows group the menus under **Menu**. Open Settings, Updates or Quit from **File** on these platforms or **Gewu** on macOS.
 
-Windows uses system file dialogs. On Linux, Open and Export use the desktop file chooser portal. Cancelling the initial picker on either platform exits Gewu if no window is open. On Linux a failure to open the picker or first document window stays visible in a separate window. If that window also fails, Gewu writes the error to standard error and requests a system notification.
+On Windows and Linux, cancelling the initial file picker exits Gewu if no window is open. Linux uses the desktop file chooser portal for Open and Export. If the picker or first window fails to open, look for an error window, desktop notification or terminal message.
 
 Get Info and the open error screen offer **Show in Finder** on macOS and **Show in File Manager** elsewhere. File > Open Recent lists successful opens, newest first. If saving fails, Gewu reports the error and retains the saved list. Clear Menu leaves the list empty across restarts until another document opens. On macOS it also clears the app’s system recents, including Dock entries. Other instances refresh when they next save the list or restart.
 
@@ -14,11 +14,11 @@ Settings offers Follow System (default), On and Off for high contrast. Follow Sy
 
 ## Updates
 
-In release builds, **Updates > Check for Updates…** opens the Gewu Updates window for the current release channel. Automatic checks and downloads are off by default. Enable automatic checks to opt into automatic downloads, or select **Download Update** to save a release manually. Development builds leave the update service inactive.
+Choose **Updates → Check for Updates…** to check your current release channel. Automatic checks and downloads are off by default. Enable automatic checks before opting into automatic downloads, or choose **Download Update** to save a release manually.
 
 Before downloading or installing, select **Release Notes** to open the Stable release on GitHub. For Nightly, **View Changes** compares the installed build with the offered build in your browser.
 
-After verification, select **Install Update** to install or **Later** to close the window and keep the download. **Check for Updates…** reopens the saved update, even offline after restarting Gewu. **Check Again** looks for a newer version. Choosing Later on a newer offer or failing to download it keeps the previously verified version available for installation. Gewu only installs an update when you select **Install Update**.
+Choose **Install Update** to install or **Later** to keep the download. **Check for Updates…** reopens a saved update even offline after restarting Gewu. **Check Again** looks for a newer version. If you decline it or the download fails, the previously verified update stays available.
 
 ## Status bar
 
@@ -72,7 +72,7 @@ Column and axis pickers list only visible columns. If a chosen column is hidden,
 
 ## Cells, copying and export
 
-Settings offers row heights of 24, 28 (default) and 32 points. Show Row Numbers toggles source row numbers across documents. Initial widths of 76–320 points account for names, indicators and a sample of up to 128 rows. Double-click a divider to fit values near the viewport. Manual widths survive hiding and reordering.
+In Settings, choose a row height of 24, 28 (default) or 32 points and toggle **Show Row Numbers** across documents. Initial column widths range from 76 to 320 points. Double-click a divider to fit nearby values. Manual widths survive hiding and reordering.
 
 Grid cells show one line, limited to 1,024 UTF-8 bytes before the ellipsis. Find, copy, accessibility and the cell detail view use the complete value. Empty strings appear blank. An italic `null` marks a missing value. Double-click a cell to preview its complete, scrollable value. Copy in the preview copies that value alone. Escape or an outside click closes the preview. The context menu can copy the clicked cell or selected rows.
 

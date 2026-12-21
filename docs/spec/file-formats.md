@@ -10,7 +10,7 @@ In an open CSV, TSV or XLSX document, **File → Import Options…** changes hea
 
 Opening a path again focuses its window. **File → Reload** reads the file again with the current header option and starts at the first worksheet. Success resets the table and its controls. Failure leaves the previous table visible. When another Gewu window exports to this path, a notice offers Reload. For changes made outside Gewu, choose Reload manually.
 
-**File → Export…** remembers the last successful export format unless **Remember last export format** is disabled in Settings. The initial format is Parquet. Export protects the original file even after a rename or when another path refers to the same file. The dataset and any outstanding exports keep one shared file handle open for this check.
+**File → Export…** defaults to Parquet and remembers the last successful format unless you disable **Remember last export format** in Settings. Gewu refuses to overwrite the source file, even after a rename or through another path to the same file.
 
 On macOS, the filename extension follows the format chosen in the save panel. On Linux and Windows, the filename extension selects the format. A missing or unsupported extension stops the export before writing and prompts you to use `.parquet`, `.csv`, `.tsv` or `.xlsx`.
 

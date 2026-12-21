@@ -6,7 +6,7 @@ Gewu separates the meaning of a query from the decision to display its result. E
 
 | Layer | Owns |
 | --- | --- |
-| [gewu-core](../../crates/gewu-core/README.md) | Arrow data, file formats, typed comparisons, filtering, sorting, Find, statistics and export. Each operation works on a fixed snapshot. |
+| [gewu-core](../../crates/gewu-core/src) | Arrow data, file formats, typed comparisons, filtering, sorting, Find, statistics and export. Each operation works on a fixed snapshot. |
 | [gewu-app](../../crates/gewu-app/src) | Import requests, table snapshots, column labels, visible column order, query coalescing, analysis reuse and Find navigation, counts and highlight caching. It decides which results are current. |
 | [gewu-gpui](../../crates/gewu-gpui/src) | Windows, background task execution, column widths, selection, editor drafts, layout, input and desktop services. It decides when to schedule work and how to present the result. |
 
