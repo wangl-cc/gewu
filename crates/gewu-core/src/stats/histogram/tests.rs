@@ -231,7 +231,7 @@ fn decimal_bins_preserve_large_coefficients_and_negative_scales() {
             .unwrap(),
     );
     let result = verify_bins(Fixture::all(&tenths), 3);
-    assert_eq!(result.histogram.counts, [4, 3, 3]);
+    assert_eq!(result.histogram.counts, [4, 4, 2]);
     let large: i256 = "123456789012345678901234567890123456789012345678901234567890"
         .parse()
         .unwrap();
@@ -307,9 +307,9 @@ fn float_bins_share_boundary_semantics_and_separate_null_nan_infinity() {
     let result = verify_bins(Fixture::all(&infinities), 2);
     assert_eq!(
         (result.histogram.lo, result.histogram.hi),
-        (Some(0.0), Some(2.0))
+        (Some(0.0), Some(4.0))
     );
-    assert_eq!(result.histogram.counts, [2, 3]);
+    assert_eq!(result.histogram.counts, [3, 2]);
     for (values, bins) in [
         (vec![-f64::MAX, 0.0, f64::MAX], 3),
         (vec![1.0, 1.0_f64.next_up()], 60),
@@ -332,30 +332,165 @@ fn float_bins_share_boundary_semantics_and_separate_null_nan_infinity() {
 
 #[test]
 fn linear_float_bins_use_the_decimal_grid_for_counts_and_filters() {
-    let cut = 12.7_f64;
+    let cut = 12.6_f64;
     let array: ArrayRef = Arc::new(Float64Array::from(vec![
-        10.2,
+        10.23,
         cut.next_down(),
         cut,
         cut.next_up(),
         19.2,
     ]));
     let result = verify_bins(Fixture::all(&array), 40);
-    assert_eq!(result.histogram.counts.len(), 40);
-    let edges = &result.histogram.bin_edges;
-    assert_eq!(edges.len(), 41);
-    assert_eq!((edges[0], edges[40]), (10.2, 19.2));
-    assert!(edges.windows(2).all(|edges| edges[0] < edges[1]));
-    let index = edges.iter().position(|&edge| edge == cut).unwrap();
+    assert_eq!(result.histogram.lo, Some(10.2));
+    let index = result
+        .ranges
+        .iter()
+        .position(|range| {
+            range
+                .min
+                .as_ref()
+                .is_some_and(|min| min.axis_value() == cut)
+        })
+        .unwrap();
     assert_eq!(result.histogram.counts[index - 1..=index], [1, 2]);
     assert_eq!(
         result.ranges[index].min.as_ref().unwrap().filter_text(),
-        "12.7"
+        "12.6"
     );
     assert_eq!(
         result.ranges[index - 1].max.as_ref().unwrap().axis_value(),
         cut.next_down()
     );
+}
+
+#[test]
+fn evenly_spread_values_fill_every_bin_equally() {
+    const DAY: i64 = 86_400_000_000;
+    let tenths = |count: i32| (0..count).map(|n| f64::from(n) / 10.0);
+    let microseconds = |values: Vec<i64>| -> ArrayRef {
+        Arc::new(arrow::array::TimestampMicrosecondArray::from(values))
+    };
+    let cents = |values: Vec<i128>| -> ArrayRef {
+        Arc::new(
+            Decimal128Array::from(values)
+                .with_precision_and_scale(12, 2)
+                .unwrap(),
+        )
+    };
+    // Each column repeats 60 values that its type could space more closely,
+    // except where the name says otherwise.
+    let columns: [(&str, ArrayRef, u64); 11] = [
+        ("integers", Arc::new(Int64Array::from_iter_values(0..60)), 2),
+        (
+            "multiples of five",
+            Arc::new(Int64Array::from_iter_values((0..60).map(|n| n * 5))),
+            2,
+        ),
+        (
+            "whole floats",
+            Arc::new(Float64Array::from_iter_values((0..60).map(f64::from))),
+            2,
+        ),
+        (
+            "tenths",
+            Arc::new(Float64Array::from_iter_values(tenths(60))),
+            2,
+        ),
+        (
+            "tenths in f32",
+            Arc::new(Float32Array::from_iter_values(
+                tenths(60).map(|value| value as f32),
+            )),
+            2,
+        ),
+        // One more value than bins: the maximum must not join the last tenth.
+        (
+            "41 tenths",
+            Arc::new(Float64Array::from_iter_values(tenths(41))),
+            2,
+        ),
+        // Fewer values than bins get one bin each.
+        (
+            "10 tenths",
+            Arc::new(Float64Array::from_iter_values(tenths(10))),
+            1,
+        ),
+        (
+            "dollars in cents",
+            cents((0..60).map(|n| n * 100).collect()),
+            2,
+        ),
+        (
+            "days in microseconds",
+            microseconds((0..60).map(|n| n * DAY).collect()),
+            2,
+        ),
+        (
+            "quarter hours in microseconds",
+            microseconds((0..96).map(|n| n * DAY / 96).collect()),
+            3,
+        ),
+        (
+            "weeks in days",
+            Arc::new(Date32Array::from_iter_values((0..60).map(|n| n * 7))),
+            2,
+        ),
+    ];
+    for (name, array, values_per_bin) in columns {
+        let result = verify_bins(Fixture::all(&array), 40);
+        let counts = &result.histogram.counts;
+        let (last, whole) = counts.split_last().unwrap();
+        assert!(counts.len() <= 40, "{name}: {counts:?}");
+        assert!(
+            whole.iter().all(|&count| count == values_per_bin),
+            "{name}: {counts:?}"
+        );
+        assert!((1..=values_per_bin).contains(last), "{name}: {counts:?}");
+        assert!(result.histogram.bin_edges.is_empty());
+    }
+}
+
+#[test]
+fn a_few_finer_values_do_not_skew_the_bins_of_coarser_ones() {
+    // Whole dollars with one price in cents, stored as floats and as cents.
+    let dollars = (0..60).map(f64::from).chain([7.31]);
+    let columns: [ArrayRef; 2] = [
+        Arc::new(Float64Array::from_iter_values(dollars.clone())),
+        Arc::new(
+            Decimal128Array::from_iter_values(dollars.map(|value| (value * 100.0).round() as i128))
+                .with_precision_and_scale(12, 2)
+                .unwrap(),
+        ),
+    ];
+    for array in columns {
+        let mut expected = vec![2; 30];
+        expected[3] = 3;
+        let result = verify_bins(Fixture::all(&array), 40);
+        assert_eq!(result.histogram.counts, expected);
+    }
+}
+
+#[test]
+fn continuous_values_can_use_every_requested_bin() {
+    // The maximum lies on the last edge, and a bin of its own would exceed the limit.
+    let array: ArrayRef = Arc::new(Float64Array::from(vec![0.0, 0.123, 9.5, 10.0]));
+    let result = verify_bins(Fixture::all(&array), 10);
+    assert_eq!(result.histogram.counts, [2, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
+    assert_eq!(
+        (result.histogram.lo, result.histogram.hi),
+        (Some(0.0), Some(10.0))
+    );
+}
+
+#[test]
+fn narrow_float_cuts_read_as_decimals_and_filter_by_the_stored_value() {
+    let array: ArrayRef = Arc::new(Float32Array::from_iter_values(
+        (0..60).map(|n| n as f32 / 10.0),
+    ));
+    let result = verify_bins(Fixture::all(&array), 40);
+    let min = result.ranges[7].min.as_ref().unwrap();
+    assert_eq!(min.display(), "1.4");
+    assert_eq!(min.filter_text(), f64::from(1.4_f32).to_string());
 }
 
 #[test]

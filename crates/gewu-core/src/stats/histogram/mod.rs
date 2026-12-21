@@ -1,6 +1,7 @@
 //! Shared native binning for statistics and filter charts. Approximate axis
 //! values are display-only; counting and selecting a bin use the same cuts.
 
+mod equal;
 mod logarithmic;
 
 use std::num::NonZeroU32;
@@ -11,6 +12,8 @@ use arrow::{
     },
     datatypes::*,
 };
+use equal::DecimalGrid;
+pub(super) use equal::{EqualBins, round_units};
 
 use super::{AxisScale, NumericDomain};
 use crate::{
@@ -37,14 +40,17 @@ pub struct Histogram {
     /// Exact finite selected-value extrema for display, independent of plotting coordinates.
     /// Absent when the selected rows have no finite domain.
     pub extrema: Option<HistogramExtrema>,
-    /// Linear integer grid (including dates and times). The axis encloses
-    /// `min..max + 1`, and small spans have exactly one integer per bin.
+    /// Linear integer grid (including dates and times). The axis starts at the
+    /// minimum, and small spans have exactly one integer per bin.
     pub integer: bool,
+    /// Rows per bin. The requested bin count is an upper limit. Linear bins all
+    /// cover the same number of native values, so the last one can extend past
+    /// the maximum.
     pub counts: Vec<u64>,
-    /// Display edges for logarithmic or decimal-aligned floating-point bins, with
-    /// `counts.len() + 1` strictly increasing values. Empty for charts with
-    /// evenly spaced display bins or no domain. Native cuts that collapse at f64
-    /// log precision are nudged apart for display only.
+    /// Display edges for logarithmic bins, with `counts.len() + 1` strictly
+    /// increasing values. Empty for linear charts, whose bins are evenly spaced,
+    /// and without a domain. Native cuts that collapse at f64 log precision are
+    /// nudged apart for display only.
     pub bin_edges: Vec<f64>,
     /// Finite non-positive values omitted by logarithmic binning; zero for linear bins.
     pub non_positive_count: u64,
@@ -190,9 +196,24 @@ fn build_bins(
             selection,
             bins,
         ),
-        DataType::Float16 => floating(array.as_primitive::<Float16Type>(), selection, bins),
-        DataType::Float32 => floating(array.as_primitive::<Float32Type>(), selection, bins),
-        DataType::Float64 => floating(array.as_primitive::<Float64Type>(), selection, bins),
+        DataType::Float16 => floating(
+            array.as_primitive::<Float16Type>(),
+            selection,
+            bins,
+            |value| half::f16::from_f64(value).into(),
+        ),
+        DataType::Float32 => floating(
+            array.as_primitive::<Float32Type>(),
+            selection,
+            bins,
+            |value| f64::from(value as f32),
+        ),
+        DataType::Float64 => floating(
+            array.as_primitive::<Float64Type>(),
+            selection,
+            bins,
+            |value| value,
+        ),
         DataType::Decimal32(_, scale) => decimal(
             array.as_primitive::<Decimal32Type>(),
             selection,
@@ -248,11 +269,6 @@ where
     extrema
 }
 
-/// Start offset of a bin on a discrete, inclusive domain of `span` values.
-pub(super) fn integer_cut_offset(span: u128, bins: usize, cut: usize) -> u128 {
-    (span * cut as u128).div_ceil(bins as u128)
-}
-
 fn integer<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
@@ -265,13 +281,19 @@ where
         return Ok(Domain::Empty);
     };
     let (min, max) = (min.into(), max.into());
-    // Every supported integer/temporal array fits i64 or u64, so this inclusive
-    // domain and the small interpolation products fit comfortably in i128.
-    let span = max - min + 1;
-    let n = span.min(bins as i128) as usize;
-    let cuts: Vec<_> = (1..n)
-        .map(|i| min + integer_cut_offset(span as u128, n, i) as i128)
-        .collect();
+    // Every supported integer/temporal array fits i64 or u64.
+    let bins = EqualBins::new(
+        i256::from_i128(min),
+        i256::from_i128(max),
+        bins,
+        &round_units(array.data_type()),
+        false,
+    )
+    .expect("64-bit domains fit i256");
+    let n = bins.count();
+    let native = |edge: i256| edge.to_i128().expect("64-bit bins fit i128");
+    let cuts: Vec<_> = bins.cuts().map(native).collect();
+    let end = native(bins.edge(n));
     let bound = |value: i128| {
         if array.data_type().is_unsigned_integer() {
             Ok(Bound::from_u64(array.data_type(), value as u64)?)
@@ -280,11 +302,11 @@ where
         }
     };
     let mut lo = min as f64;
-    let mut hi = (max + 1) as f64;
+    let mut hi = end as f64;
     if lo as i128 > min {
         lo = lo.next_down();
     }
-    if (hi as i128) < max + 1 {
+    if (hi as i128) < end {
         hi = hi.next_up();
     }
     let mut histogram = count(array, selection, n, true, axis(lo, hi, n), |value| {
@@ -311,31 +333,15 @@ where
     };
     let (min, max) = (widen(min), widen(max));
     // Malformed arrays can hold coefficients outside their declared decimal
-    // domain. If their span exceeds i256, omit the chart instead of rounding it.
-    let Some(span) = max
-        .checked_sub(min)
-        .and_then(|span| span.checked_add(i256::ONE))
-    else {
+    // domain. If their bins exceed i256, omit the chart instead of rounding it.
+    let Some(bins) = EqualBins::new(min, max, bins, &round_units(array.data_type()), false) else {
         return Ok(Domain::Unsupported);
     };
-    let n = span
-        .to_i128()
-        .map_or(bins, |span| span.min(bins as i128) as usize);
-    let divisor = i256::from_i128(n as i128);
-    let quotient = span / divisor;
-    let remainder = (span % divisor)
-        .to_i128()
-        .expect("remainder is smaller than the bin count");
-    let cuts: Vec<_> = (1..n)
-        .map(|i| {
-            // ceil(span * i / n), without overflowing the wide coefficient type.
-            min + quotient * i256::from_i128(i as i128)
-                + i256::from_i128((remainder * i as i128 + n as i128 - 1) / n as i128)
-        })
-        .collect();
+    let n = bins.count();
+    let cuts: Vec<_> = bins.cuts().collect();
     let bound = |coefficient| Ok(Bound::from_decimal(array.data_type(), coefficient, scale)?);
     let (lower, upper) = (bound(min)?, bound(max)?);
-    let (lo, hi) = (lower.axis_value(), upper.axis_value());
+    let (lo, hi) = (lower.axis_value(), bound(bins.edge(n))?.axis_value());
     let native_cuts: Vec<_> = cuts.iter().copied().map(narrow).collect();
     let mut histogram = count(array, selection, n, false, axis(lo, hi, n), |value| {
         Some(native_cuts.partition_point(|&cut| cut <= value))
@@ -349,6 +355,7 @@ fn floating<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
+    narrow: impl Fn(f64) -> f64 + Copy,
 ) -> Result<Domain, AnalysisError>
 where
     T::Native: Into<f64>,
@@ -371,91 +378,134 @@ where
             Domain::Empty
         });
     }
-    let edges = decimal_float_edges(min, max, bins);
-    let fallback;
-    let cuts = if let Some(edges) = &edges {
-        &edges[1..edges.len() - 1]
-    } else {
-        fallback = interpolated_float_cuts(min, max, bins);
-        &fallback
+    let on_grid = |grid: &DecimalGrid<_>| {
+        let mut on_grid = true;
+        for_each_valid(array, selection, |_, value| {
+            let value: f64 = value.into();
+            on_grid = on_grid && (!value.is_finite() || grid.contains(value));
+        });
+        on_grid
     };
-    let bound = |value| Ok(Bound::from_f64(array.data_type(), value)?);
+    let FloatBins { cuts, lo, hi } = decimal_float_bins(min, max, bins, narrow, on_grid)
+        .unwrap_or_else(|| interpolated_float_bins(min, max, bins));
     let n = cuts.len() + 1;
-    let mut histogram = count(array, selection, n, false, axis(min, max, n), |value| {
+    let native_cuts: Vec<_> = cuts.iter().map(|cut| cut.native).collect();
+    let mut histogram = count(array, selection, n, false, axis(lo, hi, n), |value| {
         let value: f64 = value.into();
-        (!value.is_nan()).then(|| cuts.partition_point(|&cut| cut <= value))
+        (!value.is_nan()).then(|| native_cuts.partition_point(|&cut| cut <= value))
     });
+    let bound = |value| Ok(Bound::from_f64(array.data_type(), value)?);
     histogram.extrema = Some(HistogramExtrema::from_bounds(&bound(min)?, &bound(max)?));
-    let ranges = bin_ranges(cuts, bound, |value: f64| bound(value.next_down()))?;
-    histogram.bin_edges = edges.unwrap_or_default();
+    let ranges = bin_ranges(
+        &cuts,
+        |cut| {
+            Ok(Bound::from_float_cut(
+                array.data_type(),
+                cut.decimal,
+                cut.native,
+            )?)
+        },
+        |cut| bound(cut.native.next_down()),
+    )?;
     Ok(Domain::Bins(RangeHistogram { histogram, ranges }))
 }
 
-/// Snap the internal cuts to a decimal grid while keeping the requested number
-/// of bins. Draw with those same edges, since adjacent bins can differ in width.
-fn decimal_float_edges(min: f64, max: f64, bins: usize) -> Option<Vec<f64>> {
-    if bins == 1 {
-        return None;
-    }
-    let span = max - min;
-    // A grid unit no wider than half a nominal bin keeps snapped cuts separated
-    // and avoids overwhelming the narrow first and last bins.
-    let power = (0.5 * (span / bins as f64)).log10().floor();
+struct FloatBins {
+    cuts: Vec<FloatCut>,
+    lo: f64,
+    hi: f64,
+}
+
+/// A narrow column stores the value nearest a decimal such as 0.7, which can lie
+/// just below it. Bins start at that value and still read as 0.7.
+#[derive(Clone, Copy)]
+struct FloatCut {
+    decimal: f64,
+    native: f64,
+}
+
+/// Bins of equal width whose edges are decimals with few digits. `None` when no
+/// decimal grid is both exact and fine enough for the domain.
+fn decimal_float_bins<F: Fn(f64) -> f64 + Copy>(
+    min: f64,
+    max: f64,
+    bins: usize,
+    narrow: F,
+    on_grid: impl Fn(&DecimalGrid<F>) -> bool,
+) -> Option<FloatBins> {
+    // The leading digit of a nominal bin's width.
+    let power = ((max - min) / bins as f64).log10().floor();
     if !(-22.0..=22.0).contains(&power) {
         return None;
     }
-    // These powers of ten and the rounded grid indices fit exactly in f64.
-    let factor = 10.0_f64.powi(power.abs() as i32);
-    let grid_index = |value: f64| {
-        if power < 0.0 {
-            value * factor
-        } else {
-            value / factor
-        }
-    };
-    if grid_index(min.abs().max(max.abs())) > (1_u64 << 52) as f64 {
-        return None;
-    }
-
-    let mut edges = Vec::with_capacity(bins + 1);
-    edges.push(min);
+    let power = power as i32;
+    let magnitude = min.abs().max(max.abs());
+    // Values that all lie on a grid, such as whole numbers or tenths, are binned
+    // like the integers that index it. Prefer the coarsest such grid. Checking the
+    // extrema first spares most continuous columns a scan.
+    let recorded = (power.min(0)..=0)
+        .rev()
+        .filter_map(|power| DecimalGrid::new(power, magnitude, narrow))
+        .find(|grid| grid.contains(min) && grid.contains(max) && on_grid(grid));
+    let discrete = recorded.is_some();
+    let grid = recorded.or_else(|| DecimalGrid::new(power, magnitude, narrow))?;
+    let (first, last) = (grid.floor(min), grid.floor(max));
+    let index = |value: f64| i256::from_i128(value as i128);
+    let equal = EqualBins::new(
+        index(first),
+        index(last),
+        bins,
+        &round_units(&DataType::Float64),
+        !discrete && grid.native(last) == max,
+    )?;
+    let edge = |index: i256| index.as_i128() as f64;
+    let cuts: Vec<_> = equal
+        .cuts()
+        .map(|cut| FloatCut {
+            decimal: grid.decimal(edge(cut)),
+            native: grid.native(edge(cut)),
+        })
+        .collect();
+    // Nearby cuts can round to the same value of a narrow type.
     let mut previous = min;
-    for i in 1..bins {
-        let index = grid_index(min + span * (i as f64 / bins as f64)).round();
-        let cut = if power < 0.0 {
-            index / factor
-        } else {
-            index * factor
-        };
-        if !(cut > previous && cut < max) {
+    for cut in &cuts {
+        if cut.native <= previous {
             return None;
         }
-        edges.push(cut);
-        previous = cut;
+        previous = cut.native;
     }
-    edges.push(max);
-    Some(edges)
+    Some(FloatBins {
+        cuts,
+        lo: grid.decimal(first),
+        hi: grid.decimal(edge(equal.edge(equal.count()))),
+    })
 }
 
-fn interpolated_float_cuts(min: f64, max: f64, bins: usize) -> Vec<f64> {
-    if min == max {
-        return Vec::new();
-    }
+fn interpolated_float_bins(min: f64, max: f64, bins: usize) -> FloatBins {
     let span = max - min;
-    let mut cuts = Vec::with_capacity(bins - 1);
-    for i in 1..bins {
-        let fraction = i as f64 / bins as f64;
-        let cut = if span.is_finite() {
-            min + span * fraction
-        } else {
-            min * (1.0 - fraction) + max * fraction
-        };
-        // Nearby representable values can collapse several interpolated cuts.
-        if cut > min && cut <= max && cuts.last().is_none_or(|previous| *previous < cut) {
-            cuts.push(cut);
+    let mut cuts: Vec<FloatCut> = Vec::new();
+    if min < max {
+        for i in 1..bins {
+            let fraction = i as f64 / bins as f64;
+            let cut = if span.is_finite() {
+                min + span * fraction
+            } else {
+                min * (1.0 - fraction) + max * fraction
+            };
+            // Nearby representable values can collapse several interpolated cuts.
+            if cut > min && cut <= max && cuts.last().is_none_or(|previous| previous.native < cut) {
+                cuts.push(FloatCut {
+                    decimal: cut,
+                    native: cut,
+                });
+            }
         }
     }
-    cuts
+    FloatBins {
+        cuts,
+        lo: min,
+        hi: max,
+    }
 }
 
 fn bin_ranges<C: Copy>(

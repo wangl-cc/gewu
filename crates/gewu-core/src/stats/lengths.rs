@@ -4,9 +4,10 @@ use std::num::NonZeroU32;
 
 use arrow::{
     array::{Array, AsArray},
-    datatypes::DataType,
+    datatypes::{DataType, i256},
 };
 
+use super::histogram::{EqualBins, round_units};
 use crate::{
     AnalysisError, Histogram,
     col_view::{ColView, Selection},
@@ -21,19 +22,16 @@ pub struct LengthSummary {
     pub max: Option<u64>,
     pub mean: Option<f64>,
     pub histogram: Histogram,
+    bins: Option<EqualBins>,
 }
 
 impl LengthSummary {
-    /// Inclusive native lengths assigned to a bar in this summary's histogram.
+    /// Inclusive native lengths assigned to a bar in this summary's histogram,
+    /// ending at the longest one.
     pub fn bin_range(&self, index: usize) -> Option<std::ops::RangeInclusive<u64>> {
-        let min = u128::from(self.min?);
-        let span = u128::from(self.max?) - min + 1;
-        let bins = self.histogram.counts.len();
-        if index >= bins {
-            return None;
-        }
-        let cut = |i| min + super::histogram::integer_cut_offset(span, bins, i);
-        Some(cut(index) as u64..=(cut(index + 1) - 1) as u64)
+        let bins = self.bins.filter(|bins| index < bins.count())?;
+        let edge = |index| bins.edge(index).as_i128();
+        Some(edge(index) as u64..=(edge(index + 1) - 1).min(self.max?.into()) as u64)
     }
 }
 
@@ -148,17 +146,26 @@ fn summarize(
             max: None,
             mean: None,
             histogram,
+            bins: None,
         };
     }
-    let span = u128::from(max) - u128::from(min) + 1;
-    let bins = span.min(u128::from(bins.get())) as usize;
-    histogram.counts = vec![0; bins];
+    let bins = EqualBins::new(
+        i256::from_i128(min.into()),
+        i256::from_i128(max.into()),
+        bins.get() as usize,
+        &round_units(&DataType::UInt64),
+        false,
+    )
+    .expect("64-bit domains fit i256");
+    let edge = |index| bins.edge(index).as_i128();
+    let (step, end) = (edge(1) - edge(0), edge(bins.count()));
+    histogram.counts = vec![0; bins.count()];
     let mut lo = min as f64;
-    let mut hi = (u128::from(max) + 1) as f64;
-    if lo as u128 > u128::from(min) {
+    let mut hi = end as f64;
+    if lo as i128 > min.into() {
         lo = lo.next_down();
     }
-    if (hi as u128) < u128::from(max) + 1 {
+    if (hi as i128) < end {
         hi = hi.next_up();
     }
     histogram.lo = Some(lo);
@@ -170,9 +177,7 @@ fn summarize(
         coordinates: [min as f64, max as f64],
     });
     for value in lengths {
-        // Equivalent to the shared integer histogram's ceil-based cuts.
-        let bin = (u128::from(value - min) * bins as u128 / span) as usize;
-        histogram.counts[bin] += 1;
+        histogram.counts[(i128::from(value - min) / step) as usize] += 1;
     }
     LengthSummary {
         unit,
@@ -181,6 +186,7 @@ fn summarize(
         max: Some(max),
         mean: Some(sum as f64 / non_null as f64),
         histogram,
+        bins: Some(bins),
     }
 }
 

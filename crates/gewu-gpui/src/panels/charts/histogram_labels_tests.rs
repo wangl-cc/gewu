@@ -21,7 +21,7 @@ fn ranges(values: &str) -> Vec<RangeBounds> {
 
 #[test]
 fn floating_histogram_hints_use_the_real_exclusive_cut() {
-    let ranges = ranges("15.2\n15.8");
+    let ranges = ranges("15.2\n15.71");
     assert_eq!(bin_interval(&ranges, 0, true), "< 15.4");
     assert_eq!(bin_interval(&ranges, 1, true), "[15.4, 15.6)");
     assert_eq!(bin_interval(&ranges, 2, true), "≥ 15.6");
