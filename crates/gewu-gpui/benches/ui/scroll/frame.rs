@@ -219,7 +219,6 @@ fn has_ink(
 
 #[cfg(test)]
 mod tests {
-    use super::has_ink;
 
     #[test]
     fn blank_striped_cell_stays_blank_beside_ink_and_dividers() {
@@ -233,7 +232,7 @@ mod tests {
             };
             [value, value, value, 255]
         };
-        assert!(has_ink(1..10, 1..8, texture));
-        assert!(!has_ink(6..11, 1..8, texture));
+        assert!(super::has_ink(1..10, 1..8, texture));
+        assert!(!super::has_ink(6..11, 1..8, texture));
     }
 }

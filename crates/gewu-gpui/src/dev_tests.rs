@@ -1,6 +1,6 @@
 use gpui_kit::{Bounds, Point, TestAppContext, VisualTestContext, px, size};
 
-use super::{Document, init};
+use super::DocumentSession;
 
 #[test]
 fn reopening_a_benchmark_document_uses_its_existing_window() {
@@ -10,9 +10,10 @@ fn reopening_a_benchmark_document_uses_its_existing_window() {
     let app = TestAppContext::single();
     let size = size(px(960.), px(600.));
     let (handle, _) = crate::ui_fixture::open_window(&app, |cx| {
-        init(cx);
         let bounds = Bounds::new(Point::default(), size);
-        Document::open_window(path.clone(), Some(bounds), cx, |document, _, _| document.0)
+        DocumentSession::open_hosted(path.clone(), Some(bounds), cx, |document, _, _| {
+            document.document
+        })
     });
     app.run_until_parked();
     let mut ui = VisualTestContext::from_window(handle, &app);

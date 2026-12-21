@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // GPUI supplies the DPI manifest. Only the application needs our icon and version.
         embed_resource::compile_for(
             assets.join("Gewu.rc"),
-            ["gewu-gpui"],
+            ["gewu"],
             embed_resource::ParamsMacrosAndIncludeDirs(version, [assets]),
         )
         .manifest_required()?;

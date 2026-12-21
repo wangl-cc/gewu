@@ -1,7 +1,8 @@
-"""Measure a release scroll example and WindowServer during complete one-second intervals on macOS."""
+"""Cargo runner for measuring UI benchmark process resources on macOS."""
 
 import plistlib
 import re
+import resource
 import statistics
 import subprocess
 import sys
@@ -49,6 +50,19 @@ def snapshot(pids):
 
 
 def main(args):
+    if len(args) < 4 or args[-1] != "--bench":
+        sys.exit("Use resources.py as the Cargo runner with a UI scenario and file.")
+    if args[1] != "scroll":
+        # Short interactions can finish between polls. Only the benchmark is a child.
+        status = subprocess.run(args).returncode
+        if status == 0:
+            usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+            print(
+                f"process CPU_seconds={usage.ru_utime + usage.ru_stime:.2f} "
+                f"RSS_MiB_peak={usage.ru_maxrss / 1024**2:.1f}"
+            )
+        return status
+
     ws = command("/usr/bin/pgrep", "-x", "WindowServer").decode().split()[0]
     with subprocess.Popen(args, stdout=subprocess.PIPE, text=True, bufsize=1) as app:
         pids = [str(app.pid), ws]

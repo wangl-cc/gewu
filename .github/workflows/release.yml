@@ -1,24 +1,11 @@
 name: Release
-run-name: ${{ github.event_name == 'push' && github.ref_name || inputs.target || 'nightly' }}
+run-name: ${{ github.event_name == 'push' && github.ref_name || 'nightly' }}
 
 on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
-      target:
-        description: Build target
-        type: choice
-        required: true
-        default: nightly
-        options:
-          - nightly
-          - macos-arm64
-          - macos-x86_64
-          - windows-x64
-          - linux-x86_64
-          - linux-aarch64
-          - macos-signed
       publish:
         description: Publish a complete Nightly from the default branch
         type: boolean
@@ -39,108 +26,71 @@ defaults:
     shell: bash
 
 env:
-  GEWU_CHANNEL: ${{ (github.event_name == 'push' || inputs.target == 'macos-signed') && 'stable' || 'nightly' }}
+  GEWU_CHANNEL: ${{ github.event_name == 'push' && 'stable' || 'nightly' }}
+  GEWU_UPDATE_KEYS: ${{ vars[github.event_name == 'push' && 'STABLE_UPDATE_KEYS' || 'NIGHTLY_UPDATE_KEYS'] }}
   GEWU_COMMIT: ${{ github.sha }}
   GEWU_UPDATE_BASE: ${{ vars.GEWU_UPDATE_BASE }}
   STABLE_UPDATE_KEYS: ${{ vars.STABLE_UPDATE_KEYS }}
   NIGHTLY_UPDATE_KEYS: ${{ vars.NIGHTLY_UPDATE_KEYS }}
+  CARGO_INCREMENTAL: '0'
   GH_REPO: ${{ github.repository }}
   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
 
 jobs:
-  plan:
+  version:
     if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
     outputs:
-      action: ${{ steps.plan.outputs.action }}
-      version: ${{ steps.plan.outputs.version }}
-      build: ${{ steps.plan.outputs.build }}
-      matrix: ${{ steps.plan.outputs.matrix }}
-      keys: ${{ steps.plan.outputs.keys }}
+      action: ${{ steps.release.outputs.action }}
+      version: ${{ steps.release.outputs.version }}
+      build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@v7
-      - &crypto
-        name: Install Ed25519 tooling
-        run: sudo apt-get update && sudo apt-get install -y python3-cryptography
-      - name: Select build identity and check the last complete release
-        id: plan
+      - run: sudo apt-get update && sudo apt-get install -y python3-cryptography
+      - name: Resolve the version and check for a complete release
+        id: release
         env:
-          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-          TARGET: ${{ inputs.target || 'nightly' }}
           PUBLISH: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$TARGET" == macos-signed && ("$PUBLISH" == true || "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" || -z "$APPLE_TEAM_ID") ]]; then
-            echo 'Use macos-signed on the default branch with Developer ID configured and publishing disabled.' >&2
-            exit 1
-          fi
-          /usr/bin/python3 scripts/release.py prepare >> "$GITHUB_OUTPUT"
+        run: /usr/bin/python3 scripts/release.py prepare >> "$GITHUB_OUTPUT"
 
-  checks:
-    needs: plan
-    if: needs.plan.outputs.action == 'build' && (github.event_name == 'push' || inputs.target == 'macos-signed')
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/ci.yml
-    with:
-      release: true
-
-  build:
-    needs: plan
-    if: needs.plan.outputs.action == 'build'
-    name: Package (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+  macos:
+    needs: version
+    if: needs.version.outputs.action == 'build'
+    name: macOS (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+        include:
+          - { arch: arm64, runner: macos-latest, cpu: apple-m1 }
+          - { arch: x86_64, runner: macos-26-intel, cpu: x86-64 }
+    runs-on: ${{ matrix.runner }}
     env:
-      GEWU_VERSION: ${{ needs.plan.outputs.version }}
-      GEWU_BUILD: ${{ needs.plan.outputs.build }}
-      GEWU_UPDATE_KEYS: ${{ needs.plan.outputs.keys }}
-      PLATFORM: ${{ matrix.platform }}
-      ASSET: Gewu-v${{ needs.plan.outputs.version }}-${{ matrix.platform }}.${{ matrix.ext }}
-      CARGO_INCREMENTAL: '0'
+      GEWU_VERSION: ${{ needs.version.outputs.version }}
+      GEWU_BUILD: ${{ needs.version.outputs.build }}
+      ASSET: Gewu-v${{ needs.version.outputs.version }}-macos-${{ matrix.arch }}.zip
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - name: Install Linux build dependencies
-        if: startsWith(matrix.platform, 'linux-')
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libfontconfig1-dev libasound2-dev libxkbcommon-x11-dev libwayland-dev libxcb-xfixes0-dev libx11-xcb-dev libvulkan-dev
-      - name: Package and check the native Linux application
-        if: startsWith(matrix.platform, 'linux-')
-        run: |
-          scripts/package-linux.sh
-          mv "build/linux/Gewu-$PLATFORM.tar.gz" "$ASSET"
-      - name: Package Windows and exercise the exit handoff
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/package-windows.ps1
-          ./scripts/rehearse-windows.ps1 build/windows/Gewu-windows-x86_64.zip
-          Move-Item build/windows/Gewu-windows-x86_64.zip $env:ASSET
+      - name: Build Gewu
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+          RUSTFLAGS: -Ctarget-cpu=${{ matrix.cpu }}
+        run: cargo build --locked --release --bin gewu
       - name: Import Developer ID certificate
-        if: runner.os == 'macOS' && env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
+        if: env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
         uses: Apple-Actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         with:
           p12-file-base64: ${{ secrets.SIGNING_CERTIFICATE }}
           p12-password: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
-      - name: Build macOS application
-        if: runner.os == 'macOS'
+      - name: Assemble and sign Gewu.app
         env:
-          MACOSX_DEPLOYMENT_TARGET: '15.0'
-          RUSTFLAGS: ${{ matrix.platform == 'macos-arm64' && '-Ctarget-cpu=apple-m1' || '-Ctarget-cpu=x86-64' }}
           SIGNING_IDENTITY: ${{ env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != '' && vars.SIGNING_IDENTITY || '' }}
-        run: scripts/build-macos.sh release "$GEWU_BUILD" build/native
+        run: scripts/package-macos.sh target/release/gewu build/native
       - name: Notarize and staple app
-        if: runner.os == 'macOS' && env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
+        if: env.GEWU_CHANNEL == 'stable' && vars.APPLE_TEAM_ID != ''
         env:
           APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
           TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -154,56 +104,110 @@ jobs:
           xcrun stapler staple "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute "$app"
-      - name: Verify macOS archive
-        if: runner.os == 'macOS'
-        run: scripts/archive-macos.sh build/native/Gewu.app "${PLATFORM#macos-}" "$ASSET"
-      - name: Exercise native replacement on a disposable installation
-        if: runner.os == 'macOS' || startsWith(matrix.platform, 'linux-')
-        run: GEWU_ARCHIVE="$PWD/$ASSET" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::install_package
+      - name: Verify the archive and native update
+        run: |
+          scripts/archive-macos.sh build/native/Gewu.app "${{ matrix.arch }}" "$ASSET"
+          GEWU_ARCHIVE="$PWD/$ASSET" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::install_package
       - uses: actions/upload-artifact@v7
         with:
-          name: package-${{ matrix.platform }}
+          name: package-macos-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    needs: version
+    if: needs.version.outputs.action == 'build'
+    name: Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    env:
+      GEWU_VERSION: ${{ needs.version.outputs.version }}
+      GEWU_BUILD: ${{ needs.version.outputs.build }}
+      ASSET: Gewu-v${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          xargs sudo apt-get install -y < .github/linux-packages.txt
+      - run: cargo build --locked --release --bin gewu
+      - name: Package and verify the native update
+        run: |
+          test "$(uname -sm)" = "Linux ${{ matrix.arch }}"
+          scripts/package-linux.sh target/release/gewu "$ASSET"
+          GEWU_ARCHIVE="$PWD/$ASSET" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::install_package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    needs: version
+    if: needs.version.outputs.action == 'build'
+    runs-on: windows-latest
+    env:
+      GEWU_VERSION: ${{ needs.version.outputs.version }}
+      GEWU_BUILD: ${{ needs.version.outputs.build }}
+      ASSET: Gewu-v${{ needs.version.outputs.version }}-windows-x86_64.zip
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Gewu with the static MSVC runtime
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -Ctarget-feature=+crt-static
+        run: cargo build --locked --release --bin gewu --target x86_64-pc-windows-msvc
+      - name: Package and verify the update handoff
+        shell: pwsh
+        run: |
+          ./scripts/package-windows.ps1 target/x86_64-pc-windows-msvc/release/gewu.exe $env:ASSET
+          ./scripts/rehearse-windows.ps1 $env:ASSET
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-windows-x86_64
           path: ${{ env.ASSET }}
           if-no-files-found: error
           retention-days: 14
 
   publish:
-    needs: [plan, build, checks]
+    needs: [version, macos, linux, windows]
     if: >-
-      !cancelled() && needs.plan.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       (github.event_name != 'workflow_dispatch' || inputs.publish) &&
-      (needs.plan.outputs.action == 'deploy' ||
-       (needs.build.result == 'success' &&
-        (needs.checks.result == 'success' || (needs.checks.result == 'skipped' && github.event_name != 'push'))))
+      (needs.version.outputs.action == 'deploy' || (needs.version.outputs.action == 'build' && success()))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
-      GEWU_VERSION: ${{ needs.plan.outputs.version }}
-      GEWU_BUILD: ${{ needs.plan.outputs.build }}
+      GEWU_VERSION: ${{ needs.version.outputs.version }}
+      GEWU_BUILD: ${{ needs.version.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - *crypto
+      - run: sudo apt-get update && sudo apt-get install -y python3-cryptography
       - uses: actions/download-artifact@v8
-        if: needs.plan.outputs.action == 'build'
+        if: needs.version.outputs.action == 'build'
         with:
           pattern: package-*
           merge-multiple: true
           path: dist
       - name: Sign the verified release records
-        if: needs.plan.outputs.action == 'build'
+        if: needs.version.outputs.action == 'build'
         env:
           UPDATE_SIGNING_KEY: ${{ secrets[format('{0}_UPDATE_SIGNING_KEY', env.GEWU_CHANNEL)] }}
         run: /usr/bin/python3 scripts/release.py sign
       - name: Read the signed Linux package with the native updater
-        if: needs.plan.outputs.action == 'build'
-        env:
-          GEWU_UPDATE_KEYS: ${{ needs.plan.outputs.keys }}
+        if: needs.version.outputs.action == 'build'
         run: GEWU_DIST="$PWD/dist" cargo test --locked -p gewu-update --lib -- --ignored --exact tests::verify_release
       - name: Publish versioned packages before the manifest
-        if: needs.plan.outputs.action == 'build'
+        if: needs.version.outputs.action == 'build'
         env:
           GH_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 scripts/release.py publish
@@ -217,7 +221,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --config scripts/wrangler.toml
+        run: npx --yes wrangler@4 deploy --config distribution/wrangler.toml
       - name: Verify the public site before retiring older Nightlies
         env:
           GH_TOKEN: ${{ github.token }}

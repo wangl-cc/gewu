@@ -1,28 +1,32 @@
 # Gewu visual review
 
-Run the following from the workspace root. On macOS, use Xcode with the Metal toolchain and allow access to a Metal device. On Linux, enter `nix develop .#ui-capture` first. This shell selects Mesa's Lavapipe software Vulkan driver and supplies DejaVu fonts. No display server, GPU or desktop session is required on Linux.
+Run the following from the workspace root. GPUI Fast renders the same scenes offscreen on all three platforms.
 
-Capture uses the app’s default GPUI Fast backend. To run with GPUI Pre, add `--no-default-features --features gpui-pre` to the Cargo command before `--`.
+- On macOS, use Xcode with the Metal toolchain and allow access to a Metal device.
+- On Linux, enter `nix develop .#ui-capture` first. This shell supplies DejaVu fonts and Mesa's Lavapipe software Vulkan driver. No display server or GPU is required.
+- On Windows, use the [Windows build environment](../../DEVELOPMENT.md#windows-x64). Capture uses DirectWrite and Direct3D 11, with WARP for software rendering.
 
 ```sh
 cargo run --locked -p gewu-ui-capture
 ```
 
+On macOS and Linux, add `--no-default-features --features gpui-pre` to the Cargo command before `--` to capture with GPUI Pre.
+
 Open `target/ui-capture/index.html` in a browser. It shows findings first, then a compact queue grouped by scene. The default full review selects one example per scene, preferring active windows and rotating through available themes and platforms. This samples the matrix and can miss issues specific to a variant. Open `gallery.html` for all images. Keep the directory together to use the report offline. Capture and import publish the complete report in one rename. The destination must not exist. For another run, choose a new path with `--output DIR`.
 
 The capture command runs deterministic checks and prepares images. Ask an agent with image support to use the [visual-qa skill](../../.agents/skills/visual-qa/SKILL.md) for the visual pass, or inspect the queue yourself. Neither capture nor CI calls a model or approves changes. A human decides which findings to act on and when to adopt a new baseline.
 
+[Desktop CI](../../.github/workflows/ci.yml) captures `overview`, `facets` and `chart` in the standard light and dark themes. Download `Gewu-Linux-visual-review`, `Gewu-macOS-visual-review` or `Gewu-Windows-visual-review` from the run and open the extracted `index.html`.
+
 ## Windows desktop capture
 
-Use the [Windows build environment](../../DEVELOPMENT.md#windows-x64) on an interactive desktop with DirectX. The Windows backend needs a real window. Run the following command for a small review.
+To check actual window activation and the File menu on an interactive Windows desktop, run the following command.
 
 ```powershell
 cargo run --locked -p gewu-ui-capture -- --native --mode standard --output target/native
 ```
 
 This opens the 96-row CSV fixture with session-only preferences and recent files. It checks the loaded shape, palette, toolbar layout, frame size and rendered content, then captures the table and the open File menu. The report records actual window activation and includes only GPUI content. Use `--theme`, `--mode high-contrast`, `--output` and `--baseline` as for headless reports. On macOS this mode captures just the table because File belongs to the system menu bar.
-
-The optional `visual_review` input in [CI](../../.github/workflows/ci.yml) requests the same check and uploads `Gewu-windows-visual-review` on success. It requires a runner capable of opening and rendering a desktop window.
 
 ## Review a change
 

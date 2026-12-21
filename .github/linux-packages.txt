@@ -1,0 +1,7 @@
+libasound2-dev
+libfontconfig1-dev
+libvulkan-dev
+libwayland-dev
+libx11-xcb-dev
+libxcb-xfixes0-dev
+libxkbcommon-x11-dev

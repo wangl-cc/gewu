@@ -13,7 +13,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use clap::{ArgMatches, arg, value_parser};
-use gewu_gpui::capture;
+use gewu_gpui::dev;
 
 use crate::report::{Report, ReviewMode};
 
@@ -25,7 +25,7 @@ fn cli() -> clap::Command {
                 .value_parser(value_parser!(PathBuf)),
         )
         .arg(
-            arg!(--theme <ID> ... "Select a theme (repeatable)").value_parser(capture::theme_ids()),
+            arg!(--theme <ID> ... "Select a theme (repeatable)").value_parser(dev::theme_ids()),
         )
         .arg(
             arg!(--mode <MODE> "Select a light/dark pair")
@@ -95,7 +95,7 @@ fn main() -> Result<()> {
     if args.get_flag("demo") {
         return demo::record_demo(
             &harbor,
-            gpui_kit::platform::current_platform(true).text_system(),
+            headless_text_system()?,
             &output,
             args.get_one::<u32>("width").copied().unwrap_or(1280),
             &selected(&args, "theme"),
@@ -173,12 +173,25 @@ fn selected_themes(args: &ArgMatches) -> Vec<String> {
         let family = if mode == "standard" { "default" } else { mode };
         themes = vec![format!("{family}-light"), format!("{family}-dark")];
     } else if themes.is_empty() {
-        themes = capture::theme_ids()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        themes = dev::theme_ids().into_iter().map(str::to_owned).collect();
     }
     themes
+}
+
+fn headless_text_system() -> Result<std::sync::Arc<dyn gpui_kit::PlatformTextSystem>> {
+    #[cfg(feature = "gpui-fast")]
+    {
+        // The headless Windows platform supplies a no-op text system instead of DirectWrite.
+        Ok(gpui_kit::platform::current_text_system())
+    }
+    #[cfg(feature = "gpui-pre")]
+    {
+        ensure!(
+            !cfg!(windows),
+            "GPUI Pre has no Windows headless renderer, use GPUI Fast or --native"
+        );
+        Ok(gpui_kit::platform::current_platform(true).text_system())
+    }
 }
 
 fn capture_scenes(
@@ -189,10 +202,7 @@ fn capture_scenes(
     harbor: &Path,
     workbook: &Path,
 ) -> Result<()> {
-    ensure!(
-        cfg!(any(target_os = "macos", target_os = "linux")),
-        "headless capture requires macOS or Linux, use --native for a Windows desktop"
-    );
+    let text_system = headless_text_system()?;
     let themes = selected_themes(args);
     let mut groups = selected(args, "group");
     if groups.is_empty() {
@@ -214,7 +224,6 @@ fn capture_scenes(
     }
     let corrupt = work.join("Damaged observations.parquet");
     fs::write(&corrupt, b"Incomplete example data")?;
-    let text_system = gpui_kit::platform::current_platform(true).text_system();
     for theme in &themes {
         for group in &groups {
             let dataset = match group.as_str() {

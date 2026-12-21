@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -183,18 +184,24 @@ def site_files(feeds):
         for platform, record in batch.records.items():
             if platform.startswith(("macos-", "linux-")):
                 cases.append(f"    {channel}:{platform}) url={shlex.quote(record['url'])}; sha256={record['sha256']} ;;")
-    template = Path("scripts/install.sh").read_text()
+    template = Path("distribution/install.sh.in").read_text()
     require(template.count("    # GEWU_ARTIFACTS") == 1, "Missing installer template slot")
     files["install.sh"] = template.replace("    # GEWU_ARTIFACTS", "\n".join(cases)).encode()
     return files
 
 
 def served(name, expected):
+    # Cloudflare rejects urllib's default user agent on the update host.
+    request = urllib.request.Request(f"{os.environ['GEWU_UPDATE_BASE']}/{name}",
+                                     headers={"User-Agent": "Gewu-Release/1.0"})
     try:
-        with urllib.request.urlopen(f"{os.environ['GEWU_UPDATE_BASE']}/{name}", timeout=15) as response:
-            return response.read(len(expected) + 1) == expected
-    except (urllib.error.URLError, TimeoutError):
-        return False
+        with urllib.request.urlopen(request, timeout=15) as response:
+            if response.read(len(expected) + 1) == expected:
+                return True
+        print(f"{name} differs from the release", file=sys.stderr)
+    except (urllib.error.URLError, TimeoutError) as error:
+        print(f"Cannot read {name}: {error}", file=sys.stderr)
+    return False
 
 
 def site_matches(files):
@@ -224,25 +231,10 @@ def confirm():
                 gh("release", "delete-asset", "nightly", asset["name"], "--yes")
 
 
-def matrix(target):
-    runners = {
-        "macos-arm64": "xcode-27",
-        "macos-x86_64": "macos-26-intel",
-        "windows-x86_64": "windows-latest",
-        "linux-x86_64": "ubuntu-24.04",
-        "linux-aarch64": "ubuntu-24.04-arm",
-    }
-    platforms = {
-        "nightly": list(PACKAGES), "macos-signed": ["macos-arm64", "macos-x86_64"],
-        "windows-x64": ["windows-x86_64"],
-    }.get(target, [target])
-    return [{"platform": p, "runner": runners[p], "ext": PACKAGES[p]} for p in platforms]
-
-
 def prepare():
     channel = os.environ["GEWU_CHANNEL"]
     publishing = os.environ["PUBLISH"] == "true"
-    version = subprocess.check_output(["scripts/app-version.sh"], text=True).strip()
+    version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Expected workspace version X.Y.Z")
     # created_at is preserved by a workflow rerun, unlike the runner's clock.
     run = api(f"actions/runs/{os.environ['GITHUB_RUN_ID']}")
@@ -251,8 +243,8 @@ def prepare():
     if channel == "nightly":
         version += created.strftime("-nightly-%Y%m%d%H%M%S")
         if publishing:
-            require(os.environ["TARGET"] == "nightly" and os.environ["GITHUB_REF"] ==
-                    "refs/heads/" + os.environ["DEFAULT_BRANCH"], "Publish the default branch only")
+            require(os.environ["GITHUB_REF"] == "refs/heads/" + os.environ["DEFAULT_BRANCH"],
+                    "Publish the default branch only")
     elif publishing:
         require(os.environ["GITHUB_REF"] == f"refs/tags/v{version}", "Tag does not match workspace version")
     action = "build"
@@ -275,8 +267,9 @@ def prepare():
                     return tuple(map(int, v.split("-")[0].split("."))), v
                 require(build > old["build"] and order(version) > order(old["version"]),
                         "Release version and build must advance")
-    print("keys=" + os.environ.get(f"{channel.upper()}_UPDATE_KEYS", ""))
-    print("matrix=" + json.dumps(matrix(os.environ["TARGET"])))
+    if action == "build":
+        for name in ("LICENSE", "assets/licenses/lucide.txt", "assets/licenses/webpki-roots.txt"):
+            require(Path(name).read_text().strip(), f"Empty license file: {name}")
     print(f"version={version}\nbuild={build}\naction={action}")
 
 
@@ -298,7 +291,8 @@ def publish():
     existing = next((r for r in releases() if r["tag_name"] == ref), None)
     if not existing:
         flags = ["--prerelease", "--target", sha] if channel == "nightly" else ["--verify-tag"]
-        gh("release", "create", ref, "--draft", "--title", ref, "--generate-notes", *flags)
+        notes = f"[Installation instructions](https://github.com/{os.environ['GH_REPO']}#install-and-update)"
+        gh("release", "create", ref, "--draft", "--title", ref, "--notes", notes, *flags)
     else:
         require(existing["draft"] or (channel == "nightly" and existing["prerelease"]),
                 "Cannot replace a published stable release")

@@ -1,27 +1,22 @@
 //! Compare display-paced scrolling and independently replay the grid into a Metal texture.
 use std::{
     cell::{Cell, RefCell},
-    error::Error,
     path::PathBuf,
     rc::Rc,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
-use gewu_core::Dataset;
-use gewu_gpui::examples::Document;
+use gewu_gpui::dev::DocumentSession;
 use gpui_kit::{test::TestWindowExt, *};
 
-#[path = "scroll/frame.rs"]
-mod frame;
-mod support;
+use crate::{Result, fail};
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+mod frame;
+
 const MODES: [&str; 3] = ["slow", "fast", "jump"];
 const WARMUP: Duration = Duration::from_secs(1);
 
-struct Options {
-    path: PathBuf,
+pub(super) struct Options {
     count: u32,
     grid: Option<Size<Pixels>>,
     verify: bool,
@@ -29,10 +24,11 @@ struct Options {
 }
 
 impl Options {
-    fn read() -> Result<Self> {
-        let mut args = std::env::args_os().skip(1).peekable();
-        let verify = args.next_if(|v| v == "--verify").is_some();
-        let path = args.next().ok_or("expected a dataset path")?.into();
+    pub(super) fn read(
+        verify: bool,
+        args: impl Iterator<Item = std::ffi::OsString>,
+    ) -> Result<Self> {
+        let mut args = args.peekable();
         let number = |v: std::ffi::OsString| -> Result<u32> {
             Ok(v.to_str().ok_or("invalid number")?.parse()?)
         };
@@ -53,12 +49,9 @@ impl Options {
         };
         let capture = args.next().map(PathBuf::from);
         if args.next().is_some() || (!verify && capture.is_some()) {
-            return Err(
-                "usage: scroll [--verify] FILE [COUNT [WIDTH HEIGHT | fullscreen [PNG]]]".into(),
-            );
+            return Err("unexpected argument (only verify accepts a PNG path)".into());
         }
         Ok(Self {
-            path,
             count,
             grid,
             verify,
@@ -105,7 +98,7 @@ struct Samples {
 }
 
 struct Driver {
-    document: Document,
+    document: DocumentSession,
     content_inset: Size<Pixels>,
     samples: Rc<Samples>,
     phase: usize,
@@ -119,7 +112,7 @@ struct Driver {
 }
 
 impl Driver {
-    fn new(document: Document, rows: u64, duration: Duration) -> Self {
+    fn new(document: DocumentSession, duration: Duration) -> Self {
         Self {
             document,
             content_inset: Size::default(),
@@ -128,7 +121,7 @@ impl Driver {
             submitted: 0,
             start: Instant::now(),
             duration,
-            workload: Workload::new(rows),
+            workload: Workload::new(0),
             viewport: Size::default(),
             scale: 1.,
             interrupted: false,
@@ -171,10 +164,7 @@ impl Driver {
         window.on_next_frame(move |window, cx| {
             let again = this.update(cx, |driver, cx| match driver.tick(window, cx) {
                 Ok(again) => again,
-                Err(error) => {
-                    support::fail(error, cx);
-                    false
-                }
+                Err(error) => fail(error),
             });
             if again {
                 Self::schedule(this, window);
@@ -273,18 +263,25 @@ impl Render for Driver {
     }
 }
 
-async fn run(
-    opts: Options,
-    dataset: Arc<Dataset>,
-    driver: Entity<Driver>,
-    cx: &mut AsyncWindowContext,
-) -> Result<()> {
+async fn run(opts: Options, driver: Entity<Driver>, cx: &mut AsyncWindowContext) -> Result<()> {
     let pause = Duration::from_millis(120);
-    for _ in 0..500 {
-        if driver.read_with(cx, |d, cx| d.document.is_loaded(cx)) {
-            break;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let view = loop {
+        if opts.verify {
+            cx.update(|w, cx| w.render_frame(cx))?;
+        }
+        if let Some(view) = driver.read_with(cx, |d, cx| d.document.painted_rows(cx)) {
+            break view;
+        }
+        if Instant::now() >= deadline {
+            return Err("timed out loading the document".into());
         }
         cx.background_executor().timer(pause).await;
+    };
+    let rows = view.row_count();
+    let columns = view.filtered().dataset().schema().fields().len();
+    if rows < 100 || columns < 2 {
+        return Err("scrolling requires at least 100 rows and two columns".into());
     }
     if opts.grid.is_none() {
         cx.update(|window, _| window.toggle_simple_fullscreen())?;
@@ -345,13 +342,11 @@ async fn run(
     let geometry = geometry.ok_or_else(|| format!(
         "could not obtain an active visible window at the requested grid size {:?} or fullscreen mode: {observed}", opts.grid
     ))?;
-    let rows = dataset.n_rows() as u64;
     cx.update(|w,cx| println!("pid={} backend={} dataset={}x{} grid={:?} window={:?} scale={} fullscreen={} refresh_interval={:?} row_height={} full_cells={}x{}",
-        std::process::id(), if cfg!(feature="gpui-fast") {"gpui-fast"} else {"gpui-pre"}, rows, dataset.schema().fields().len(),
+        std::process::id(), if cfg!(feature="gpui-fast") {"gpui-fast"} else {"gpui-pre"}, rows, columns,
         geometry.size, w.viewport_size(), w.scale_factor(), w.is_simple_fullscreen(), w.refresh_interval(cx),
         geometry.row_height as f32 / w.scale_factor(), geometry.full_rows(), geometry.columns.len()))?;
     if opts.verify {
-        let view = dataset.unfiltered().unsorted();
         let jump_capture = opts.capture.as_ref().map(|p| p.with_extension("jump.png"));
         for (mode, label) in MODES.iter().enumerate() {
             let mut workload = Workload::new(rows);
@@ -421,6 +416,7 @@ async fn run(
             .await;
         cx.update(|w, cx| {
             driver.update(cx, |d, _| {
+                d.workload = Workload::new(rows);
                 d.start = Instant::now();
             });
             println!("bench: ready");
@@ -436,32 +432,20 @@ async fn run(
     Ok(())
 }
 
-fn main() -> Result<()> {
-    let opts = Options::read()?;
-    let dataset = Arc::new(Dataset::open(&opts.path)?);
-    if dataset.n_rows() < 100 || dataset.schema().fields().len() < 2 {
-        return Err("scrolling benchmark requires at least 100 rows and two columns".into());
-    }
-    support::run(opts.path.clone(), opts.grid, move |document, window, cx| {
-        let driver = cx.new(|_| {
-            Driver::new(
-                document,
-                dataset.n_rows() as u64,
-                Duration::from_secs(u64::from(opts.count)),
-            )
-        });
+pub(super) fn start(path: PathBuf, opts: Options, cx: &mut App) {
+    crate::open(path, opts.grid, cx, move |document, window, cx| {
+        let driver = cx.new(|_| Driver::new(document, Duration::from_secs(u64::from(opts.count))));
         let task = driver.clone();
         window
             .spawn(cx, async move |cx| {
-                if let Err(error) = run(opts, dataset, task, cx).await {
-                    AsyncApp::update(cx, |cx| support::fail(error, cx));
+                if let Err(error) = run(opts, task, cx).await {
+                    fail(error);
                 }
             })
             .detach();
         driver
-    })
+    });
 }
 
 #[cfg(test)]
-#[path = "scroll/tests.rs"]
 mod tests;

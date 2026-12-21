@@ -1,10 +1,10 @@
-//! Internal integration points for the standalone `gewu-ui-capture` tool crate.
+//! Drive real document windows from the capture tool and UI benchmarks.
 
 use std::{path::PathBuf, sync::Arc};
 
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AssetSource, Bounds, Entity, Pixels, Point, Size, Window,
-    base::ThemeAppearance,
+    Action, AnyView, AnyWindowHandle, App, AssetSource, Bounds, Entity, Pixels, Point, Render,
+    Size, Window, base::ThemeAppearance,
 };
 
 use crate::{
@@ -66,7 +66,11 @@ pub fn installed_theme_id(cx: &App) -> Option<&'static str> {
         .map(|theme| theme.id)
 }
 
-/// A document window in an isolated capture session.
+#[cfg(test)]
+#[path = "dev_tests.rs"]
+mod tests;
+
+/// A document window with in-memory preferences and portable platform services.
 pub struct DocumentSession {
     pub window: AnyWindowHandle,
     document: Entity<shell::document::Document>,
@@ -102,41 +106,72 @@ pub fn set_appearance(appearance: ThemeAppearance, cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// Returns the clickable logical point inside cell `(column, row)` of the active table.
-pub fn cell_point(
-    session: &DocumentSession,
-    column: &str,
-    row: u64,
-    cx: &App,
-) -> Option<Point<Pixels>> {
-    session
-        .document
-        .read(cx)
-        .table()?
-        .read(cx)
-        .capture_cell_point(column, row)
-}
+impl DocumentSession {
+    /// Wrap a document in a custom host to measure painting at a fixed grid size.
+    pub fn open_hosted<V: Render>(
+        path: PathBuf,
+        bounds: Option<Bounds<Pixels>>,
+        cx: &mut App,
+        host: impl FnOnce(Self, &mut Window, &mut App) -> Entity<V> + 'static,
+    ) -> gpui_kit::Task<gpui_kit::Result<(AnyWindowHandle, Entity<V>)>> {
+        shell::init_session(
+            preferences::Preferences {
+                show_inspector: false,
+                ..Default::default()
+            },
+            cx,
+        );
+        shell::open_document(
+            shell::canonical(path),
+            true,
+            bounds,
+            cx,
+            move |document, window, cx| {
+                host(
+                    Self {
+                        window: window.window_handle(),
+                        document,
+                    },
+                    window,
+                    cx,
+                )
+            },
+        )
+    }
 
-/// Returns the logical bounds of the header for `column`.
-pub fn header_bounds(session: &DocumentSession, column: &str, cx: &App) -> Option<Bounds<Pixels>> {
-    session
-        .document
-        .read(cx)
-        .table()?
-        .read(cx)
-        .capture_header_bounds(column)
-}
+    pub fn view(&self) -> AnyView {
+        self.document.clone().into()
+    }
 
-/// Returns `(row_count, column_count)` of the loaded table, if open.
-pub fn table_dimensions(session: &DocumentSession, cx: &App) -> Option<(u64, usize)> {
-    Some(
-        session
-            .document
-            .read(cx)
-            .table()?
-            .read(cx)
-            .capture_dimensions(),
-    )
+    fn table<'a>(&self, cx: &'a App) -> Option<&'a crate::table::TableView> {
+        Some(self.document.read(cx).table()?.read(cx))
+    }
+
+    /// Only returns the current order after its first paint. Holding it keeps the dataset alive.
+    pub fn painted_rows(&self, cx: &App) -> Option<Arc<gewu_core::OrderedView>> {
+        self.table(cx)?.painted_rows().cloned()
+    }
+
+    pub fn scroll_to_row(&self, row: u64, cx: &mut App) {
+        if let Some(table) = self.document.read(cx).table() {
+            table.update(cx, |table, cx| {
+                table.scroll_to_row(row);
+                cx.notify();
+            });
+        }
+    }
+
+    pub fn cell_point(&self, column: &str, row: u64, cx: &App) -> Option<Point<Pixels>> {
+        self.table(cx)?.capture_cell_point(column, row)
+    }
+
+    pub fn header_bounds(&self, column: &str, cx: &App) -> Option<Bounds<Pixels>> {
+        self.table(cx)?.capture_header_bounds(column)
+    }
+
+    pub fn table_dimensions(&self, cx: &App) -> Option<(u64, usize)> {
+        Some(self.table(cx)?.capture_dimensions())
+    }
 }
 
 /// Dispatches one of the named document actions supported by automated capture scenes.
