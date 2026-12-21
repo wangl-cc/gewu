@@ -548,7 +548,7 @@ fn clipboard_tsv_respects_display_ranges_headers_and_the_byte_limit() {
     );
     assert!(matches!(
         copy(std::slice::from_ref(&(0..5)), true, 8),
-        Err(Error::Export(gewu_core::ExportError::SizeLimit {
+        Err(Error::Export(gewu_core::ExportError::ClipboardLimit {
             limit: 8
         }))
     ));

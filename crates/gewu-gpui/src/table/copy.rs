@@ -16,7 +16,7 @@ pub(super) enum CopyFailure {
 impl CopyFailure {
     pub(super) fn message(&self) -> String {
         match self {
-            Self::Encode(error) => crate::ui::errors::clipboard_message(error),
+            Self::Encode(error) => crate::ui::errors::message(error),
             Self::Pasteboard(error) => crate::ui::errors::pasteboard_message(*error).into(),
         }
     }

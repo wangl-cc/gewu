@@ -60,8 +60,8 @@ pub enum ExportError {
         #[source]
         source: CodecError,
     },
-    #[error("the export exceeds the size limit of {limit} bytes")]
-    SizeLimit { limit: u64 },
+    #[error("the selection exceeds the clipboard limit of {limit} bytes")]
+    ClipboardLimit { limit: usize },
     #[error("XLSX export has {actual} data rows, exceeding the limit of {limit}")]
     XlsxRows { actual: u64, limit: u64 },
     #[error("XLSX export has {actual} columns, exceeding the limit of {limit}")]

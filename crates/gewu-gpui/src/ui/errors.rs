@@ -125,17 +125,6 @@ pub(crate) fn open_reason(error: &Error) -> String {
     }
 }
 
-/// Clipboard export has a stricter size cap and a different recovery action from file export.
-pub(crate) fn clipboard_message(error: &Error) -> String {
-    match error {
-        Error::Export(ExportError::SizeLimit { limit }) => format!(
-            "The selection exceeds the {} MiB clipboard limit. Use File > Export to save it.",
-            limit / (1024 * 1024)
-        ),
-        _ => message(error),
-    }
-}
-
 /// Every engine error in words. Each kind is listed, so a new kind fails to compile until it
 /// is worded. Contract violations, which no user action causes, share one internal message.
 pub(crate) fn message(error: &Error) -> String {
@@ -295,8 +284,8 @@ fn export_message(error: &ExportError) -> String {
                 format_name(*format)
             )
         }
-        ExportError::SizeLimit { limit } => format!(
-            "The export exceeds the {} MiB limit.",
+        ExportError::ClipboardLimit { limit } => format!(
+            "The selection exceeds the {} MiB clipboard limit. Use File > Export to save it.",
             limit / (1024 * 1024)
         ),
         ExportError::XlsxRows { actual, limit } => format!(

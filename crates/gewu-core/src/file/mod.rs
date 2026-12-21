@@ -297,7 +297,7 @@ fn write(
 
 impl ExportData {
     /// Encode UTF-8 clipboard text. Stop between batches on cancellation, or
-    /// return [`ExportError::SizeLimit`] before appending more than `limit` bytes.
+    /// return [`ExportError::ClipboardLimit`] before appending more than `limit` bytes.
     pub fn to_tsv(
         &self,
         include_header: bool,
@@ -315,10 +315,7 @@ impl ExportData {
         };
         let result = delimited::write(&mut buffer, b'\t', include_header, self, progress);
         if buffer.exceeded {
-            return Err(ExportError::SizeLimit {
-                limit: limit as u64,
-            }
-            .into());
+            return Err(ExportError::ClipboardLimit { limit }.into());
         }
         result.map_err(|error| error.with_format(FileType::Tsv))?;
         String::from_utf8(buffer.bytes).map_err(|error| {
@@ -338,7 +335,7 @@ impl std::io::Write for LimitedBuffer {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
         if self.bytes.len() + data.len() > self.limit {
             self.exceeded = true;
-            return Err(std::io::Error::other("export exceeds its size limit"));
+            return Err(std::io::Error::other("clipboard limit exceeded"));
         }
         self.bytes.extend_from_slice(data);
         Ok(data.len())

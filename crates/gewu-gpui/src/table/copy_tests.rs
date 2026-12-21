@@ -10,7 +10,7 @@ fn a_copy_failure_survives_query_changes_and_clears_after_a_successful_copy() {
     let mut w = workflow();
     w.app.update(|cx| {
         w.table.update(cx, |table, cx| {
-            let limit = gewu_core::ExportError::SizeLimit { limit: 1 << 20 };
+            let limit = gewu_core::ExportError::ClipboardLimit { limit: 1 << 20 };
             table.copy_finished(Some(super::CopyFailure::Encode(limit.into())), cx);
         })
     });
