@@ -6,7 +6,7 @@ use super::{Session, displayed_rows, fixture};
 use crate::{
     preferences::Preferences,
     shell::{ClearRecent, Documents, GetInfo, ImportOptions},
-    ui_fixture::{click_open_item, tab_to},
+    ui_fixture::{click_open_item, menu_hints, tab_to},
 };
 
 fn menu_item(cx: &App, menu: &str, title: &str) -> (Box<dyn Action>, bool) {
@@ -227,6 +227,28 @@ fn desktop_menu_opens_the_sort_editor_and_collapses_in_narrow_windows() {
         });
         ui.run_until_parked();
         assert!(session.app.did_prompt_for_paths(), "{os:?}");
+    }
+}
+
+#[test]
+fn desktop_menu_commands_show_their_shortcut_once() {
+    use gpui_kit::{Keystroke, OperatingSystem, component::kbd::Kbd};
+    for os in [OperatingSystem::Windows, OperatingSystem::Linux] {
+        let session = Session::on(os);
+        session.open(vec![fixture("multi-sheet.xlsx")]);
+        let (_, mut ui) = session.viewer(0);
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            w.click("File", cx);
+        });
+        ui.run_until_parked();
+        ui.update(|w, cx| {
+            w.render_frame(cx);
+            for (command, keys) in [("Open…", "ctrl-o"), ("Export…", "ctrl-shift-e")] {
+                let keys = Kbd::format(&Keystroke::parse_with_os(keys, os).unwrap());
+                assert_eq!(menu_hints(w, command), [keys], "{os:?} {command}");
+            }
+        });
     }
 }
 

@@ -1,7 +1,10 @@
 use gpui_kit::{Modifiers, test::TestWindowExt};
 
 use super::{TableWindow, click, window};
-use crate::{table::columns::fixture::col, ui_fixture::click_open_item};
+use crate::{
+    table::columns::fixture::col,
+    ui_fixture::{click_open_item, menu_hints},
+};
 
 #[test]
 fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
@@ -91,6 +94,31 @@ fn cell_context_menu_copies_the_clicked_value_with_embedded_line_breaks() {
     );
     w.click(w.header(0), Modifiers::default());
     w.ui.update(|window, _| assert!(window.try_find("cell-preview").is_none()));
+}
+
+#[test]
+fn copy_selected_rows_shows_its_shortcut_once_and_copies_the_rows() {
+    let mut w = window();
+    w.click(w.cell(0, 0), Modifiers::default());
+    let position = w.cell(0, 0);
+    w.ui.simulate_event(gpui_kit::MouseDownEvent {
+        button: gpui_kit::MouseButton::Right,
+        position,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    w.settle();
+    w.ui.update(|window, cx| {
+        let binding = gpui_kit::component::kbd::Kbd::format(
+            &gpui_kit::Keystroke::parse_with_os("secondary-c", cx.platform_info().os).unwrap(),
+        );
+        assert_eq!(menu_hints(window, "Copy Selected Rows"), [binding]);
+        assert!(menu_hints(window, "Copy Cell").is_empty());
+    });
+    click_open_item(&mut w.ui, "Copy Selected Rows");
+    w.settle();
+    assert_eq!(w.clipboard().as_deref(), Some("keep\t2\tplain\r\n"));
 }
 
 fn open_header_menu(w: &mut TableWindow) {
