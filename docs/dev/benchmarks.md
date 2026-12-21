@@ -90,7 +90,7 @@ CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="python3 benches/resources.py" \
   cargo bench --locked -p gewu-gpui --bench ui -- scroll "$sample" 10 1280 800
 ```
 
-Interaction runs report CPU time and peak resident memory including loading. Scroll runs report Gewu and WindowServer CPU time, mean and peak resident memory in MiB, and GPU busy time when available. Allow at least five seconds per phase.
+Interaction runs report CPU time and peak resident memory including loading. Scroll runs report Gewu and WindowServer CPU time, mean and peak resident memory in MiB, and GPU busy time when available. The benchmark marks the idle and measured scrolling intervals so the sampler excludes setup and warmup. Allow at least five seconds per phase.
 
 ### Performance targets
 

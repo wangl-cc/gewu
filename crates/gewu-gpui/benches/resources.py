@@ -69,24 +69,17 @@ def main(args):
         phases = []
 
         def read_output():
-            start = None
-            seconds = None
+            active = None
             for line in app.stdout:
-                now = time.monotonic()
+                if line.startswith("measure="):
+                    label = line.strip().removeprefix("measure=")
+                    now = time.monotonic()
+                    if label != "off":
+                        active = (label, now)
+                    elif active is not None:
+                        phases.append((*active, now))
+                        active = None
                 print(line.rstrip(), flush=True)
-                if line.startswith("idle seconds="):
-                    seconds = float(line.split("=")[1])
-                    start = now
-                elif line.startswith("bench: ready") and start is not None:
-                    phases.append(("idle", start, now))
-                    start = now + 1
-                elif (
-                    line.startswith("mode=")
-                    and start is not None
-                    and seconds is not None
-                ):
-                    phases.append((line.split()[0][5:], start, now))
-                    start = now + 1
 
         reader = threading.Thread(target=read_output)
         reader.start()

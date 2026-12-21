@@ -188,6 +188,7 @@ impl Driver {
         }
         let now = Instant::now();
         if now - self.start >= self.duration + WARMUP {
+            println!("measure=off");
             let paints = self.samples.paints.take();
             if paints.len() < 2 {
                 return Err("fewer than two measured paints".into());
@@ -216,7 +217,13 @@ impl Driver {
             self.workload.row = 0;
             self.submitted = 0;
         }
-        self.samples.pending.set(now - self.start >= WARMUP);
+        // Start the resource sampler with the first measured scroll, even if
+        // display callbacks resumed later than the nominal warmup deadline.
+        let measuring = now - self.start >= WARMUP;
+        if measuring && self.samples.paints.borrow().is_empty() {
+            println!("measure={}", MODES[self.phase]);
+        }
+        self.samples.pending.set(measuring);
         let row = self.workload.advance(self.phase);
         self.submitted += 1;
         self.document.scroll_to_row(row, cx);
@@ -410,21 +417,22 @@ async fn run(opts: Options, driver: Entity<Driver>, cx: &mut AsyncWindowContext)
             });
             Ok(())
         })??;
-        println!("idle seconds={}", opts.count);
+        println!("measure=idle");
         cx.background_executor()
             .timer(Duration::from_secs(u64::from(opts.count)))
             .await;
+        println!("measure=off");
         cx.update(|w, cx| {
             driver.update(cx, |d, _| {
                 d.workload = Workload::new(rows);
                 d.start = Instant::now();
             });
-            println!("bench: ready");
             Driver::schedule(driver.clone(), w);
         })?;
         cx.background_executor()
             .timer(
-                (Duration::from_secs(u64::from(opts.count)) + WARMUP) * 3 + Duration::from_secs(5),
+                (Duration::from_secs(u64::from(opts.count)) + WARMUP) * MODES.len() as u32
+                    + Duration::from_secs(5),
             )
             .await;
         return Err("timed out waiting for native display callbacks".into());
