@@ -70,7 +70,10 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
             cells,
         } in &frame.columns
         {
-            window.paint_quad(fill(row_area(x + width - hairline, hairline), grid));
+            // Without rows there is nothing to divide, and a message takes the grid's place.
+            if !frame.rows.is_empty() {
+                window.paint_quad(fill(row_area(x + width - hairline, hairline), grid));
+            }
             let mask = row_area(x + PAD, width - 2. * PAD);
             window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
                 for PaintCell {

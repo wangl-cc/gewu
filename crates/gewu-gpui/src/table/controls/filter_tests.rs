@@ -471,13 +471,33 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     assert_eq!(w.source_rows().len(), 5);
 }
 
+/// Whether a line runs down the grid at the right edge of a column.
+fn has_column_line(w: &mut TableWindow, column: usize) -> bool {
+    let header = w.header_bounds(column);
+    w.ui.update(|window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        window.painted_quads().iter().any(|quad| {
+            let bounds = quad.bounds.map(|edge| px(edge.0 / scale));
+            bounds.size.width <= px(1.)
+                && bounds.top() >= header.bottom() - px(1.)
+                && (bounds.right() - header.right()).abs() <= px(1.)
+        })
+    })
+}
+
 #[test]
 fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
     let mut w = window();
+    assert!(has_column_line(&mut w, 0));
     action(&mut w, EditFilter);
     click(&mut w, "all-values");
     click(&mut w, "apply-filter");
     assert!(w.source_rows().is_empty());
+    assert!(
+        !has_column_line(&mut w, 0),
+        "column lines would run through the message"
+    );
     w.keys("secondary-a down end");
     assert_eq!(w.selection(), None);
     w.keys("secondary-f");

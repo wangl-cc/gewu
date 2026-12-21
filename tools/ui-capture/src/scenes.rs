@@ -135,7 +135,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     wide.click_label("Apply", None)?;
     wide.capture(
         "17-no-rows",
-        "Edit filter…",
+        "Edit Filter…",
         None,
         false,
         None,
@@ -147,7 +147,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
             Ok(())
         }),
     )?;
-    wide.click_label("Clear filters", None)?;
+    wide.click_label("Clear All Filters", None)?;
     wide.click_cell("Oxygen", 1, MouseButton::Left)?;
     wide.action("filter")?;
     wide.click_label("Values", Some(Role::Tab))?;
