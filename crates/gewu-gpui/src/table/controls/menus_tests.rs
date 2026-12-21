@@ -121,6 +121,41 @@ fn copy_selected_rows_shows_its_shortcut_once_and_copies_the_rows() {
     assert_eq!(w.clipboard().as_deref(), Some("keep\t2\tplain\r\n"));
 }
 
+#[test]
+fn context_menus_never_come_closer_to_a_window_edge_than_the_margin() {
+    use gpui_kit::{Bounds, point, px, size};
+
+    let files = tempfile::tempdir().unwrap();
+    let path = files.path().join("columns.csv");
+    std::fs::write(&path, "a,b,c,d,e,f,g,h\n1,2,3,4,5,6,7,8\n").unwrap();
+    let mut w = TableWindow::open(&path);
+    let window_size = size(px(640.), px(480.));
+    w.ui.simulate_resize(window_size);
+    w.settle();
+    let row = w.cell(0, 0).y;
+    let open_menu = |w: &mut TableWindow, x| {
+        w.ui.simulate_event(gpui_kit::MouseDownEvent {
+            button: gpui_kit::MouseButton::Right,
+            position: point(x, row),
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        });
+        w.settle();
+        let menu = w.ui.update(|window, _| window.find("popup-menu").bounds());
+        w.keys("escape");
+        menu
+    };
+    let inside = Bounds::new(Default::default(), window_size).inset(px(6.));
+    let menu = open_menu(&mut w, px(120.));
+    let offset = menu.right() - px(120.);
+    // The menu's natural position stops short of the right edge, meets it or crosses it.
+    for overflow in [-3., 0., 3., 60.] {
+        let menu = open_menu(&mut w, window_size.width - offset + px(overflow));
+        assert_eq!(menu.union(&inside), inside, "overflow {overflow}: {menu:?}");
+    }
+}
+
 fn open_header_menu(w: &mut TableWindow) {
     open_header_menu_at(w, 0);
 }

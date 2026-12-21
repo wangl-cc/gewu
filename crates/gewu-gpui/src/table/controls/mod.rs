@@ -235,21 +235,16 @@ impl TableView {
                 }))
                 .child(panel);
             let popup = match target {
-                PopoverTarget::Point(at) => anchored()
-                    .position(at)
-                    .snap_to_window()
-                    .child(popup)
-                    .into_any_element(),
+                PopoverTarget::Point(at) => {
+                    container::placed(popup, Anchor::TopLeft, at).into_any_element()
+                }
                 PopoverTarget::Header(anchor) => {
                     // Resolve against this frame's grid, after measuring and clipping its headers.
                     canvas(
                         move |_, window, cx| {
-                            let mut popup = anchored()
-                                .anchor(Anchor::TopCenter)
-                                .position(anchor.get())
-                                .snap_to_window()
-                                .child(popup)
-                                .into_any_element();
+                            let mut popup =
+                                container::placed(popup, Anchor::TopCenter, anchor.get())
+                                    .into_any_element();
                             popup.prepaint_as_root(
                                 Point::default(),
                                 window.viewport_size().into(),

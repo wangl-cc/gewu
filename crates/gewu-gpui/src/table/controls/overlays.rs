@@ -58,12 +58,11 @@ pub(super) struct OpenMenu {
 
 impl OpenMenu {
     pub(super) fn element(&self, window: &Window, cx: &App) -> AnyElement {
-        deferred(
-            anchored()
-                .position(self.position)
-                .snap_to_window()
-                .child(container::menu(self.popup.clone(), window, cx)),
-        )
+        deferred(container::placed(
+            container::menu(self.popup.clone(), window, cx),
+            Anchor::TopLeft,
+            self.position,
+        ))
         .with_priority(base::POPUP_PRIORITY + 1)
         .into_any_element()
     }

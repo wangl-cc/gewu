@@ -22,7 +22,8 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
         w.ui.update(|window, _| {
             let panel = window.find("filter-editor").bounds();
             let width = window.viewport_size().width;
-            let expected = (center - panel.size.width / 2.).clamp(px(0.), width - panel.size.width);
+            let expected =
+                (center - panel.size.width / 2.).clamp(px(6.), width - panel.size.width - px(6.));
             assert!(
                 (panel.left() - expected).abs() <= px(1.),
                 "column {index}: panel left {}, expected {expected}",
@@ -51,12 +52,16 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
     assert!(after.left() < before.left());
     assert!((after.center().x - header).abs() <= px(1.));
 
-    w.ui.simulate_resize(size(px(300.), px(720.)));
-    w.settle();
-    w.ui.update(|window, _| {
-        let panel = window.find("filter-editor").bounds();
-        assert!(panel.left() >= px(0.) && panel.right() <= window.viewport_size().width);
-    });
+    // It narrows and scrolls rather than touch the edges of a small window.
+    for window_size in [size(px(300.), px(720.)), size(px(640.), px(160.))] {
+        w.ui.simulate_resize(window_size);
+        w.settle();
+        w.ui.update(|window, _| {
+            let panel = window.find("filter-editor").bounds();
+            let inside = gpui_kit::Bounds::new(Default::default(), window_size).inset(px(6.));
+            assert_eq!(panel.union(&inside), inside, "{panel:?} in {window_size:?}");
+        });
+    }
 }
 
 #[test]

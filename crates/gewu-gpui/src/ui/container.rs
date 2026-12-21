@@ -30,6 +30,23 @@ fn fit_height(height: Pixels, window: &Window) -> Pixels {
     height.min(available.max(px(0.)))
 }
 
+/// Puts a floating container at `position`, moved to keep its margin to the window's edges.
+pub(crate) fn placed(
+    container: impl IntoElement,
+    anchor: Anchor,
+    position: Point<Pixels>,
+) -> Anchored {
+    // Snap the margin along with the container. `snap_to_window_with_margin` would leave a
+    // container alone when it stops just short of an edge.
+    let margin = size(metrics::CONTAINER_MARGIN, metrics::CONTAINER_MARGIN);
+    let center = Bounds::from_anchor_and_size(anchor, Point::default(), margin).center();
+    anchored()
+        .anchor(anchor)
+        .position(position - center)
+        .snap_to_window()
+        .child(div().p(metrics::CONTAINER_MARGIN / 2.).child(container))
+}
+
 fn surface(id: &'static str, label: impl Into<SharedString>, window: &Window, cx: &App) -> Surface {
     super::elevated(div().id(id), window, cx)
         .role(Role::Group)
@@ -75,9 +92,10 @@ pub(crate) fn edit_popover(
     window: &Window,
     cx: &App,
 ) -> Surface {
+    let available = window.viewport_size().height - metrics::CONTAINER_MARGIN;
     surface(id, label, window, cx)
         .w(fit_width(px(300.), window))
-        .max_h_full()
+        .max_h(available.max(px(0.)))
         .overflow_y_scroll()
         .gap_3()
         .p_3()
