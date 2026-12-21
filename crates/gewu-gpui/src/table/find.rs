@@ -201,13 +201,8 @@ impl FindController {
             FindStatus::Searching { .. } => "Searching…".into(),
             FindStatus::NoMatches => crate::ui::messages::NO_MATCHES.into(),
             FindStatus::Failed { error, .. } => crate::ui::errors::message(error),
-            FindStatus::At { hit, wrapped } => {
-                let source = self
-                    .session
-                    .view()
-                    .and_then(|view| view.source_row_at(hit.display_row));
-                let name = self.session.column_name(hit.column);
-                let (Some(source), Some(name)) = (source, name) else {
+            FindStatus::At { wrapped, .. } => {
+                let Some((source, name)) = self.session.current_location() else {
                     return String::new();
                 };
                 let prefix = if *wrapped { "Wrapped · " } else { "" };

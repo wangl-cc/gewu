@@ -1,8 +1,8 @@
-//! Opaque column identifier within a [`crate::Dataset`] schema.
+//! Column identity within a [`crate::Dataset`] schema.
 
 use std::fmt;
 
-/// Opaque column identifier within a [`crate::Dataset`].
+/// Stable identity within one [`crate::Dataset`], independent of display order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ColumnId(u32);
 
@@ -11,7 +11,8 @@ impl ColumnId {
         Self(index)
     }
 
-    pub(crate) const fn index(self) -> usize {
+    /// Zero-based position in the originating dataset's source schema.
+    pub const fn index(self) -> usize {
         self.0 as usize
     }
 

@@ -135,7 +135,7 @@ fn replacing_a_sort_after_a_menu_move_preserves_priority_direction_and_focus() {
     w.settle();
     w.keys("down enter");
     w.ui.update(|window, cx| assert!(focus.contains_focused(window, cx)));
-    click(&mut w, ("sort-direction", ids[1].into_raw() as usize));
+    click(&mut w, ("sort-direction", ids[1].index()));
     click(&mut w, ("sort-column", 0usize));
     click(&mut w, "note");
     w.ui.update(|window, cx| {
@@ -162,7 +162,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     action(&mut w, EditSort);
     add_sort(&mut w, "note");
     add_sort(&mut w, "group");
-    click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
+    click(&mut w, ("sort-direction", ids[2].index()));
     w.keys("escape");
     click(&mut w, "sort-count");
     let focus = w.read(|table| table.controls.active_panel().unwrap().focus.clone());
@@ -173,9 +173,7 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
         );
         assert!(focus.is_focused(window));
         assert_eq!(
-            window
-                .find(("sort-handle", ids[2].into_raw() as usize))
-                .value(),
+            window.find(("sort-handle", ids[2].index())).value(),
             Some("1 of 2")
         );
     });
@@ -193,14 +191,14 @@ fn keyboard_reordering_keeps_focus_until_the_last_sort_is_removed() {
     assert_eq!(order(&w), [ids[0], ids[2]]);
     w.keys("alt-up");
     assert_eq!(order(&w), [ids[2], ids[0]]);
-    click(&mut w, ("sort-direction", ids[2].into_raw() as usize));
+    click(&mut w, ("sort-direction", ids[2].index()));
     assert!(!w.read(|t| t.applied_query().sorts()[0].descending));
-    click(&mut w, ("remove-sort", ids[2].into_raw() as usize));
+    click(&mut w, ("remove-sort", ids[2].index()));
     w.ui.update(|window, cx| {
         assert!(window.find("sort-summary").visible());
         assert!(focus.contains_focused(window, cx));
     });
-    click(&mut w, ("remove-sort", ids[0].into_raw() as usize));
+    click(&mut w, ("remove-sort", ids[0].index()));
     w.ui.update(|window, _| {
         assert!(window.try_find("sort-summary").is_none());
         assert!(grid.is_focused(window));
@@ -213,7 +211,7 @@ fn sort_editor_identifies_pending_rules_until_the_display_catches_up() {
     let mut w = window();
     w.click(w.header(1), Modifiers::default());
     action(&mut w, EditSort);
-    let id = w.read(|t| t.snapshot().columns().ids()[1].into_raw() as usize);
+    let id = w.read(|t| t.snapshot().columns().ids()[1].index());
     w.ui.update(|win, cx| {
         assert!(win.try_find("pending-sorts").is_none());
         win.click(("sort-direction", id), cx);

@@ -110,8 +110,7 @@ impl Document {
         else {
             return;
         };
-        let snapshot = table.snapshot();
-        let source = snapshot.applied().view().export(&snapshot.columns().ids());
+        let source = table.snapshot().export();
         self.export
             .update(cx, |export, cx| export.choose(source, window, cx));
     }

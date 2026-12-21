@@ -30,7 +30,7 @@ fn action(w: &mut TableWindow, action: impl Action) {
 
 /// Choose `command` from the context menu of `column`'s row in the Columns dialog.
 fn move_column(w: &mut TableWindow, column: gewu_core::ColumnId, command: &str) {
-    let raw = column.into_raw() as usize;
+    let raw = column.index();
     w.ui.update(|window, cx| window.right_click(("column-rule", raw), cx));
     w.settle();
     crate::ui_fixture::click_open_item(&mut w.ui, command);
@@ -136,8 +136,10 @@ fn replacing_the_selected_column_at_the_same_position_clears_the_scatter_mark() 
 
     let mut w = window();
     w.ui.simulate_resize(size(px(800.), px(720.)));
-    let columns = w.read(|t| t.snapshot().columns().ids());
-    let (group, score) = (columns[0], columns[1]);
+    let (group, score) = w.read(|t| {
+        let ids = t.snapshot().columns().ids();
+        (ids[0], ids[1])
+    });
     action(&mut w, ManageColumns);
     move_column(&mut w, score, "Move Up");
     click(&mut w, "close-dialog");
@@ -154,7 +156,7 @@ fn replacing_the_selected_column_at_the_same_position_clears_the_scatter_mark() 
         );
     });
     action(&mut w, ManageColumns);
-    let toggle = ("toggle-column", score.into_raw() as usize);
+    let toggle = ("toggle-column", score.index());
     click(&mut w, toggle);
     click(&mut w, toggle);
     click(&mut w, "close-dialog");

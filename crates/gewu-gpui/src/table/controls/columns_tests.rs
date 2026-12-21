@@ -41,7 +41,7 @@ fn columns_backdrop_blocks_scrolling_the_grid() {
 fn a_backdrop_press_dismisses_one_dialog_without_opening_find_underneath() {
     let mut w = window();
     w.filter_by_cell(0, 0);
-    let group = w.read(|t| t.columns()[col(0)].id.into_raw() as usize);
+    let group = w.read(|t| t.columns()[col(0)].id.index());
     action(&mut w, ManageColumns);
     click(&mut w, ("toggle-column", group));
     let at = w.ui.update(|window, _| {
@@ -105,7 +105,7 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     });
     // Confirm before the in-flight query has returned its error.
     w.ui.update(|window, cx| window.dispatch_action(Box::new(ManageColumns), cx));
-    w.ui.update(|window, cx| window.click(("toggle-column", group.into_raw() as usize), cx));
+    w.ui.update(|window, cx| window.click(("toggle-column", group.index()), cx));
     w.ui.update(|window, cx| window.click("confirm-hide", cx));
     assert!(w.read(|t| t.session.is_running() && t.columns().position(group).is_some()));
     w.settle();
@@ -115,11 +115,7 @@ fn a_failed_pending_filter_keeps_its_conditioned_column_visible() {
     click(&mut w, "close-dialog");
     click(&mut w, "filter-count");
     w.ui.update(|window, _| {
-        assert!(
-            window
-                .find(("edit-filter", group.into_raw() as usize))
-                .visible()
-        );
+        assert!(window.find(("edit-filter", group.index())).visible());
     });
 }
 
@@ -186,7 +182,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
             sort_already_displayed
         );
         w.ui.update(|window, cx| window.dispatch_action(Box::new(ManageColumns), cx));
-        w.ui.update(|window, cx| window.click(("toggle-column", group.into_raw() as usize), cx));
+        w.ui.update(|window, cx| window.click(("toggle-column", group.index()), cx));
         w.ui.update(|window, cx| window.click("confirm-hide", cx));
         w.ui.update(|window, cx| window.click("close-dialog", cx));
         w.ui.update(|window, cx| window.dispatch_action(Box::new(EditFilter), cx));
@@ -203,7 +199,7 @@ fn finishing_a_hide_closes_the_filter_editor_anchored_to_that_column() {
 fn confirmed_hide_clears_conditions_and_reorders_without_replacing_rows() {
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
-    let group = ids[0].into_raw() as usize;
+    let group = ids[0].index();
     w.filter_by_cell(0, 0);
     assert_eq!(w.source_rows(), [0, 2, 4]);
     action(&mut w, ManageColumns);
@@ -283,9 +279,9 @@ fn column_checkboxes_align_and_only_visible_columns_have_grips() {
     use gpui_kit::{Role, test::TestQueryExt};
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
-    let group = ids[0].into_raw() as usize;
-    let score = ids[1].into_raw() as usize;
-    let note = ids[2].into_raw() as usize;
+    let group = ids[0].index();
+    let score = ids[1].index();
+    let note = ids[2].index();
     action(&mut w, ManageColumns);
     w.ui.update(|window, _| {
         assert_eq!(
@@ -326,7 +322,7 @@ fn restoring_column_order_preserves_the_query_selection_widths_and_visibility() 
 
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
-    let note = ids[2].into_raw() as usize;
+    let note = ids[2].index();
     w.filter_by_cell(0, 0);
     w.click(w.header(1), Modifiers::default());
     let score_divider = w.divider(1);
@@ -402,7 +398,7 @@ fn dragging_the_last_of_28_columns_to_the_top_scrolls_and_reorders_it() {
         assert!(panel.left() >= px(0.) && panel.right() <= window.viewport_size().width);
         assert!(panel.top() >= px(0.) && panel.bottom() <= window.viewport_size().height);
         let from = window
-            .find(("column-grip", ids[27].into_raw() as usize))
+            .find(("column-grip", ids[27].index()))
             .bounds()
             .center();
         assert!(list.contains(&from), "grip {from:?} outside {list:?}");
@@ -430,13 +426,7 @@ fn dragging_the_last_of_28_columns_to_the_top_scrolls_and_reorders_it() {
             .advance_clock(std::time::Duration::from_millis(16));
         w.settle();
     }
-    w.ui.update(|window, _| {
-        assert!(
-            window
-                .find(("column-grip", ids[0].into_raw() as usize))
-                .visible()
-        )
-    });
+    w.ui.update(|window, _| assert!(window.find(("column-grip", ids[0].index())).visible()));
     w.ui.simulate_event(MouseUpEvent {
         button: MouseButton::Left,
         position: to,
@@ -469,7 +459,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
     .unwrap();
     let mut w = TableWindow::open(&path);
     let id = w.read(|t| t.snapshot().columns().ids()[12]);
-    let checkbox = ("toggle-column", id.into_raw() as usize);
+    let checkbox = ("toggle-column", id.index());
     action(&mut w, ManageColumns);
     click(&mut w, "find-column");
     w.ui.update(|window, cx| window.input("METRIC_Σ", cx));
@@ -498,7 +488,7 @@ fn column_rows_reorder_from_the_keyboard_and_their_menu() {
     let mut w = window();
     let ids = w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
     let order = |w: &TableWindow| w.read(|t| t.snapshot().columns().ids()[..3].to_vec());
-    let group = ("toggle-column", ids[0].into_raw() as usize);
+    let group = ("toggle-column", ids[0].index());
     action(&mut w, ManageColumns);
     tab_to(&mut w.ui, group);
     // The row keeps keyboard focus as it moves.

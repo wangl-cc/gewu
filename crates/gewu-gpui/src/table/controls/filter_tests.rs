@@ -105,7 +105,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
         );
         assert!(window.try_find("clear-all-filters").is_none());
     });
-    click(&mut w, ("edit-filter", ids[0].into_raw() as usize));
+    click(&mut w, ("edit-filter", ids[0].index()));
     w.ui.update(|window, _| assert!(window.try_find("filter-summary").is_none()));
     assert_eq!(w.read(|t| t.filter_panel_column()), Some(ids[0]));
     w.keys("escape");
@@ -113,7 +113,7 @@ fn filter_summary_edits_and_clears_applied_conditions() {
     w.filter_by_cell(0, 1);
     click(&mut w, "filter-count");
     let grid = w.read(|t| t.focus.clone());
-    click(&mut w, ("clear-filter", ids[0].into_raw() as usize));
+    click(&mut w, ("clear-filter", ids[0].index()));
     w.ui.update(|window, _| {
         assert!(window.find("filter-summary").visible());
         assert!(window.try_find("clear-all-filters").is_none());
@@ -405,7 +405,7 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     let base_footer_height =
         w.ui.update(|window, _| window.find("document-footer").bounds().size.height);
     let score = w.read(|t| t.columns()[col(1)].id);
-    let raw = score.into_raw() as usize;
+    let raw = score.index();
     apply_score_range(&mut w, "0", None);
     assert_eq!(w.source_rows().len(), 5);
     w.ui.update(|window, cx| {

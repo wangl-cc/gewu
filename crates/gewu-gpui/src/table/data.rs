@@ -26,7 +26,7 @@ impl TableView {
 
     pub(super) fn set_width(&mut self, column: VisibleCol, width: ColumnWidth) {
         self.presentation.set_width(
-            self.session.snapshot().columns().slots()[column.index()],
+            self.session.snapshot().columns().ids()[column.index()],
             width,
         );
     }

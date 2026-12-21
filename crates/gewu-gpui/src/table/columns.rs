@@ -87,8 +87,8 @@ impl ColumnPresentation {
         }
     }
 
-    pub(super) fn set_width(&mut self, slot: usize, width: ColumnWidth) {
-        self.0[slot].width = width;
+    pub(super) fn set_width(&mut self, id: ColumnId, width: ColumnWidth) {
+        self.0[id.index()].width = width;
     }
 
     pub(super) fn invalidate_measurements(&mut self) {
@@ -124,14 +124,14 @@ impl<'a> TableColumns<'a> {
     }
 
     pub(super) fn entry(&self, column: VisibleCol) -> &'a GridColumn {
-        &self.presentation[self.visible.slots()[column.0]]
+        &self.presentation[self.visible.ids()[column.0].index()]
     }
 
     pub(super) fn get(&self, column: VisibleCol) -> Option<&'a ColumnInfo> {
         self.visible
-            .slots()
+            .ids()
             .get(column.0)
-            .map(|&slot| &self.visible.schema()[slot])
+            .map(|id| &self.visible.schema()[id.index()])
     }
 
     pub(super) fn iter(&self) -> impl ExactSizeIterator<Item = &'a ColumnInfo> + Clone + use<'a> {
@@ -143,24 +143,24 @@ impl<'a> TableColumns<'a> {
         &self,
     ) -> impl Iterator<Item = (Option<VisibleCol>, &'a ColumnInfo)> + use<'a> {
         let mut visible = vec![false; self.visible.schema().len()];
-        for &slot in self.visible.slots() {
-            visible[slot] = true;
+        for id in self.visible.ids() {
+            visible[id.index()] = true;
         }
         self.iter()
             .enumerate()
             .map(|(index, column)| (Some(VisibleCol(index)), column))
             .chain(
-                self.visible
-                    .schema()
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(slot, column)| (!visible[slot]).then_some((None, column))),
+                self.visible.schema().iter().filter_map(move |column| {
+                    (!visible[column.id.index()]).then_some((None, column))
+                }),
             )
     }
 
     pub(super) fn position(&self, id: ColumnId) -> Option<VisibleCol> {
-        self.iter()
-            .position(|column| column.id == id)
+        self.visible
+            .ids()
+            .iter()
+            .position(|&column| column == id)
             .map(VisibleCol)
     }
 
@@ -169,7 +169,7 @@ impl<'a> TableColumns<'a> {
     }
 
     pub(super) fn is_in_source_order(&self) -> bool {
-        self.visible.slots().is_sorted()
+        self.visible.ids().is_sorted()
     }
 }
 
@@ -177,7 +177,7 @@ impl Index<VisibleCol> for TableColumns<'_> {
     type Output = ColumnInfo;
 
     fn index(&self, column: VisibleCol) -> &Self::Output {
-        &self.visible.schema()[self.visible.slots()[column.0]]
+        &self.visible.schema()[self.visible.ids()[column.0].index()]
     }
 }
 

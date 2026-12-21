@@ -221,7 +221,7 @@ impl TableView {
     ) -> base::ObservedElement<Stateful<Div>> {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
-        let raw = id.into_raw() as usize;
+        let raw = id.index();
         let toggle = crate::ui::checkbox(
             ("toggle-column", raw),
             column.name.clone(),

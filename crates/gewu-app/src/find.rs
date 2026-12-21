@@ -17,10 +17,10 @@ use std::{
 
 use gewu_core::{
     CellMatch, ColumnHighlight, ColumnId, Error, Find, FindCounts, FindError, FindHighlight,
-    FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
+    FindStep, MAX_FIND_HIGHLIGHT_ROWS, SourceRow, ViewRow,
 };
 
-use crate::{DisplayChange, TableSession, TableSnapshot, VisibleColumns};
+use crate::{DisplayChange, TableSession, TableSnapshot};
 
 /// Rows per highlight cache block. Reads cover whole blocks so that scrolling within a block
 /// needs no new read.
@@ -224,10 +224,8 @@ pub struct FindSession {
     open: bool,
     /// The search text, taken from the input on each edit.
     text: String,
-    /// The view searched; `None` while a new query is applied.
-    view: Option<Arc<OrderedView>>,
-    /// Visible columns in display order.
-    columns: VisibleColumns,
+    /// Search is suspended while a new query is applied.
+    scope: Option<TableSnapshot>,
     search: Search,
     status: FindStatus,
     navigation: Navigation,
@@ -243,8 +241,7 @@ impl FindSession {
         Self {
             open: false,
             text: String::new(),
-            view: Some(snapshot.applied().view().clone()),
-            columns: snapshot.columns().clone(),
+            scope: Some(snapshot.clone()),
             search: Search::Unstarted,
             status: FindStatus::Idle,
             navigation: Navigation::Idle,
@@ -268,8 +265,13 @@ impl FindSession {
         &self.status
     }
 
-    pub fn view(&self) -> Option<&Arc<OrderedView>> {
-        self.view.as_ref()
+    /// Resolve the current hit against the same rows and labels that produced it.
+    pub fn current_location(&self) -> Option<(SourceRow, &str)> {
+        let hit = self.current()?;
+        let snapshot = self.scope.as_ref()?;
+        let row = snapshot.applied().view().source_row_at(hit.display_row)?;
+        let column = snapshot.columns().schema().get(hit.column.index())?;
+        Some((row, &column.name))
     }
 
     /// The match the table outlines.
@@ -278,7 +280,7 @@ impl FindSession {
     }
 
     pub fn can_navigate(&self) -> bool {
-        self.view.is_some()
+        self.scope.is_some()
             && (matches!(self.navigation, Navigation::Running { .. }) || self.current().is_some())
     }
 
@@ -343,23 +345,14 @@ impl FindSession {
     /// Adopt a single committed scope. A pending query suspends all searches.
     /// A changed grid must paint before it supplies the next highlight viewport.
     pub fn set_scope(&mut self, table: &TableSession, change: DisplayChange) -> FindWork {
-        let snapshot = table.snapshot();
         let hit = self
             .current()
             .filter(|_| matches!(change, DisplayChange::Reordered | DisplayChange::Unchanged));
         if change != DisplayChange::Unchanged {
             self.viewport_columns.clear();
         }
-        self.columns = snapshot.columns().clone();
-        self.view = (!table.is_running()).then(|| snapshot.applied().view().clone());
+        self.scope = (!table.is_running()).then(|| table.snapshot().clone());
         self.restart(hit, false)
-    }
-
-    pub fn column_name(&self, id: ColumnId) -> Option<&str> {
-        self.columns
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.name.as_str())
     }
 
     pub fn set_viewport(&mut self, rows: Range<u64>, columns: Vec<ColumnId>) -> FindWork {
@@ -498,11 +491,11 @@ impl FindSession {
             Search::Failed => return None,
             Search::Unstarted => {}
         }
-        let view = self.view.as_ref()?;
-        if self.text.trim().is_empty() || self.columns.is_empty() {
+        let scope = self.scope.as_ref()?;
+        if self.text.trim().is_empty() || scope.columns().is_empty() {
             return None;
         }
-        match view.find(&self.text, &self.columns.ids()) {
+        match scope.find(&self.text) {
             Ok(find) => {
                 let find = Arc::new(find);
                 self.search = Search::Ready(find.clone());
@@ -548,7 +541,9 @@ impl FindSession {
         // A replacement view may be shorter than the last painted viewport. An empty
         // read beyond its end would cache no blocks and request itself again.
         let mut rows = self.viewport_rows.clone();
-        rows.end = rows.end.min(self.view.as_ref()?.row_count());
+        rows.end = rows
+            .end
+            .min(self.scope.as_ref()?.applied().view().row_count());
         if !self.open || !matches!(self.highlight_load, HighlightLoad::Idle) || rows.is_empty() {
             return None;
         }

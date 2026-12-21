@@ -16,7 +16,7 @@ GPUI uses App and Core directly. App depends on Core. Both model crates run with
 
 A document window owns one canonical path. Its [import session](../../crates/gewu-app/src/import.rs) identifies a read by options and source revision. Reloading or exporting to that path invalidates older reads. A successful import replaces the table and its session together.
 
-A filter editor owns its draft. Applying an edit changes the request in [TableSession](../../crates/gewu-app/src/table.rs). The grid and Inspector read the last committed `TableSnapshot`, which pairs the applied query and rows with the visible columns.
+A filter editor owns its draft. Applying an edit changes the request in [TableSession](../../crates/gewu-app/src/table.rs). The grid, Inspector, Find, copy and export read from the same committed `TableSnapshot`, which pairs the applied query and rows with the visible column IDs in display order.
 
 A document runs at most one import and one table query at a time. Each session coalesces pending requests. Only the current request can publish a result or error. A failed replacement keeps the displayed data. A superseded query can still supply filtered rows for a subsequent sort.
 

@@ -132,11 +132,12 @@ fn find_resumes_in_the_latest_column_order_after_a_pending_hide() {
         w.app.update(|cx| {
             w.table.update(cx, |t, cx| {
                 let ids = t.snapshot().columns().ids();
-                t.edit_columns(ColumnEdit::Hide([ids[0]].into()), cx);
+                let (group, score) = (ids[0], ids[1]);
+                t.edit_columns(ColumnEdit::Hide([group].into()), cx);
                 t.edit_columns(ColumnEdit::Move { from: 2, to: 0 }, cx);
                 if fail {
                     let bad = gewu_core::Filter::range(Some("invalid".into()), None, false);
-                    t.set_filter(ids[1], Some(bad), cx);
+                    t.set_filter(score, Some(bad), cx);
                 }
                 assert_eq!(find.read(cx).navigation_starts, starts);
                 assert!(!t.can_step_find(cx));
@@ -251,7 +252,7 @@ fn typing_replaces_a_pending_search_and_reordering_keeps_the_current_match() {
     w.keys("secondary-g secondary-g");
     assert_eq!(w.selection().unwrap().head.row.0, 2);
     w.ui.update(|window, _| assert_eq!(window.find("find-count").label(), Some("Match 3 of 3")));
-    let note = w.read(|t| t.columns()[col(2)].id.into_raw() as usize);
+    let note = w.read(|t| t.columns()[col(2)].id.index());
     w.ui.update(|window, cx| window.dispatch_action(Box::new(crate::actions::ManageColumns), cx));
     w.settle();
     w.ui.update(|window, cx| window.right_click(("column-rule", note), cx));
@@ -272,7 +273,7 @@ fn hiding_columns_rebuilds_live_find_and_zero_columns_have_no_selection() {
     let mut w = workflow();
     w.keys("secondary-f");
     w.type_in_find("marker");
-    let group = w.read(|t| t.columns()[col(0)].id.into_raw() as usize);
+    let group = w.read(|t| t.columns()[col(0)].id.index());
     w.ui.update(|window, cx| window.dispatch_action(Box::new(crate::actions::ManageColumns), cx));
     w.settle();
     w.ui.update(|window, cx| window.click(("toggle-column", group), cx));

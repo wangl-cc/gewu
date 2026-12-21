@@ -1,10 +1,11 @@
 //! Coalesce edits against the displayed table while one query is executing.
 use std::{
     collections::HashSet,
+    ops::Range,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use gewu_core::{ColumnId, Error, Filter, Result};
+use gewu_core::{ColumnId, Error, Export, ExportData, Filter, Find, Result};
 
 use crate::{AppliedView, ColumnEdit, SortEdit, TableQuery, VisibleColumns};
 
@@ -28,6 +29,22 @@ impl TableSnapshot {
 
     pub fn columns(&self) -> &VisibleColumns {
         &self.columns
+    }
+
+    /// Freeze the displayed rows and visible columns for a file export.
+    /// An empty projection cannot be exported.
+    pub fn export(&self) -> Result<Export> {
+        self.applied.view().export(self.columns.ids())
+    }
+
+    /// Capture displayed row ranges for copying, in the same column order as export.
+    /// Ranges are clipped to this snapshot. An empty projection is rejected.
+    pub fn select_rows(&self, ranges: &[Range<u64>]) -> Result<ExportData> {
+        self.applied.view().select_rows(ranges, self.columns.ids())
+    }
+
+    pub(crate) fn find(&self, text: &str) -> Result<Find> {
+        self.applied.view().find(text, self.columns.ids())
     }
 }
 

@@ -33,11 +33,7 @@ impl TableView {
         let Some(selection) = self.grid.selection() else {
             return;
         };
-        let snapshot = self.snapshot();
-        let data = snapshot
-            .applied()
-            .view()
-            .select_rows(&selection.row_ranges(), &snapshot.columns().ids());
+        let data = self.snapshot().select_rows(&selection.row_ranges());
         let header = self.prefs.copy_includes_headers;
         let request = CopyRequest::begin(cx);
         self.copy_task = Some(cx.spawn(async move |this, cx| {

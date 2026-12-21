@@ -1,9 +1,9 @@
 //! Capture validated export snapshots from an [`OrderedView`].
 
-use std::{collections::BTreeSet, ops::Range, sync::Arc};
+use std::{ops::Range, sync::Arc};
 
 use super::OrderedView;
-use crate::{ColumnId, Export, ExportData, Result, file::export::ExportRows};
+use crate::{ColumnId, ColumnOperation, Export, ExportData, Result, file::export::ExportRows};
 
 impl OrderedView {
     /// Freeze all displayed rows and the requested columns for file export.
@@ -19,23 +19,11 @@ impl OrderedView {
     pub fn select_rows(&self, ranges: &[Range<u64>], columns: &[ColumnId]) -> Result<ExportData> {
         if columns.is_empty() {
             return Err(crate::ColumnError::EmptySelection {
-                operation: crate::ColumnOperation::Export,
+                operation: ColumnOperation::Export,
             }
             .into());
         }
-        let mut seen = BTreeSet::new();
-        let arrays = columns
-            .iter()
-            .map(|&column| {
-                if !seen.insert(column) {
-                    return Err(crate::ColumnError::Duplicate {
-                        operation: crate::ColumnOperation::Export,
-                        column,
-                    });
-                }
-                self.column_array(column).cloned()
-            })
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let arrays = self.project(columns, ColumnOperation::Export, |_, array| array)?;
         let indices = columns.iter().map(|c| c.index()).collect::<Vec<_>>();
         let schema = Arc::new(self.filtered.dataset.schema().project(&indices)?);
         Ok(ExportData {
