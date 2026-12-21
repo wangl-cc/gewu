@@ -69,7 +69,7 @@ pub(crate) fn list_popover(
     surface(id, label, window, cx)
         .track_focus(focus)
         .min_w(fit_width(px(240.), window))
-        .max_w(fit_width(px(320.), window))
+        .max_w(fit_width(px(420.), window))
         .max_h(fit_height(metrics::CONTAINER_MAX_HEIGHT, window))
         .overflow_y_scroll()
         .p_1()
