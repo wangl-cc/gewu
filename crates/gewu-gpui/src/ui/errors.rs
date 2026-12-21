@@ -182,7 +182,6 @@ fn file_message(error: &FileError) -> String {
         ),
         FileError::Io(e) => io_message(e),
         FileError::NotWorkbook(_) => internal(error),
-        FileError::Internal(e) => internal(e),
     }
 }
 
@@ -227,9 +226,7 @@ fn filter_message(error: &FilterError) -> String {
             format!("This filter does not apply to {data_type} values.")
         }
         FilterError::Bound(e) => bound_message(e),
-        FilterError::Column(e) => column_message(e),
         FilterError::ValueTypeMismatch { .. } => internal(error),
-        FilterError::Internal(e) => internal(e),
     }
 }
 
@@ -239,12 +236,10 @@ fn find_message(error: &FindError) -> String {
             "The search text is too complex to match.".into()
         }
         FindError::EmptyQuery => "Enter text to find.".into(),
-        FindError::Filter(e) => filter_message(e),
         FindError::InvalidHighlightRows { .. }
         | FindError::InvalidCursorRow { .. }
         | FindError::InvalidCursorColumn { .. }
         | FindError::InvalidHighlightColumn { .. } => internal(error),
-        FindError::Internal(e) => internal(e),
     }
 }
 
@@ -264,12 +259,9 @@ fn analysis_message(error: &AnalysisError) -> String {
             "This axis does not support a logarithmic scale.".into()
         }
         AnalysisError::Bound(e) => bound_message(e),
-        AnalysisError::Column(e) => column_message(e),
-        AnalysisError::Filter(e) => filter_message(e),
         AnalysisError::InvalidBinCount { .. } | AnalysisError::InvalidScatterLimit { .. } => {
             internal(error)
         }
-        AnalysisError::Internal(e) => internal(e),
     }
 }
 
@@ -298,7 +290,6 @@ fn export_message(error: &ExportError) -> String {
         }
         ExportError::Io(e) => io_message(e),
         ExportError::Cancelled => "Cancelled".into(),
-        ExportError::Internal(e) => internal(e),
     }
 }
 
@@ -308,7 +299,6 @@ fn column_message(error: &ColumnError) -> String {
         ColumnError::RowOutOfBounds { .. }
         | ColumnError::NotFound { .. }
         | ColumnError::Duplicate { .. } => internal(error),
-        ColumnError::Internal(e) => internal(e),
     }
 }
 

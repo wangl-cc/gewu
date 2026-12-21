@@ -29,15 +29,3 @@ fn a_search_beyond_the_matchers_compilation_limit_has_a_readable_error() {
         "The search text is too complex to match."
     );
 }
-
-#[test]
-fn invalid_filter_during_analysis_retains_the_filter_message() {
-    let error = gewu_core::AnalysisError::Filter(gewu_core::FilterError::ReversedRange {
-        min: "11".into(),
-        max: "4".into(),
-    });
-    assert_eq!(
-        super::message(&error.into()),
-        "The minimum 11 is greater than the maximum 4."
-    );
-}

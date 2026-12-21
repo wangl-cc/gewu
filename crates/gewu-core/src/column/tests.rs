@@ -104,7 +104,9 @@ fn typed_membership_validates_every_input_and_empty_lists_match_nothing() {
             false,
             false
         )),
-        Err(crate::FilterError::ValueTypeMismatch { .. })
+        Err(crate::Error::Filter(
+            crate::FilterError::ValueTypeMismatch { .. }
+        ))
     ));
 
     let array: ArrayRef = Arc::new(
@@ -327,7 +329,9 @@ fn non_text_text_match_is_rejected_even_for_empty_text_and_null_arrays() {
                     assert!(
                         matches!(
                             column.compile_filter(&Filter::text(text.into(), mode, false, true)),
-                            Err(crate::FilterError::UnsupportedType { .. })
+                            Err(crate::Error::Filter(
+                                crate::FilterError::UnsupportedType { .. }
+                            ))
                         ),
                         "{data_type}: {mode:?} {text:?}"
                     );

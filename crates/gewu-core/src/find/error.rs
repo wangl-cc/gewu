@@ -1,7 +1,7 @@
 //! Errors of cell Find.
 use thiserror::Error;
 
-use crate::{ColumnId, FilterError, InternalError};
+use crate::ColumnId;
 
 #[derive(Debug, Error)]
 pub enum FindError {
@@ -20,14 +20,4 @@ pub enum FindError {
     InvalidCursorColumn { column: ColumnId },
     #[error("find highlight column {column} is outside the captured scope")]
     InvalidHighlightColumn { column: ColumnId },
-    #[error(transparent)]
-    Filter(#[from] FilterError),
-    #[error(transparent)]
-    Internal(#[from] InternalError),
-}
-
-impl From<arrow::error::ArrowError> for FindError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
-    }
 }

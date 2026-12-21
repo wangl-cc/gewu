@@ -13,7 +13,6 @@ mod values;
 
 pub use analysis::{AnalysisCapabilities, AnalysisField};
 pub(crate) use analysis::{capabilities, count_nulls};
-pub(crate) use error::Result;
 pub use error::{AnalysisError, AnalysisOperation};
 
 /// The most bins a distribution or length histogram accepts. A chart cannot show more

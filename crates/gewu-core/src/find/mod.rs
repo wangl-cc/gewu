@@ -13,11 +13,9 @@ pub use error::FindError;
 pub use text::TextSearch;
 
 use crate::{
-    ColumnId, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
+    ColumnId, Result, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
     row_ids::RowIds,
 };
-
-type Result<T> = std::result::Result<T, FindError>;
 
 /// Maximum number of display rows covered by one highlight request.
 pub const MAX_FIND_HIGHLIGHT_ROWS: u32 = 256;
@@ -97,7 +95,7 @@ impl Find {
         columns: Vec<(ColumnId, ArrayRef)>,
         rows: RowIds,
         query: &str,
-    ) -> Result<Self> {
+    ) -> Result<Self, FindError> {
         let query = query.trim();
         if query.is_empty() {
             return Err(crate::FindError::EmptyQuery);
@@ -237,7 +235,8 @@ impl Find {
                 value: count,
                 min: 1,
                 max: MAX_FIND_HIGHLIGHT_ROWS,
-            });
+            }
+            .into());
         }
         let arrays = columns
             .iter()
@@ -248,7 +247,7 @@ impl Find {
                     .map(|(_, array)| array)
                     .ok_or(crate::FindError::InvalidHighlightColumn { column })
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
         let len = self.rows.len() as u64;
         let start = start.min(len);
         let end = start.saturating_add(count as u64).min(len);
@@ -326,7 +325,7 @@ impl Find {
     fn predicates(&self) -> Result<Vec<Option<Predicate<'_>>>> {
         self.columns
             .iter()
-            .map(|(_, array)| compile_find(array, &self.query).map_err(FindError::from))
+            .map(|(_, array)| compile_find(array, &self.query))
             .collect()
     }
 
@@ -359,7 +358,7 @@ impl Find {
         }
     }
 
-    fn cell_position(&self, cursor: &CellMatch) -> Result<usize> {
+    fn cell_position(&self, cursor: &CellMatch) -> Result<usize, FindError> {
         let invalid_row = || crate::FindError::InvalidCursorRow {
             row: cursor.display_row.0,
             row_count: self.rows.len() as u64,
@@ -369,7 +368,7 @@ impl Find {
             .columns
             .iter()
             .position(|(column, _)| *column == cursor.column)
-            .ok_or_else(|| crate::FindError::InvalidCursorColumn {
+            .ok_or(crate::FindError::InvalidCursorColumn {
                 column: cursor.column,
             })?;
         if row >= self.rows.len() {

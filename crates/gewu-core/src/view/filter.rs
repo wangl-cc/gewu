@@ -101,8 +101,7 @@ fn dictionary_choices(
 ) -> Result<FilterChoices> {
     let tally = tally_candidates(dictionary, mask);
     let array = dictionary.values();
-    let formatter =
-        crate::format::formatter(array.as_ref()).map_err(crate::InternalError::Arrow)?;
+    let formatter = crate::format::formatter(array.as_ref())?;
     let values = tally
         .counts
         .iter()

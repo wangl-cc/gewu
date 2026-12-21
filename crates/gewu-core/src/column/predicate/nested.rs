@@ -8,9 +8,9 @@ use arrow::{
     datatypes::{ArrowNativeType, DataType},
 };
 
-use super::{Result, compile_find};
+use super::compile_find;
 use crate::{
-    TextSearch,
+    Result, TextSearch,
     execution::predicate::{CHUNK, Predicate},
 };
 

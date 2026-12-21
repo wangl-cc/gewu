@@ -11,7 +11,7 @@ use arrow::{
 use super::*;
 use crate::{column::predicate::range::compile_range, scalar::Bound};
 
-fn point<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
+fn point<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>, FilterError> {
     let bound = Bound::parse(array.data_type(), text)?;
     compile_range(array, Some(&bound), Some(&bound))
 }

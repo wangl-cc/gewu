@@ -2,7 +2,7 @@
 use arrow::datatypes::DataType;
 use thiserror::Error;
 
-use crate::{ColumnId, InternalError};
+use crate::ColumnId;
 
 #[derive(Debug, Error)]
 pub enum ColumnError {
@@ -17,8 +17,6 @@ pub enum ColumnError {
     },
     #[error("{operation:?} requires at least one selected column")]
     EmptySelection { operation: ColumnOperation },
-    #[error(transparent)]
-    Internal(#[from] InternalError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +48,6 @@ pub enum FilterError {
     },
     #[error(transparent)]
     Bound(#[from] crate::BoundError),
-    #[error(transparent)]
-    Column(#[from] ColumnError),
-    #[error(transparent)]
-    Internal(#[from] InternalError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,17 +71,5 @@ impl From<&crate::FilterCondition> for FilterKind {
             crate::FilterCondition::Range { .. } => Self::Range,
             crate::FilterCondition::Text { .. } => Self::Text,
         }
-    }
-}
-
-impl From<arrow::error::ArrowError> for ColumnError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
-    }
-}
-
-impl From<arrow::error::ArrowError> for FilterError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
     }
 }

@@ -8,9 +8,12 @@ pub(crate) mod temporal;
 
 use arrow::array::{Array, ArrayRef, AsArray};
 
-use crate::{column::predicate::Result, execution::predicate::Predicate};
+use crate::{FilterError, InternalError, execution::predicate::Predicate};
 
-pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predicate<'a>>> {
+pub(super) fn search<'a>(
+    array: &'a ArrayRef,
+    text: &str,
+) -> Result<Option<Predicate<'a>>, InternalError> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -29,16 +32,18 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predi
             temporal::search(array, text)
         }
         _ => {
-            return Err(crate::InternalError::Invariant(format!(
+            return Err(InternalError::Invariant(format!(
                 "{} reached scalar Find dispatch without scalar semantics",
                 array.data_type()
-            ))
-            .into());
+            )));
         }
     })
 }
 
-pub(super) fn exact<'a>(array: &'a ArrayRef, value: &crate::ExactValue) -> Result<Predicate<'a>> {
+pub(super) fn exact<'a>(
+    array: &'a ArrayRef,
+    value: &crate::ExactValue,
+) -> Result<Predicate<'a>, FilterError> {
     use crate::column::{exact::Value, predicate::range};
     let ty = array.data_type();
     match &value.0 {

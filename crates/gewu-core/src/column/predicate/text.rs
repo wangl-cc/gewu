@@ -8,9 +8,8 @@ use arrow::{
 };
 use rapidhash::RapidHashSet;
 
-use super::Result;
 use crate::{
-    FilterKind, TextMatch, TextSearch,
+    FilterError, FilterKind, TextMatch, TextSearch,
     execution::predicate::{Predicate, collect_bits},
 };
 
@@ -19,14 +18,14 @@ use crate::{
 pub(super) fn selected_values<'a>(
     array: &'a ArrayRef,
     values: &[crate::ExactValue],
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     let selected: RapidHashSet<Arc<str>> = values
         .iter()
         .map(|value| match &value.0 {
             crate::column::exact::Value::Text(text) => Ok(text.clone()),
             _ => Err(value.type_mismatch(array.data_type())),
         })
-        .collect::<Result<_>>()?;
+        .collect::<Result<_, _>>()?;
     strings(array, FilterKind::Exact, move |value| {
         selected.contains(value)
     })
@@ -37,7 +36,7 @@ pub(super) fn text_match<'a>(
     text: &str,
     mode: TextMatch,
     case_sensitive: bool,
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     if case_sensitive {
         let text = text.to_owned();
         return strings(array, FilterKind::Text, move |value| match mode {
@@ -46,13 +45,16 @@ pub(super) fn text_match<'a>(
         });
     }
     let search = TextSearch::compile(text, mode)
-        .map_err(|source| crate::FilterError::PatternCompilationFailed { source })?;
+        .map_err(|source| FilterError::PatternCompilationFailed { source })?;
     folded(array, &search)
 }
 
 /// Choose the fast path once per column. Unicode folding can match an ASCII
 /// letter with a non-ASCII scalar (K with k), so both inputs must be ASCII.
-pub(super) fn folded<'a>(array: &'a ArrayRef, query: &TextSearch) -> Result<Predicate<'a>> {
+pub(super) fn folded<'a>(
+    array: &'a ArrayRef,
+    query: &TextSearch,
+) -> Result<Predicate<'a>, FilterError> {
     let pattern = query.pattern.clone();
     if !query.literal.is_ascii() {
         return strings(array, FilterKind::Text, move |value| {
@@ -93,13 +95,13 @@ fn strings<'a>(
     array: &'a ArrayRef,
     condition: FilterKind,
     test: impl Fn(&str) -> bool + Send + Sync + 'a,
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     Ok(match array.data_type() {
         DataType::Utf8 => bind(array.as_string::<i32>(), test),
         DataType::LargeUtf8 => bind(array.as_string::<i64>(), test),
         DataType::Utf8View => bind(array.as_string_view(), test),
         data_type => {
-            return Err(crate::FilterError::UnsupportedType {
+            return Err(FilterError::UnsupportedType {
                 condition,
                 data_type: data_type.clone(),
             });

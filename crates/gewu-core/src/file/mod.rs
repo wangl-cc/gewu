@@ -254,7 +254,7 @@ fn write(
     compression: ParquetCompression,
     data: &ExportData,
     progress: WriteProgress<'_>,
-) -> Result<(), ExportError> {
+) -> Result<()> {
     let result = match format {
         FileType::Parquet => parquet::write(file, compression, data, progress),
         FileType::Csv => delimited::write(file, b',', true, data, progress),

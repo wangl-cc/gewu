@@ -11,13 +11,13 @@ use num_traits::ToPrimitive;
 
 use super::{Histogram, RangeBounds, RangeHistogram};
 use crate::{
-    AxisScale,
+    AnalysisError, AxisScale,
     col_view::{ColView, Selection},
     scalar::Bound,
-    stats::{Result, scan::for_each_valid},
+    stats::scan::for_each_valid,
 };
 
-pub(super) fn build(view: ColView<'_>, bins: NonZeroU32) -> Result<RangeHistogram> {
+pub(super) fn build(view: ColView<'_>, bins: NonZeroU32) -> Result<RangeHistogram, AnalysisError> {
     let array = view.array();
     let bins = bins.get() as usize;
     let selection = view.selection();
@@ -60,7 +60,7 @@ pub(super) fn build(view: ColView<'_>, bins: NonZeroU32) -> Result<RangeHistogra
             |v| v,
             |v| v,
         ),
-        data_type => Err(crate::AnalysisError::UnsupportedType {
+        data_type => Err(AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: data_type.clone(),
         }),
@@ -119,7 +119,7 @@ fn integer<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<RangeHistogram>
+) -> Result<RangeHistogram, AnalysisError>
 where
     T::Native: Into<i128> + TryFrom<i128> + Ord,
 {
@@ -176,7 +176,7 @@ fn decimal<T: ArrowPrimitiveType>(
     scale: i8,
     widen: impl Fn(T::Native) -> i256,
     narrow: impl Fn(i256) -> T::Native,
-) -> Result<RangeHistogram>
+) -> Result<RangeHistogram, AnalysisError>
 where
     T::Native: Ord,
 {
@@ -248,7 +248,7 @@ fn floating<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<RangeHistogram>
+) -> Result<RangeHistogram, AnalysisError>
 where
     T::Native: Into<f64> + PartialOrd,
 {
@@ -370,9 +370,9 @@ fn finite_ranges<N: Copy>(
     cuts: &[N],
     min: Bound,
     max: Bound,
-    lower: impl Fn(N) -> Result<Bound>,
-    upper: impl Fn(N) -> Result<Bound>,
-) -> Result<Vec<RangeBounds>> {
+    lower: impl Fn(N) -> Result<Bound, AnalysisError>,
+    upper: impl Fn(N) -> Result<Bound, AnalysisError>,
+) -> Result<Vec<RangeBounds>, AnalysisError> {
     (0..=cuts.len())
         .map(|index| {
             Ok(RangeBounds {

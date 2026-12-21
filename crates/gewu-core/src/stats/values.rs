@@ -10,13 +10,11 @@ use arrow::{
 use rapidhash::{RapidHashMap, v3::rapidhash_v3};
 
 use crate::{
+    InternalError, Result,
     col_view::{ColView, Selection},
     column::Dictionary,
     format,
-    stats::{
-        Result,
-        scan::{for_each_valid, for_each_valid_index},
-    },
+    stats::scan::{for_each_valid, for_each_valid_index},
 };
 
 /// A displayed non-null value and its frequency in the captured view.
@@ -103,7 +101,7 @@ enum ValueHashes<'a> {
 }
 
 impl<'a> ValueHashes<'a> {
-    fn prepare(array: &'a dyn Array) -> Result<Self> {
+    fn prepare(array: &'a dyn Array) -> Result<Self, InternalError> {
         let Some(dictionary) = array.as_any_dictionary_opt() else {
             return Ok(Self::Native(array));
         };
@@ -121,7 +119,11 @@ impl<'a> ValueHashes<'a> {
         })
     }
 
-    fn visit(&self, selection: &Selection<'_>, mut f: impl FnMut(usize, u64)) -> Result<()> {
+    fn visit(
+        &self,
+        selection: &Selection<'_>,
+        mut f: impl FnMut(usize, u64),
+    ) -> Result<(), InternalError> {
         match self {
             Self::Native(array) => for_each_native_hash(*array, selection, f),
             Self::Dictionary { keys, entries } => {
@@ -144,7 +146,7 @@ fn for_each_native_hash(
     array: &dyn Array,
     selection: &Selection<'_>,
     mut f: impl FnMut(usize, u64),
-) -> Result<()> {
+) -> Result<(), InternalError> {
     use DataType::*;
     fn primitive<T: ArrowPrimitiveType>(
         array: &PrimitiveArray<T>,
@@ -194,11 +196,10 @@ fn for_each_native_hash(
         LargeUtf8 => bytes!(array.as_string::<i64>()),
         Utf8View => bytes!(array.as_string_view()),
         _ => {
-            return Err(crate::InternalError::Invariant(format!(
+            return Err(InternalError::Invariant(format!(
                 "{} passed value-analysis support checking but cannot be hashed",
                 array.data_type()
-            ))
-            .into());
+            )));
         }
     }
     Ok(())
@@ -281,7 +282,8 @@ pub(crate) fn analyze(view: ColView<'_>) -> Result<ValueSummary> {
         return Err(crate::AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Values,
             data_type: view.data_type().clone(),
-        });
+        }
+        .into());
     }
     // Low-cardinality columns already have (or cheaply build) a shared code
     // per row: count codes exactly instead of hashing values.

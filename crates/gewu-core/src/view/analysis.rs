@@ -30,14 +30,7 @@ impl FilteredView {
             .map(|column| self.column_array(column))
             .transpose()?;
         let y = self.column_array(y_column)?;
-        Ok(stats::scatter::analyze(
-            x,
-            y,
-            self.rows.as_slice(),
-            limit,
-            x_scale,
-            y_scale,
-        )?)
+        stats::scatter::analyze(x, y, self.rows.as_slice(), limit, x_scale, y_scale)
     }
 
     /// Logical missing-value count in the requested view.
@@ -49,7 +42,7 @@ impl FilteredView {
     /// and temporary storage proportional to the selected row count. Mean and
     /// standard deviation are floating-point estimates.
     pub fn statistics(&self, column: ColumnId) -> Result<NumericStatistics> {
-        Ok(stats::analyze_statistics(self.col(column)?)?)
+        stats::analyze_statistics(self.col(column)?)
     }
 
     /// Count values in 1 through [`crate::MAX_HISTOGRAM_BINS`] requested bins.
@@ -76,7 +69,7 @@ impl FilteredView {
     /// may omit frequent values and hash collisions can merge groups.
     /// Use [`Self::filter_choices`] when a complete list is required.
     pub fn values(&self, column: ColumnId) -> Result<ValueSummary> {
-        Ok(stats::analyze_values(self.col(column)?)?)
+        stats::analyze_values(self.col(column)?)
     }
 
     /// Length statistics and a linear histogram in the column's length unit.
@@ -97,7 +90,7 @@ pub(super) fn validate_bins(
     bins: u32,
     max: u32,
     operation: crate::AnalysisOperation,
-) -> stats::Result<NonZeroU32> {
+) -> Result<NonZeroU32, crate::AnalysisError> {
     NonZeroU32::new(bins)
         .filter(|n| n.get() <= max)
         .ok_or(crate::AnalysisError::InvalidBinCount {

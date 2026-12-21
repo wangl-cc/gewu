@@ -236,7 +236,7 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     };
     assert!(matches!(
         find.step(Some(invalid), -1),
-        Err(FindError::InvalidCursorRow { .. })
+        Err(Error::Find(FindError::InvalidCursorRow { .. }))
     ));
     let invalid = CellMatch {
         display_row: ViewRow(0),
@@ -244,12 +244,12 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     };
     assert!(matches!(
         find.step(Some(invalid), 1),
-        Err(FindError::InvalidCursorColumn { .. })
+        Err(Error::Find(FindError::InvalidCursorColumn { .. }))
     ));
     for count in [0, MAX_FIND_HIGHLIGHT_ROWS + 1] {
         assert!(matches!(
             find.highlight(&[c0], crate::ViewRow(0), count),
-            Err(crate::FindError::InvalidHighlightRows { .. })
+            Err(Error::Find(FindError::InvalidHighlightRows { .. }))
         ));
     }
     assert_eq!(
@@ -260,7 +260,7 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     );
     assert!(matches!(
         find.highlight(&[c1], crate::ViewRow(0), 1),
-        Err(crate::FindError::InvalidHighlightColumn { column }) if column == c1
+        Err(Error::Find(FindError::InvalidHighlightColumn { column })) if column == c1
     ));
 }
 

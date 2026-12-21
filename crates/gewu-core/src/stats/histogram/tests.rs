@@ -12,7 +12,7 @@ fn positive_bins(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).unwrap()
 }
 
-fn counts(view: ColView<'_>, bins: u32) -> Result<Histogram> {
+fn counts(view: ColView<'_>, bins: u32) -> Result<Histogram, AnalysisError> {
     distribution(view, positive_bins(bins), AxisScale::Linear).map(|result| result.histogram)
 }
 

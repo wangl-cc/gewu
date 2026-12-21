@@ -16,8 +16,8 @@ use std::{
 };
 
 use gewu_core::{
-    CellMatch, ColumnHighlight, ColumnId, Error, Find, FindCounts, FindError, FindHighlight,
-    FindStep, MAX_FIND_HIGHLIGHT_ROWS, SourceRow, ViewRow,
+    CellMatch, ColumnHighlight, ColumnId, Error, Find, FindCounts, FindHighlight, FindStep,
+    MAX_FIND_HIGHLIGHT_ROWS, Result, SourceRow, ViewRow,
 };
 
 use crate::{DisplayChange, TableSession, TableSnapshot};
@@ -141,7 +141,7 @@ pub struct StepResult {
     find: Arc<Find>,
     from: Option<CellMatch>,
     by: i64,
-    result: Result<Option<FindStep>, FindError>,
+    result: Result<Option<FindStep>>,
 }
 
 impl StepJob {
@@ -164,7 +164,7 @@ pub struct CountJob {
 
 pub struct CountResult {
     cancel: Arc<AtomicBool>,
-    result: Result<Option<FindCounts>, FindError>,
+    result: Result<Option<FindCounts>>,
 }
 
 impl CountJob {
@@ -189,7 +189,7 @@ pub struct HighlightJob {
 
 pub struct HighlightResult {
     find: Arc<Find>,
-    result: Result<FindHighlight, FindError>,
+    result: Result<FindHighlight>,
 }
 
 impl HighlightJob {
@@ -393,7 +393,7 @@ impl FindSession {
             Ok(None) => self.status = FindStatus::NoMatches,
             Err(error) => {
                 self.status = FindStatus::Failed {
-                    error: error.into(),
+                    error,
                     at: completed.from,
                 }
             }
@@ -416,7 +416,7 @@ impl FindSession {
             Ok(None) => {}
             Err(error) => {
                 self.count = None;
-                self.fail(error.into());
+                self.fail(error);
             }
         }
     }
@@ -438,7 +438,7 @@ impl FindSession {
             }
             Err(error) => {
                 self.highlight_load = HighlightLoad::Failed;
-                self.fail(error.into());
+                self.fail(error);
                 FindWork::default()
             }
         }

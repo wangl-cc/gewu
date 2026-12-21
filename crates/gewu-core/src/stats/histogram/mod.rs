@@ -14,9 +14,10 @@ use arrow::{
 
 use super::{AxisScale, NumericDomain};
 use crate::{
+    AnalysisError,
     col_view::{ColView, Selection},
     scalar::Bound,
-    stats::{Result, scan::for_each_valid},
+    stats::scan::for_each_valid,
 };
 
 /// Distribution of a numeric or temporal column.
@@ -101,7 +102,7 @@ pub(crate) fn filter_distribution(
     view: ColView<'_>,
     bins: NonZeroU32,
     scale: AxisScale,
-) -> Result<Option<RangeHistogram>> {
+) -> Result<Option<RangeHistogram>, AnalysisError> {
     match scale {
         AxisScale::Linear => Ok(match build_bins(view.array(), view.selection(), bins)? {
             Domain::Bins(histogram) => Some(histogram),
@@ -115,13 +116,13 @@ pub(crate) fn distribution(
     view: ColView<'_>,
     bins: NonZeroU32,
     scale: AxisScale,
-) -> Result<RangeHistogram> {
+) -> Result<RangeHistogram, AnalysisError> {
     if scale == AxisScale::Log10 {
         return logarithmic::build(view, bins);
     }
     let array = view.array();
     if !super::numeric::supports(array.data_type()) {
-        return Err(crate::AnalysisError::UnsupportedType {
+        return Err(AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: array.data_type().clone(),
         });
@@ -130,10 +131,10 @@ pub(crate) fn distribution(
         Domain::Bins(histogram) => return Ok(histogram),
         Domain::Empty => {}
         Domain::InfiniteOnly => {
-            return Err(crate::AnalysisError::NoFiniteValues);
+            return Err(AnalysisError::NoFiniteValues);
         }
         Domain::Unsupported => {
-            return Err(crate::AnalysisError::UnrepresentableDomain {
+            return Err(AnalysisError::UnrepresentableDomain {
                 data_type: array.data_type().clone(),
             });
         }
@@ -154,7 +155,11 @@ pub(crate) fn distribution(
     })
 }
 
-fn build_bins(array: &ArrayRef, selection: &Selection<'_>, bins: NonZeroU32) -> Result<Domain> {
+fn build_bins(
+    array: &ArrayRef,
+    selection: &Selection<'_>,
+    bins: NonZeroU32,
+) -> Result<Domain, AnalysisError> {
     let bins = bins.get() as usize;
     match array.data_type() {
         data_type if data_type.is_integer() => {
@@ -252,7 +257,7 @@ fn integer<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<Domain>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Into<i128> + Ord,
 {
@@ -297,7 +302,7 @@ fn decimal<T: ArrowPrimitiveType>(
     scale: i8,
     widen: impl Fn(T::Native) -> i256,
     narrow: impl Fn(i256) -> T::Native,
-) -> Result<Domain>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Ord,
 {
@@ -344,7 +349,7 @@ fn floating<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<Domain>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Into<f64>,
 {
@@ -455,9 +460,9 @@ fn interpolated_float_cuts(min: f64, max: f64, bins: usize) -> Vec<f64> {
 
 fn bin_ranges<C: Copy>(
     cuts: &[C],
-    lower: impl Fn(C) -> Result<Bound>,
-    upper: impl Fn(C) -> Result<Bound>,
-) -> Result<Vec<RangeBounds>> {
+    lower: impl Fn(C) -> Result<Bound, AnalysisError>,
+    upper: impl Fn(C) -> Result<Bound, AnalysisError>,
+) -> Result<Vec<RangeBounds>, AnalysisError> {
     (0..=cuts.len())
         .map(|i| {
             Ok(RangeBounds {

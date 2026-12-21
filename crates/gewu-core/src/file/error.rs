@@ -32,8 +32,6 @@ pub enum FileError {
     NotWorkbook(crate::FileType),
     #[error(transparent)]
     Io(#[from] IoError),
-    #[error(transparent)]
-    Internal(#[from] InternalError),
 }
 
 #[derive(Debug, Error)]
@@ -73,23 +71,21 @@ pub enum ExportError {
     Io(#[from] IoError),
     #[error("cancelled")]
     Cancelled,
-    #[error(transparent)]
-    Internal(#[from] InternalError),
 }
 
 /// The library failure behind [`FileError::Decode`] or [`ExportError::Encode`].
 #[derive(Debug, Error)]
 pub enum CodecError {
     #[error(transparent)]
-    Arrow(arrow::error::ArrowError),
+    Arrow(#[from] arrow::error::ArrowError),
     #[error(transparent)]
-    Csv(csv::Error),
+    Csv(#[from] csv::Error),
     #[error(transparent)]
-    Parquet(parquet::errors::ParquetError),
+    Parquet(#[from] parquet::errors::ParquetError),
     #[error(transparent)]
-    XlsxRead(calamine::XlsxError),
+    XlsxRead(#[from] calamine::XlsxError),
     #[error(transparent)]
-    XlsxWrite(rust_xlsxwriter::XlsxError),
+    XlsxWrite(#[from] rust_xlsxwriter::XlsxError),
 }
 
 /// A failure inside a format reader. A codec failure has no format of its own, so the
@@ -116,13 +112,15 @@ impl ReadError {
 pub(super) enum WriteError {
     Codec(CodecError),
     Export(ExportError),
+    Internal(InternalError),
 }
 
 impl WriteError {
-    pub(super) fn with_format(self, format: crate::FileType) -> ExportError {
+    pub(super) fn with_format(self, format: crate::FileType) -> crate::Error {
         match self {
-            Self::Codec(source) => ExportError::Encode { format, source },
-            Self::Export(error) => error,
+            Self::Codec(source) => ExportError::Encode { format, source }.into(),
+            Self::Export(error) => error.into(),
+            Self::Internal(error) => error.into(),
         }
     }
 }
@@ -138,7 +136,8 @@ macro_rules! adapter_error_from {
 }
 
 adapter_error_from!(ReadError, File: FileError, IoError);
-adapter_error_from!(WriteError, Export: ExportError, IoError, InternalError);
+adapter_error_from!(WriteError, Export: ExportError, IoError);
+adapter_error_from!(WriteError, Internal: InternalError);
 adapter_error_from!(ReadError, Codec: arrow::error::ArrowError);
 adapter_error_from!(WriteError, Codec: arrow::error::ArrowError);
 adapter_error_from!(ReadError, Codec: csv::Error);
@@ -147,33 +146,3 @@ adapter_error_from!(ReadError, Codec: parquet::errors::ParquetError);
 adapter_error_from!(WriteError, Codec: parquet::errors::ParquetError);
 adapter_error_from!(ReadError, Codec: calamine::XlsxError);
 adapter_error_from!(WriteError, Codec: rust_xlsxwriter::XlsxError);
-
-impl From<arrow::error::ArrowError> for CodecError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Arrow(source)
-    }
-}
-
-impl From<csv::Error> for CodecError {
-    fn from(source: csv::Error) -> Self {
-        Self::Csv(source)
-    }
-}
-
-impl From<parquet::errors::ParquetError> for CodecError {
-    fn from(source: parquet::errors::ParquetError) -> Self {
-        Self::Parquet(source)
-    }
-}
-
-impl From<calamine::XlsxError> for CodecError {
-    fn from(source: calamine::XlsxError) -> Self {
-        Self::XlsxRead(source)
-    }
-}
-
-impl From<rust_xlsxwriter::XlsxError> for CodecError {
-    fn from(source: rust_xlsxwriter::XlsxError) -> Self {
-        Self::XlsxWrite(source)
-    }
-}

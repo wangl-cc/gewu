@@ -139,7 +139,7 @@ impl Dataset {
     pub(crate) fn column(&self, c: ColumnId) -> Result<&Column, crate::ColumnError> {
         self.columns
             .get(c.index())
-            .ok_or_else(|| crate::ColumnError::NotFound {
+            .ok_or(crate::ColumnError::NotFound {
                 column: c,
                 column_count: self.columns.len() as u32,
             })

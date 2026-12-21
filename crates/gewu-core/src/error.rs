@@ -1,7 +1,5 @@
-//! The engine's error type, divided by the module whose operation failed. A module error
-//! may carry another module's error or a broken contract met inside its computation;
-//! converting into [`Error`] moves those to their own variant, so a failure has the same
-//! form whichever path found it. Only broken contracts are internal.
+//! Each failure has one owner. Operations spanning domains return [`Result`]
+//! directly so callers see the original cause regardless of the calling path.
 use std::path::PathBuf;
 
 use thiserror::Error;
@@ -14,77 +12,19 @@ use crate::{AnalysisError, ColumnError, ExportError, FileError, FilterError, Fin
 #[derive(Debug, Error)]
 pub enum Error {
     #[error(transparent)]
-    File(FileError),
+    File(#[from] FileError),
     #[error(transparent)]
-    Column(ColumnError),
+    Column(#[from] ColumnError),
     #[error(transparent)]
-    Filter(FilterError),
+    Filter(#[from] FilterError),
     #[error(transparent)]
-    Find(FindError),
+    Find(#[from] FindError),
     #[error(transparent)]
-    Analysis(AnalysisError),
+    Analysis(#[from] AnalysisError),
     #[error(transparent)]
-    Export(ExportError),
+    Export(#[from] ExportError),
     #[error(transparent)]
     Internal(#[from] InternalError),
-}
-
-impl From<FileError> for Error {
-    fn from(error: FileError) -> Self {
-        match error {
-            FileError::Internal(error) => Self::Internal(error),
-            other => Self::File(other),
-        }
-    }
-}
-
-impl From<ColumnError> for Error {
-    fn from(error: ColumnError) -> Self {
-        match error {
-            ColumnError::Internal(error) => Self::Internal(error),
-            other => Self::Column(other),
-        }
-    }
-}
-
-impl From<FilterError> for Error {
-    fn from(error: FilterError) -> Self {
-        match error {
-            FilterError::Column(error) => error.into(),
-            FilterError::Internal(error) => Self::Internal(error),
-            other => Self::Filter(other),
-        }
-    }
-}
-
-impl From<FindError> for Error {
-    fn from(error: FindError) -> Self {
-        match error {
-            FindError::Filter(error) => error.into(),
-            FindError::Internal(error) => Self::Internal(error),
-            other => Self::Find(other),
-        }
-    }
-}
-
-impl From<AnalysisError> for Error {
-    fn from(error: AnalysisError) -> Self {
-        match error {
-            AnalysisError::Filter(error) => error.into(),
-            AnalysisError::Column(error) => error.into(),
-            AnalysisError::Internal(error) => Self::Internal(error),
-            other => Self::Analysis(other),
-        }
-    }
-}
-
-impl From<ExportError> for Error {
-    fn from(error: ExportError) -> Self {
-        match error {
-            ExportError::Internal(error) => Self::Internal(error),
-            other => Self::Export(other),
-        }
-    }
 }
 
 #[derive(Debug, Error)]
@@ -125,15 +65,9 @@ pub enum IoOperation {
 #[derive(Debug, Error)]
 pub enum InternalError {
     #[error(transparent)]
-    Arrow(arrow::error::ArrowError),
+    Arrow(#[from] arrow::error::ArrowError),
     #[error("internal invariant violated: {0}")]
     Invariant(String),
-}
-
-impl From<arrow::error::ArrowError> for InternalError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Arrow(source)
-    }
 }
 
 impl From<arrow::error::ArrowError> for Error {
