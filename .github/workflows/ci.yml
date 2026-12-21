@@ -62,11 +62,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - name: Test Core with zero and single codecs
+      - name: Test file formats with zero or one codec
         run: |
-          cargo test --locked -p gewu-core --no-default-features
-          for codec in csv parquet xlsx; do
-            cargo test --locked -p gewu-core --no-default-features --features "$codec"
+          for codec in '' csv parquet xlsx; do
+            cargo test --locked -p gewu-core --test file_formats --no-default-features --features "$codec"
           done
 
   gpui-pre:

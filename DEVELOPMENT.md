@@ -25,12 +25,11 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
 ```
 
-For a focused check, run `cargo test --locked -p gewu-gpui` for window workflows or `cargo test --locked -p gewu-app` for the application model. The [Core README](crates/gewu-core/README.md) includes a query example and [benchmarks](crates/gewu-core/README.md#benchmarks). For codec changes, test Core with no codecs and each codec alone.
+For a focused check, run `cargo test --locked -p gewu-gpui` for window workflows or `cargo test --locked -p gewu-app` for the application model. The [Core README](crates/gewu-core/README.md) includes a query example and [benchmarks](crates/gewu-core/README.md#benchmarks). The workspace tests cover all codecs together. For codec changes, also run the file format tests with no codecs and each codec alone.
 
 ```sh
-cargo test --locked -p gewu-core --no-default-features
-for codec in csv parquet xlsx; do
-  cargo test --locked -p gewu-core --no-default-features --features "$codec"
+for codec in '' csv parquet xlsx; do
+  cargo test --locked -p gewu-core --test file_formats --no-default-features --features "$codec"
 done
 ```
 
