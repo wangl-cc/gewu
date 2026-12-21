@@ -121,7 +121,9 @@ impl HistogramDisplay {
                 .child(flags)
         });
         base::Popover::new("histogram-options-popover")
-            .anchor(Anchor::TopRight)
+            // The trigger sits above the histogram, which should stay visible while its options
+            // change.
+            .anchor(Anchor::BottomRight)
             .offset(px(4.))
             .open(self.open)
             .trigger(ui::options_trigger(trigger, custom, self.open, cx))

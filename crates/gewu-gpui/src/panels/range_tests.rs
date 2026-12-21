@@ -77,7 +77,7 @@ fn brushing_range_bins_preserves_integer_bounds_beyond_f64_precision() {
             w.find("filter-log-counts").role(),
             Some(gpui_kit::Role::CheckBox)
         );
-        w.click("range-display-options", cx);
+        w.press("escape", cx);
     });
     settle(&mut ui);
     ui.update(|w, cx| {

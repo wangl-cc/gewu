@@ -231,7 +231,17 @@ impl TableView {
                 .track_focus(focus)
                 .occlude()
                 .on_mouse_down_out(cx.listener(|table, _, window, cx| {
-                    table.close_panel(window, cx);
+                    if !base::GlobalState::is_in_deferred_context(cx) {
+                        table.close_panel(window, cx);
+                        return;
+                    }
+                    // Display options can reach past the panel that opened them. A press
+                    // outside them closes them during this event, so decide after it.
+                    cx.defer_in(window, |table, window, cx| {
+                        if !base::GlobalState::is_in_deferred_context(cx) {
+                            table.close_panel(window, cx);
+                        }
+                    });
                 }))
                 .child(panel);
             let popup = match target {

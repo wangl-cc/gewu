@@ -211,7 +211,15 @@ fn selecting_all_log_bins_keeps_the_positive_finite_domain() {
     action(&mut w, EditFilter);
     click(&mut w, "Range");
     click(&mut w, "range-display-options");
-    click(&mut w, "filter-log-bins");
+    let log_bins = w.ui.update(|window, _| {
+        let log_bins = window.find("filter-log-bins").bounds().center();
+        assert!(
+            !window.find("filter-editor").bounds().contains(&log_bins),
+            "the options reach past the editor"
+        );
+        log_bins
+    });
+    w.click(log_bins, Modifiers::default());
     w.keys("escape");
     click(&mut w, ("range-bin", 0usize));
     click(&mut w, "apply-filter");
@@ -253,6 +261,11 @@ fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
     click(&mut w, "filter-log-counts");
     w.ui.update(|window, _| {
         assert_eq!(window.find("filter-log-counts").checked(), Some(true));
+        assert!(
+            window.find("histogram-settings").bounds().bottom()
+                < window.find(("range-bin", 0usize)).bounds().top(),
+            "the options must not cover the histogram they change"
+        );
     });
     w.keys("escape");
     w.ui.update(|window, _| {
@@ -261,6 +274,24 @@ fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
     });
     click(&mut w, "apply-filter");
     assert_eq!(w.source_rows(), [0]);
+}
+
+#[test]
+fn a_press_outside_the_range_options_and_their_filter_closes_both() {
+    use gpui_kit::point;
+
+    let mut w = window();
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w.click(w.cell(0, 1), Modifiers::default());
+    action(&mut w, EditFilter);
+    click(&mut w, "Range");
+    click(&mut w, "range-display-options");
+    w.click(point(px(900.), px(700.)), Modifiers::default());
+    w.ui.update(|window, _| {
+        assert!(window.try_find("histogram-settings").is_none());
+        assert!(window.try_find("filter-editor").is_none());
+    });
 }
 
 fn open_many_distinct_values() -> TableWindow {
