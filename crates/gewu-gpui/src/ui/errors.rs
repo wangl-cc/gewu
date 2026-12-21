@@ -1,7 +1,7 @@
 //! User-facing wording is chosen at the UI boundary, where the engine error still has its type.
 use gewu_core::{
     AnalysisError, BoundError, ColumnError, Error, ExportError, FileError, FilterError, FindError,
-    IoError, IoOperation, ValueParseError,
+    IoError, IoOperation, ValueParseError, WorksheetError,
 };
 
 use super::messages::format_name;
@@ -163,15 +163,15 @@ fn file_message(error: &FileError) -> String {
             )
         }
         FileError::NoWorksheets => "The workbook has no worksheets.".into(),
-        FileError::SheetNotFound { sheet } => {
-            format!("The workbook has no worksheet named “{sheet}”.")
-        }
-        FileError::ErrorCell {
-            sheet,
-            row,
-            column,
-            error,
-        } => format!("The worksheet “{sheet}” contains {error} at row {row}, column {column}."),
+        FileError::Worksheet { sheet, source, .. } => match source {
+            WorksheetError::NotFound => format!("The workbook has no worksheet named “{sheet}”."),
+            WorksheetError::ErrorCell { row, column, error } => {
+                format!("The worksheet “{sheet}” contains {error} at row {row}, column {column}.")
+            }
+            WorksheetError::Decode(error) => {
+                format!("Could not read the worksheet “{sheet}”. {error}")
+            }
+        },
         FileError::UnsupportedColumnType { column, data_type } => {
             format!("Gewu cannot show the column “{column}” of type {data_type}.")
         }
@@ -181,7 +181,7 @@ fn file_message(error: &FileError) -> String {
             super::messages::format_count(*limit)
         ),
         FileError::Io(e) => io_message(e),
-        FileError::UnexpectedFormat { .. } => internal(error),
+        FileError::NotWorkbook(_) => internal(error),
         FileError::Internal(e) => internal(e),
     }
 }

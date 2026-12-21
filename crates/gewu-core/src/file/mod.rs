@@ -23,7 +23,7 @@ pub(crate) use source::Source;
 mod parquet;
 mod xlsx;
 
-pub use error::{CodecError, ExportError, FileError, FileOperation};
+pub use error::{CodecError, ExportError, FileError, WorksheetError};
 pub use export::{Export, ExportProgress};
 
 pub(crate) const CHUNK_ROWS: usize = 8 * 1024;
@@ -63,11 +63,6 @@ impl FileType {
         matches!(self, Self::Csv | Self::Tsv | Self::Xlsx)
     }
 
-    /// Whether a file holds named worksheets ([`OpenOptions::sheet`]).
-    pub fn has_worksheets(self) -> bool {
-        self == Self::Xlsx
-    }
-
     fn detect(path: &Path, file: &mut File) -> Result<Self, FileError> {
         // A CSV header can itself start with PAR1, so a recognized extension
         // takes precedence over the extensionless Parquet fallback.
@@ -100,7 +95,7 @@ impl std::fmt::Display for FileType {
 
 /// Options for opening a table. CSV/TSV infer types over the entire input.
 /// XLSX opens its first worksheet unless a sheet name is supplied.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenOptions {
     pub format: Option<FileType>,
     /// Treat the first record as column names for CSV, TSV and XLSX.
@@ -143,36 +138,14 @@ pub enum FileMetadata {
     Delimited,
     Xlsx {
         sheet: String,
-        sheets: Vec<String>,
+        /// All worksheets in workbook order, including hidden and empty sheets.
+        sheets: std::sync::Arc<[String]>,
     },
 }
 
 pub(crate) struct LoadedFile {
     pub batch: RecordBatch,
     pub metadata: FileMetadata,
-}
-
-/// List XLSX worksheets in workbook order, including hidden and empty sheets.
-/// Chart sheets are excluded. Does not decode worksheet cells, so Excel error
-/// cells in an individual sheet do not prevent listing the others. Workbook
-/// metadata, styles and shared strings are still read; this is blocking I/O.
-/// Returns an empty list when the workbook has no worksheets. The path must
-/// identify an XLSX file under the same detection rules as [`crate::Dataset::open`].
-pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
-    let path = path.as_ref();
-    let mut file = File::open(path).map_err(|error| {
-        FileError::Io(crate::IoError::new(crate::IoOperation::Open, path, error))
-    })?;
-    let actual = FileType::detect(path, &mut file)?;
-    if actual != FileType::Xlsx {
-        return Err(crate::FileError::UnexpectedFormat {
-            operation: crate::FileOperation::SheetListing,
-            expected: FileType::Xlsx,
-            actual,
-        }
-        .into());
-    }
-    Ok(xlsx::sheet_names(file).map_err(|error| error.with_format(FileType::Xlsx))?)
 }
 
 pub(crate) fn read(
@@ -185,11 +158,7 @@ pub(crate) fn read(
         None => FileType::detect(path, &mut file)?,
     };
     if options.sheet.is_some() && format != FileType::Xlsx {
-        return Err(crate::FileError::UnexpectedFormat {
-            operation: crate::FileOperation::SheetSelection,
-            expected: FileType::Xlsx,
-            actual: format,
-        });
+        return Err(FileError::NotWorkbook(format));
     }
     let loaded = match format {
         FileType::Parquet => parquet::read(file),

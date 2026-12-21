@@ -183,6 +183,35 @@ fn unreadable_first_sheet_leaves_the_workbook_catalog_available() {
 }
 
 #[test]
+fn reload_keeps_the_table_but_offers_sheets_from_the_replacement_workbook() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.xlsx");
+    fs::copy(fixture("unicode-sheets.xlsx"), &path).unwrap();
+    let session = Session::new();
+    session.open(vec![path.clone()]);
+    let (doc, mut ui) = session.viewer(0);
+    let old = doc.read_with(&session.app, |doc, _| doc.table.clone().unwrap());
+
+    fs::rename(&path, dir.path().join("old.xlsx")).unwrap();
+    fs::copy(fixture("unreadable-first.xlsx"), &path).unwrap();
+    ui.dispatch_action(crate::shell::Reload);
+    ui.run_until_parked();
+    let (first, last) = doc.read_with(&session.app, |doc, _| {
+        assert!(matches!(doc.import.load(), Load::Failed(..)));
+        assert_eq!(doc.table.as_ref(), Some(&old));
+        assert_eq!(doc.import.sheets()[0], "Bad");
+        (sheet_index(doc, "First"), sheet_index(doc, "Last"))
+    });
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find(("sheet", first)).selected(), Some(false));
+        w.click(("sheet", last), cx);
+    });
+    ui.run_until_parked();
+    doc.read_with(&session.app, |doc, _| assert_eq!(shown_sheet(doc), "Last"));
+}
+
+#[test]
 fn chart_page_and_point_limit_survive_replacing_the_worksheet() {
     let session = Session::new();
     session.open(vec![fixture("multi-sheet.xlsx")]);

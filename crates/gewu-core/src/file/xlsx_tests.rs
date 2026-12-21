@@ -87,9 +87,6 @@ fn sheet_selection_headerless_and_empty_tables() {
     worksheet.set_name("header").unwrap();
     worksheet.write_string(0, 0, "id").unwrap();
     let file = save(&mut workbook);
-    assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-        "empty", "data", "header"
-    ]);
     let empty = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
     assert_eq!(empty.batch.num_rows(), 0);
     assert_eq!(empty.batch.num_columns(), 0);
@@ -105,7 +102,7 @@ fn sheet_selection_headerless_and_empty_tables() {
     assert_eq!(loaded.batch.column(0).as_string::<i32>().value(0), "first");
     assert_eq!(loaded.metadata, FileMetadata::Xlsx {
         sheet: "data".into(),
-        sheets: vec!["empty".into(), "data".into(), "header".into()],
+        sheets: ["empty".into(), "data".into(), "header".into()].into(),
     });
 
     let options = OpenOptions {
@@ -122,9 +119,10 @@ fn sheet_selection_headerless_and_empty_tables() {
     };
     assert!(matches!(
         read(file.reopen().unwrap(), &options),
-        Err(super::ReadError::File(
-            crate::FileError::SheetNotFound { .. }
-        ))
+        Err(super::ReadError::File(FileError::Worksheet {
+            source: WorksheetError::NotFound,
+            ..
+        }))
     ));
 }
 
@@ -215,10 +213,10 @@ fn formulas_use_cached_values_and_excel_errors_are_reported() {
     workbook.worksheets_mut().swap(0, 1);
     let file = save(&mut workbook);
     // Even an unreadable first worksheet must not block selecting another.
-    assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-        "error", "Sheet1"
-    ]);
-    assert!(read(file.reopen().unwrap(), &OpenOptions::default()).is_err());
+    assert!(matches!(
+        read(file.reopen().unwrap(), &OpenOptions::default()),
+        Err(ReadError::File(FileError::Worksheet { sheets, .. })) if *sheets == ["error", "Sheet1"]
+    ));
     let loaded = read(file.reopen().unwrap(), &OpenOptions {
         sheet: Some("Sheet1".into()),
         ..OpenOptions::default()

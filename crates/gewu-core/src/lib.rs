@@ -66,8 +66,8 @@ pub use column::{
 pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
-    CodecError, Export, ExportData, ExportError, ExportProgress, FileError, FileMetadata,
-    FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
+    CodecError, Export, ExportData, ExportError, ExportProgress, FileError, FileMetadata, FileType,
+    OpenOptions, ParquetCompression, WorksheetError,
 };
 pub use find::{
     CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight, FindStep,

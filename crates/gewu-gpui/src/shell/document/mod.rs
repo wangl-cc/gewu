@@ -3,8 +3,8 @@
 //! and status bar. Document-wide commands are handled here and forwarded to the table.
 use std::path::PathBuf;
 
-use gewu_app::import::{Import, ImportSession};
-use gewu_core::Dataset;
+use gewu_app::import::ImportSession;
+use gewu_core::{Dataset, OpenOptions};
 use gpui_kit::*;
 
 use self::worksheets::WorksheetTabs;
@@ -52,9 +52,9 @@ impl Document {
         let frame = WindowFrame::new(title, window, cx, Self::focus_target);
         window.set_document_path(Some(&path));
         let header_available = super::supports_header(&path);
-        let initial = Import {
-            sheet: None,
+        let initial = OpenOptions {
             has_header,
+            ..Default::default()
         };
         let mut document = Self {
             path,
@@ -89,7 +89,7 @@ impl Document {
 
     fn edit_import(
         &mut self,
-        edit: impl FnOnce(&mut Import),
+        edit: impl FnOnce(&mut OpenOptions),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -104,7 +104,7 @@ impl Document {
         cx.notify();
     }
 
-    fn request(&mut self, import: Import, window: &mut Window, cx: &mut Context<Self>) {
+    fn request(&mut self, import: OpenOptions, window: &mut Window, cx: &mut Context<Self>) {
         self.import.request(import);
         self.read_requested(window, cx);
     }
@@ -137,7 +137,7 @@ impl Document {
                         if let Some(dataset) = doc.import.finish(result) {
                             doc.install(dataset, window, cx);
                         }
-                        doc.ensure_worksheet_tabs(cx);
+                        doc.sync_worksheet_tabs(cx);
                         doc.load_changed(cx);
                     })
                     .is_err()

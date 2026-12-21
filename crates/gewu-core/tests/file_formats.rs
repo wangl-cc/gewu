@@ -391,7 +391,7 @@ mod xlsx {
         assert_eq!(doc.n_rows(), 2);
         assert_eq!(doc.metadata(), &FileMetadata::Xlsx {
             sheet: "数据".into(),
-            sheets: vec!["数据".into(), "Raw".into()]
+            sheets: ["数据".into(), "Raw".into()].into()
         });
         assert_eq!(doc.column_id("label"), Some(c1));
         assert_eq!(doc.schema().field(2).data_type(), &DataType::Boolean);
@@ -426,7 +426,7 @@ mod xlsx {
         }
         assert_eq!(raw.metadata(), &FileMetadata::Xlsx {
             sheet: "Raw".into(),
-            sheets: vec!["数据".into(), "Raw".into()]
+            sheets: ["数据".into(), "Raw".into()].into()
         });
         let header = gewu_core::Dataset::open_with_options(&path, &OpenOptions {
             has_header: true,
@@ -442,7 +442,10 @@ mod xlsx {
                 ..Default::default()
             })
             .map(std::sync::Arc::new),
-            Err(Error::File(gewu_core::FileError::SheetNotFound { .. }))
+            Err(Error::File(gewu_core::FileError::Worksheet {
+                source: gewu_core::WorksheetError::NotFound,
+                ..
+            }))
         ));
     }
 
@@ -557,20 +560,10 @@ fn a_path_names_its_format_by_extension_regardless_of_case() {
     for unnamed in ["table", "table.txt", "csv", ".parquet"] {
         assert_eq!(FileType::from_path(Path::new(unnamed)), None, "{unnamed}");
     }
-    let header: Vec<_> = [
-        FileType::Parquet,
-        FileType::Csv,
-        FileType::Tsv,
-        FileType::Xlsx,
-    ]
-    .map(|format| (format.has_header_choice(), format.has_worksheets()))
-    .into();
-    assert_eq!(header, [
-        (false, false),
-        (true, false),
-        (true, false),
-        (true, true)
-    ]);
+    assert!(!FileType::Parquet.has_header_choice());
+    for format in [FileType::Csv, FileType::Tsv, FileType::Xlsx] {
+        assert!(format.has_header_choice());
+    }
 }
 
 #[test]
@@ -583,8 +576,5 @@ fn unreadable_contents_are_decode_failures_of_their_format() {
         fs::write(&path, "not a table").unwrap();
         let decode = |result: Result<_, Error>| matches!(result, Err(Error::File(gewu_core::FileError::Decode { format: f, .. })) if f == format);
         assert!(decode(gewu_core::Dataset::open(&path).map(|_| ())));
-        if format == FileType::Xlsx {
-            assert!(decode(gewu_core::xlsx_sheet_names(&path).map(|_| ())));
-        }
     }
 }

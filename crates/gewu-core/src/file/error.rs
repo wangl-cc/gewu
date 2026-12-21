@@ -16,35 +16,38 @@ pub enum FileError {
     },
     #[error("XLSX workbook contains no worksheets")]
     NoWorksheets,
-    #[error("XLSX worksheet {sheet:?} does not exist")]
-    SheetNotFound { sheet: String },
-    #[error("XLSX worksheet {sheet:?}, row {row}, column {column} contains {error}")]
-    ErrorCell {
+    /// The workbook opened. Its other worksheets can still be selected.
+    #[error("XLSX worksheet {sheet:?} {source}")]
+    Worksheet {
         sheet: String,
-        row: u32,
-        column: u32,
-        error: String,
+        sheets: std::sync::Arc<[String]>,
+        #[source]
+        source: WorksheetError,
     },
     #[error("column {column:?} has unsupported type {data_type}")]
     UnsupportedColumnType { column: String, data_type: DataType },
     #[error("dataset has {actual} rows, exceeding the supported limit of {limit}")]
     DatasetRows { actual: u64, limit: u64 },
-    #[error("{operation:?} requires {expected}, not {actual}")]
-    UnexpectedFormat {
-        operation: FileOperation,
-        expected: crate::FileType,
-        actual: crate::FileType,
-    },
+    #[error("worksheet selection requires XLSX, not {0}")]
+    NotWorkbook(crate::FileType),
     #[error(transparent)]
     Io(#[from] IoError),
     #[error(transparent)]
     Internal(#[from] InternalError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FileOperation {
-    SheetListing,
-    SheetSelection,
+#[derive(Debug, Error)]
+pub enum WorksheetError {
+    #[error("does not exist")]
+    NotFound,
+    #[error("row {row}, column {column} contains {error}")]
+    ErrorCell {
+        row: u32,
+        column: u32,
+        error: String,
+    },
+    #[error("could not be decoded: {0}")]
+    Decode(#[from] CodecError),
 }
 
 #[derive(Debug, Error)]

@@ -43,6 +43,8 @@ impl Dataset {
     }
 
     /// Open a file with an explicit format, header policy or XLSX sheet name.
+    /// If the workbook opens but its selected sheet fails, [`FileError::Worksheet`]
+    /// carries the other sheet names from the same read.
     pub fn open_with_options(path: impl AsRef<Path>, options: &OpenOptions) -> Result<Self> {
         let path = path.as_ref();
         let source_path = path

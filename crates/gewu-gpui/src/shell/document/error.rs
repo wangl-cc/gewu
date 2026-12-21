@@ -1,5 +1,5 @@
 //! Import failure views for a first open and a failed table replacement.
-use gewu_app::import::Import;
+use gewu_core::OpenOptions;
 use gpui_kit::{base::Theme, *};
 
 use super::Document;
@@ -15,7 +15,7 @@ const DETAILS_HEIGHT: Pixels = px(135.);
 impl Document {
     pub(super) fn failed_open(
         &self,
-        import: &Import,
+        import: &OpenOptions,
         error: &gewu_core::Error,
         cx: &mut Context<Self>,
     ) -> AnyElement {
