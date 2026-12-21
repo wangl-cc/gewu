@@ -59,7 +59,7 @@ Some columns support only missing-value filters. Text, Range and Current selecti
 
 ## Inspector
 
-Drag the divider to resize the Inspector. Pickers list visible columns only.
+Showing or hiding the Inspector sets the default for new windows. Switching pages or columns leaves that default alone. Drag the divider to resize the Inspector. Pickers list visible columns only.
 
 **Column** tracks the column you choose independently of the grid selection. Use the chooser, the header menu or **View → Analyze Selected Column**. Change bin count in the distribution menu and hover over a bin for its interval and count. Display options leave range drafts intact.
 

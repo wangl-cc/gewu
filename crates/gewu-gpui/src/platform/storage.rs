@@ -176,18 +176,20 @@ pub(crate) fn update_state_at(
     update_json_at(path, |path| {
         let mut state = AppState::try_load_from(path)?;
         f(&mut state);
-        Ok(state)
+        Ok((state, true))
     })
 }
 
-/// Read and edit under one lock, then atomically commit the result.
+/// Read and edit under one lock, committing only when the editor reports a change.
 pub(crate) fn update_json_at<T: Serialize>(
     path: &Path,
-    read_and_edit: impl FnOnce(&Path) -> io::Result<T>,
+    read_and_edit: impl FnOnce(&Path) -> io::Result<(T, bool)>,
 ) -> Result<T, StorageError> {
     let _guard = StateLock::acquire(path)?;
-    let updated = read_and_edit(path).map_err(StorageError::io(path))?;
-    write_json(path, &updated)?;
+    let (updated, changed) = read_and_edit(path).map_err(StorageError::io(path))?;
+    if changed {
+        write_json(path, &updated)?;
+    }
     Ok(updated)
 }
 

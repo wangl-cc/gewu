@@ -4,6 +4,7 @@ use gpui_kit::{Action, App, OwnedMenuItem, VisualTestContext, px, test::TestWind
 
 use super::{Session, displayed_rows, fixture};
 use crate::{
+    preferences::Preferences,
     shell::{ClearRecent, Documents, GetInfo, ImportOptions},
     ui_fixture::{click_open_item, tab_to},
 };
@@ -61,7 +62,12 @@ fn view_menu_and_shortcuts_change_the_inspector_and_row_numbers() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/workflow.csv"),
     ]);
     let (_, mut ui) = session.viewer(0);
+    session.open(vec![fixture("multi-sheet.xlsx")]);
+    let (_, mut other) = session.viewer(1);
+    other.dispatch_action(crate::actions::ShowInspector);
+    other.run_until_parked();
     ui.update(|w, cx| {
+        assert!(!Preferences::get(cx).show_inspector);
         w.render_frame(cx);
         let (chart, _) = menu_item(cx, "View", "Show Chart Inspector");
         w.dispatch_action(chart, cx);
@@ -80,6 +86,7 @@ fn view_menu_and_shortcuts_change_the_inspector_and_row_numbers() {
         w.render_frame(cx);
         assert_eq!(w.find("Column").selected(), Some(true));
         assert_eq!(w.find("Inspect column").value(), Some("score"));
+        assert!(!Preferences::get(cx).show_inspector);
         assert!(menu_item(cx, "View", "Show Row Numbers").1);
         w.press("secondary-alt-r", cx);
     });

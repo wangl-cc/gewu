@@ -152,7 +152,7 @@ pub(super) fn update_at(
         let mut after = before;
         edit(&mut after);
         file.apply_changes(before, after);
-        Ok(file)
+        Ok((file, before != after))
     })?;
     Ok(file.decode())
 }

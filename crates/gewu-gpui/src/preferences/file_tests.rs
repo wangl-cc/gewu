@@ -113,7 +113,7 @@ fn export_updates_preserve_unrelated_and_unknown_settings() {
 }
 
 #[test]
-fn a_settings_write_leaves_malformed_or_locked_files_untouched() {
+fn edits_leave_malformed_unchanged_or_locked_settings_untouched() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("settings.json");
     let save = || update_at(&path, |p| p.show_inspector = false);
@@ -122,6 +122,8 @@ fn a_settings_write_leaves_malformed_or_locked_files_untouched() {
     assert_eq!(fs::read(&path).unwrap(), b"{broken");
 
     fs::write(&path, b"{}").unwrap();
+    update_at(&path, |p| p.show_inspector = true).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"{}");
     let lock = fs::File::create(path.with_added_extension("lock")).unwrap();
     lock.try_lock().unwrap();
     assert!(save().is_err());
