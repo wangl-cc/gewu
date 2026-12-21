@@ -104,7 +104,7 @@ pub struct Analyses {
     pub(super) rows: Arc<FilteredView>,
     count_nulls: Slots<ColumnId, (), u64>,
     statistics: Slots<ColumnId, (), NumericStatistics>,
-    distribution_with_ranges: Slots<ColumnId, (u32, AxisScale), RangeHistogram>,
+    distribution: Slots<ColumnId, (u32, AxisScale), RangeHistogram>,
     values: Slots<ColumnId, (), ValueSummary>,
     lengths: Slots<ColumnId, u32, LengthSummary>,
     filter_choices: Slots<ColumnId, (), FilterChoices>,
@@ -117,7 +117,7 @@ impl Analyses {
             rows,
             count_nulls: Slots::default(),
             statistics: Slots::default(),
-            distribution_with_ranges: Slots::default(),
+            distribution: Slots::default(),
             values: Slots::default(),
             lengths: Slots::default(),
             filter_choices: Slots::default(),
@@ -150,16 +150,15 @@ impl Analyses {
     }
 
     /// Cached inspector distribution for the applied filters, including this column's own.
-    pub fn distribution_with_ranges(
+    pub fn distribution(
         &self,
         column: ColumnId,
         bins: u32,
         scale: AxisScale,
     ) -> Result<Arc<RangeHistogram>> {
-        self.distribution_with_ranges
-            .read(column, (bins, scale), || {
-                self.rows.distribution_with_ranges(column, bins, scale)
-            })
+        self.distribution.read(column, (bins, scale), || {
+            self.rows.distribution(column, bins, scale)
+        })
     }
 
     pub fn lengths(&self, column: ColumnId, bins: u32) -> Result<Arc<LengthSummary>> {

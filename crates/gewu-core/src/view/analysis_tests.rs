@@ -67,15 +67,10 @@ fn analysis_distribution_includes_the_columns_own_filter() {
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
     let view_histogram = view
-        .distribution_with_ranges(c0, 8, AxisScale::Linear)
+        .distribution(c0, 8, AxisScale::Linear)
         .unwrap()
         .histogram;
     // The editor's histogram ignores the column's own filter; analysis does not.
     assert_eq!(filter_histogram.counts.iter().sum::<u64>(), 5);
     assert_eq!(view_histogram.counts.iter().sum::<u64>(), 3);
-    let _other = doc.filter(&[]).unwrap();
-    assert_eq!(
-        view.distribution(c0, 8, AxisScale::Linear).unwrap().counts,
-        view_histogram.counts
-    );
 }

@@ -9,7 +9,7 @@ use arrow::{
 };
 use num_traits::ToPrimitive;
 
-use super::{Histogram, Output, RangeBounds};
+use super::{Histogram, RangeBounds, RangeHistogram};
 use crate::{
     AxisScale,
     col_view::{ColView, Selection},
@@ -17,7 +17,7 @@ use crate::{
     stats::{Result, scan::for_each_valid},
 };
 
-pub(super) fn build<H: Output>(view: ColView<'_>, bins: NonZeroU32) -> Result<H> {
+pub(super) fn build(view: ColView<'_>, bins: NonZeroU32) -> Result<RangeHistogram> {
     let array = view.array();
     let bins = bins.get() as usize;
     let selection = view.selection();
@@ -115,20 +115,20 @@ fn cuts<N: Copy + PartialOrd>(
     cuts
 }
 
-fn integer<T: ArrowPrimitiveType, H: Output>(
+fn integer<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<H>
+) -> Result<RangeHistogram>
 where
     T::Native: Into<i128> + TryFrom<i128> + Ord,
 {
     let extrema = positive_extrema(array, selection, |value| value.into() > 0);
     let Some((min, max)) = extrema else {
-        return H::finish(
-            count(array, selection, empty(), |_| Class::NonPositive),
-            || Ok(Vec::new()),
-        );
+        return Ok(RangeHistogram {
+            histogram: count(array, selection, empty(), |_| Class::NonPositive),
+            ranges: Vec::new(),
+        });
     };
     let (lo, hi) = ((min.into() as f64).log10(), (max.into() as f64).log10());
     let cuts = cuts(min, max, lo, hi, bins, |value| {
@@ -160,33 +160,32 @@ where
             }
         },
     );
-    H::finish(histogram, || {
-        finite_ranges(&cuts, lower, upper, bound, |value| {
-            let previous = T::Native::try_from(value.into() - 1)
-                .ok()
-                .expect("positive cut predecessor");
-            bound(previous)
-        })
-    })
+    let ranges = finite_ranges(&cuts, lower, upper, bound, |value| {
+        let previous = T::Native::try_from(value.into() - 1)
+            .ok()
+            .expect("positive cut predecessor");
+        bound(previous)
+    })?;
+    Ok(RangeHistogram { histogram, ranges })
 }
 
-fn decimal<T: ArrowPrimitiveType, H: Output>(
+fn decimal<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
     scale: i8,
     widen: impl Fn(T::Native) -> i256,
     narrow: impl Fn(i256) -> T::Native,
-) -> Result<H>
+) -> Result<RangeHistogram>
 where
     T::Native: Ord,
 {
     let extrema = positive_extrema(array, selection, |value| widen(value) > i256::ZERO);
     let Some((min, max)) = extrema else {
-        return H::finish(
-            count(array, selection, empty(), |_| Class::NonPositive),
-            || Ok(Vec::new()),
-        );
+        return Ok(RangeHistogram {
+            histogram: count(array, selection, empty(), |_| Class::NonPositive),
+            ranges: Vec::new(),
+        });
     };
     let (min_coefficient, max_coefficient) = (widen(min), widen(max));
     // Work in coefficient space: the decimal scale only shifts the log axis.
@@ -235,22 +234,21 @@ where
             }
         },
     );
-    H::finish(histogram, || {
-        finite_ranges(&cuts, lower, upper, bound, |value| {
-            Ok(Bound::from_decimal(
-                array.data_type(),
-                widen(value) - i256::ONE,
-                scale,
-            )?)
-        })
-    })
+    let ranges = finite_ranges(&cuts, lower, upper, bound, |value| {
+        Ok(Bound::from_decimal(
+            array.data_type(),
+            widen(value) - i256::ONE,
+            scale,
+        )?)
+    })?;
+    Ok(RangeHistogram { histogram, ranges })
 }
 
-fn floating<T: ArrowPrimitiveType, H: Output>(
+fn floating<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<H>
+) -> Result<RangeHistogram>
 where
     T::Native: Into<f64> + PartialOrd,
 {
@@ -259,12 +257,12 @@ where
         value > 0.0 && value.is_finite()
     });
     let Some((min, max)) = extrema else {
-        return H::finish(
-            count(array, selection, empty(), |value| {
+        return Ok(RangeHistogram {
+            histogram: count(array, selection, empty(), |value| {
                 classify_float(value.into(), &[])
             }),
-            || Ok(Vec::new()),
-        );
+            ranges: Vec::new(),
+        });
     };
     let (min, max) = (min.into(), max.into());
     let (lo, hi) = (min.log10(), max.log10());
@@ -286,9 +284,8 @@ where
         with_domain(edges, &lower, &upper),
         |value| classify_float(value.into(), &cuts),
     );
-    H::finish(histogram, || {
-        finite_ranges(&cuts, lower, upper, bound, |value| bound(value.next_down()))
-    })
+    let ranges = finite_ranges(&cuts, lower, upper, bound, |value| bound(value.next_down()))?;
+    Ok(RangeHistogram { histogram, ranges })
 }
 
 enum Class {

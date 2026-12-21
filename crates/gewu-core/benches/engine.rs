@@ -408,7 +408,7 @@ fn inspector_stats(c: &mut Criterion) {
         }
         for name in ["price", "lognormal"] {
             let column = col(&doc, name);
-            group.bench_function(format!("distribution_{name}{suffix}"), |b| {
+            group.bench_function(format!("range_histogram_{name}{suffix}"), |b| {
                 b.iter(|| {
                     view.distribution(column, 60, gewu_core::AxisScale::Linear)
                         .unwrap()

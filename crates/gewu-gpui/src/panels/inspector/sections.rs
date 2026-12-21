@@ -112,7 +112,7 @@ impl ColumnResults {
                     Section::Overview => cache.count_nulls(id).map(SectionData::Overview),
                     Section::Statistics => cache.statistics(id).map(SectionData::Statistics),
                     Section::Distribution => cache
-                        .distribution_with_ranges(id, bins, scale)
+                        .distribution(id, bins, scale)
                         .map(SectionData::Distribution),
                     Section::Values => cache.values(id).map(|s| SectionData::Values {
                         distinct: s.distinct_count,

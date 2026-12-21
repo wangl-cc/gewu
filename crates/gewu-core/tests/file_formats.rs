@@ -354,7 +354,8 @@ mod xlsx {
         assert_eq!(h.counts, [1, 0, 1]);
         let histogram = unfiltered
             .distribution(c0, 3, gewu_core::AxisScale::Linear)
-            .unwrap();
+            .unwrap()
+            .histogram;
         assert_eq!(histogram, h);
     }
 

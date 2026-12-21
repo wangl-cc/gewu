@@ -6,16 +6,14 @@ use arrow::array::{
 };
 
 use super::*;
-use crate::{Filter, RangeHistogram, col_view::fixture::Fixture};
+use crate::{Filter, col_view::fixture::Fixture};
 
 fn verify(fixture: Fixture, bins: u32) -> Histogram {
     let view = fixture.view();
     let bins = NonZeroU32::new(bins).unwrap();
-    let result: RangeHistogram = build(fixture.view(), bins).unwrap();
-    let histogram: Histogram = build(fixture.view(), bins).unwrap();
-    assert_eq!(histogram, result.histogram);
+    let RangeHistogram { histogram, ranges } = build(fixture.view(), bins).unwrap();
     assert_eq!(histogram.scale, AxisScale::Log10);
-    assert_eq!(result.ranges.len(), histogram.counts.len());
+    assert_eq!(ranges.len(), histogram.counts.len());
     if histogram.counts.is_empty() {
         assert!(histogram.bin_edges.is_empty());
     } else {
@@ -31,7 +29,7 @@ fn verify(fixture: Fixture, bins: u32) -> Histogram {
         assert_eq!(histogram.hi, histogram.bin_edges.last().copied());
     }
     let mut memberships = vec![0; view.array().len()];
-    for (range, &expected) in result.ranges.iter().zip(&histogram.counts) {
+    for (range, &expected) in ranges.iter().zip(&histogram.counts) {
         assert!(range.min.is_some() && range.max.is_some());
         let predicate = view
             .column()
@@ -213,5 +211,5 @@ fn empty_positive_domains_still_report_exclusions_and_validate_requests() {
     assert!(histogram.counts.is_empty());
     let dates: ArrayRef = Arc::new(Date32Array::from(vec![1, 10]));
     let dates = Fixture::all(&dates);
-    assert!(build::<Histogram>(dates.view(), NonZeroU32::new(5).unwrap()).is_err());
+    assert!(build(dates.view(), NonZeroU32::new(5).unwrap()).is_err());
 }

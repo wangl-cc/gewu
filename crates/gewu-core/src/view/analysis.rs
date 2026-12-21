@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 
 use super::FilteredView;
 use crate::{
-    AxisScale, ColumnId, Histogram, LengthSummary, NumericStatistics, Result, ValueSummary,
-    col_view::ColView, stats,
+    AxisScale, ColumnId, LengthSummary, NumericStatistics, RangeHistogram, Result, ValueSummary,
+    stats,
 };
 
 impl FilteredView {
@@ -49,42 +49,26 @@ impl FilteredView {
     /// and temporary storage proportional to the selected row count. Mean and
     /// standard deviation are floating-point estimates.
     pub fn statistics(&self, column: ColumnId) -> Result<NumericStatistics> {
-        Ok(self.with_analysis_view(column, stats::analyze_statistics)?)
+        Ok(stats::analyze_statistics(self.col(column)?)?)
     }
 
     /// Count values in 1 through [`crate::MAX_HISTOGRAM_BINS`] requested bins.
     /// An invalid count, unsupported type or incompatible scale returns an error.
-    /// For selectable bins, use [`Self::distribution_with_ranges`].
-    pub fn distribution(&self, column: ColumnId, bins: u32, scale: AxisScale) -> Result<Histogram> {
-        self.compute_distribution(column, bins, scale)
-    }
-
-    /// Like [`Self::distribution`], with exact inclusive bounds for each bin.
-    /// All filters apply. To ignore this column's filter while editing it, use
-    /// [`Self::filter_distribution`].
-    pub fn distribution_with_ranges(
+    /// Each bin includes its exact filter bounds. All filters apply, including
+    /// this column’s own. Use [`Self::filter_distribution`] when editing it.
+    pub fn distribution(
         &self,
         column: ColumnId,
         bins: u32,
         scale: AxisScale,
-    ) -> Result<crate::RangeHistogram> {
-        self.compute_distribution(column, bins, scale)
-    }
-
-    fn compute_distribution<H: stats::HistogramOutput>(
-        &self,
-        column: ColumnId,
-        bins: u32,
-        scale: AxisScale,
-    ) -> Result<H> {
-        Ok(self.with_analysis_view(column, |view| {
-            let bins = validate_bins(
-                bins,
-                stats::MAX_HISTOGRAM_BINS,
-                crate::AnalysisOperation::Distribution,
-            )?;
-            stats::counts_scaled(view, bins, scale)
-        })?)
+    ) -> Result<RangeHistogram> {
+        let view = self.col(column)?;
+        let bins = validate_bins(
+            bins,
+            stats::MAX_HISTOGRAM_BINS,
+            crate::AnalysisOperation::Distribution,
+        )?;
+        Ok(stats::distribution(view, bins, scale)?)
     }
 
     /// Estimate non-null cardinality and recount candidate frequencies.
@@ -92,29 +76,20 @@ impl FilteredView {
     /// may omit frequent values and hash collisions can merge groups.
     /// Use [`Self::filter_choices`] when a complete list is required.
     pub fn values(&self, column: ColumnId) -> Result<ValueSummary> {
-        Ok(self.with_analysis_view(column, stats::analyze_values)?)
+        Ok(stats::analyze_values(self.col(column)?)?)
     }
 
     /// Length statistics and a linear histogram in the column's length unit.
     /// Request 1 through [`crate::MAX_HISTOGRAM_BINS`] bins. Other counts
     /// return [`crate::AnalysisError::InvalidBinCount`].
     pub fn lengths(&self, column: ColumnId, bins: u32) -> Result<LengthSummary> {
-        Ok(self.with_analysis_view(column, |view| {
-            let bins = validate_bins(
-                bins,
-                stats::MAX_HISTOGRAM_BINS,
-                crate::AnalysisOperation::Lengths,
-            )?;
-            stats::analyze_lengths(view, bins)
-        })?)
-    }
-
-    fn with_analysis_view<T>(
-        &self,
-        column: ColumnId,
-        compute: impl FnOnce(ColView<'_>) -> stats::Result<T>,
-    ) -> stats::Result<T> {
-        compute(self.col(column)?)
+        let view = self.col(column)?;
+        let bins = validate_bins(
+            bins,
+            stats::MAX_HISTOGRAM_BINS,
+            crate::AnalysisOperation::Lengths,
+        )?;
+        Ok(stats::analyze_lengths(view, bins)?)
     }
 }
 

@@ -68,6 +68,7 @@ fn unfiltered_and_unsorted_keep_zero_alloc_all_rows_across_operations() {
         unfiltered
             .distribution(c0, 4, AxisScale::Linear)
             .unwrap()
+            .histogram
             .counts
             .iter()
             .sum::<u64>(),

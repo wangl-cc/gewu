@@ -87,7 +87,7 @@ impl FilteredView {
             crate::AnalysisOperation::FilterDistribution,
         )?;
         let mask = self.facet_mask(column);
-        Ok(stats::build_scaled(
+        Ok(stats::filter_distribution(
             ColView::from_mask(data, mask.as_ref()),
             bins,
             scale,
