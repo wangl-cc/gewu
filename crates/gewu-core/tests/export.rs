@@ -385,6 +385,36 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     );
 }
 
+/// Under a umask of 077 a new file is private either way, so only the replaced files
+/// tell the two behaviors apart.
+#[cfg(unix)]
+#[test]
+fn an_export_has_the_mode_of_an_ordinary_file_or_of_the_one_it_replaces() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (directory, doc) = sample();
+    let doc = doc.unfiltered().unsorted();
+    let mode = |path: &std::path::Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let export = |path: &std::path::Path| {
+        doc.export(&[ColumnId::from_raw(0)])
+            .unwrap()
+            .write(path, FileType::Csv, Default::default())
+            .unwrap();
+    };
+
+    let ordinary = directory.path().join("ordinary.csv");
+    fs::write(&ordinary, "").unwrap();
+    let path = directory.path().join("export.csv");
+    export(&path);
+    assert_eq!(mode(&path), mode(&ordinary));
+
+    for expected in [0o600, 0o640, 0o666] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(expected)).unwrap();
+        export(&path);
+        assert_eq!(mode(&path), expected, "{expected:o}");
+    }
+}
+
 #[test]
 fn formatting_failure_does_not_publish_a_partial_file() {
     let directory = tempfile::tempdir().unwrap();
