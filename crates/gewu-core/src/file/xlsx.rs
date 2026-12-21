@@ -231,7 +231,7 @@ fn cell_text(value: &Data) -> String {
 
 pub(super) fn write(
     file: &mut File,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     if data.rows.len() > MAX_DATA_ROWS {

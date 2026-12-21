@@ -101,7 +101,7 @@ pub(super) fn write(
     file: impl Write,
     delimiter: u8,
     header: bool,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     progress.check()?;

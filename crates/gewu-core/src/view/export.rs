@@ -1,32 +1,22 @@
 //! Capture validated export snapshots from an [`OrderedView`].
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use super::OrderedView;
-use crate::{ColumnId, Export, FileType, Result, file::export::ExportRows};
+use crate::{ColumnId, Export, ExportData, Result, file::export::ExportRows};
 
 impl OrderedView {
-    /// Capture every row of this view and a column order for export without
-    /// copying cells or row indices. The job stays valid when the current view
-    /// changes. Rejects an empty projection and unknown or repeated columns.
-    pub fn export(&self, columns: &[ColumnId], format: FileType) -> Result<Export> {
-        self.export_rows(
-            std::slice::from_ref(&(0..self.row_count())),
-            columns,
-            format,
-        )
+    /// Freeze all displayed rows and the requested columns for file export.
+    /// The source identity stays pinned even if the table is closed or reloaded.
+    pub fn export(&self, columns: &[ColumnId]) -> Result<Export> {
+        let data = self.select_rows(std::slice::from_ref(&(0..self.row_count())), columns)?;
+        Ok(Export::new(self.filtered.dataset.source.clone(), data))
     }
 
-    /// Capture the display rows in `ranges`, in order, for export. Ranges are
-    /// clipped to the available rows. Overlapping ranges repeat their rows.
-    /// Shares the row order and stores only the clipped ranges. The same column and format
-    /// requirements as [`Self::export`] apply.
-    pub fn export_rows(
-        &self,
-        ranges: &[std::ops::Range<u64>],
-        columns: &[ColumnId],
-        format: FileType,
-    ) -> Result<Export> {
+    /// Share the selected columns and row order without copying cells or row IDs.
+    /// Ranges are clipped to the view and visited in order, including overlaps.
+    /// Rejects empty column lists, duplicates and unknown columns.
+    pub fn select_rows(&self, ranges: &[Range<u64>], columns: &[ColumnId]) -> Result<ExportData> {
         if columns.is_empty() {
             return Err(crate::ColumnError::EmptySelection {
                 operation: crate::ColumnOperation::Export,
@@ -48,12 +38,10 @@ impl OrderedView {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let indices = columns.iter().map(|c| c.index()).collect::<Vec<_>>();
         let schema = Arc::new(self.filtered.dataset.schema().project(&indices)?);
-        Ok(Export::new(
-            self.filtered.dataset.source.clone(),
+        Ok(ExportData {
             schema,
-            arrays,
-            ExportRows::new(self.rows.clone(), ranges.iter().cloned()),
-            format,
-        ))
+            columns: arrays,
+            rows: ExportRows::new(self.rows.clone(), ranges.iter().cloned()),
+        })
     }
 }

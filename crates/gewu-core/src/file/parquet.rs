@@ -98,7 +98,7 @@ pub(super) fn read(file: File) -> Result<LoadedFile, ReadError> {
 pub(super) fn write(
     file: &mut File,
     compression: ParquetCompression,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     let properties = WriterProperties::builder()

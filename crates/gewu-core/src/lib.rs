@@ -9,7 +9,7 @@
 //! sorting and analysis run synchronously. For long operations, run the work on a
 //! worker thread and check that the request is still current before publishing.
 //! [`Find::counts_at`] supports cooperative cancellation between batches.
-//! [`Export::cancel`] can stop a write before the destination is replaced.
+//! [`ExportProgress::cancel`] can stop a write before the destination is replaced.
 //!
 //! # Filter, sort and read a column
 //!
@@ -66,7 +66,7 @@ pub use column::{
 pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
-    CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError, FileMetadata,
+    CodecError, Export, ExportData, ExportError, ExportProgress, FileError, FileMetadata,
     FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
 };
 pub use find::{

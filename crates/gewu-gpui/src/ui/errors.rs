@@ -309,7 +309,6 @@ fn export_message(error: &ExportError) -> String {
         }
         ExportError::Io(e) => io_message(e),
         ExportError::Cancelled => "Cancelled".into(),
-        ExportError::AlreadyStarted => internal(error),
         ExportError::Internal(e) => internal(e),
     }
 }

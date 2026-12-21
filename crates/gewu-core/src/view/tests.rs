@@ -86,10 +86,13 @@ fn unfiltered_and_unsorted_keep_zero_alloc_all_rows_across_operations() {
 
     let dir = tempfile::tempdir().unwrap();
     let export_path = dir.path().join("all.csv");
-    let export = unsorted.export(&[c0, c1], crate::FileType::Csv).unwrap();
-    assert_eq!(export.progress().total_rows, 12_000);
-    export.write(&export_path).unwrap();
-    assert_eq!(export.progress().rows_written, 12_000);
+    let export = unsorted.export(&[c0, c1]).unwrap();
+    let progress = export.progress();
+    assert_eq!(progress.total_rows, 12_000);
+    export
+        .write(&export_path, crate::FileType::Csv, Default::default())
+        .unwrap();
+    assert_eq!(progress.rows_written(), 12_000);
 }
 
 #[test]

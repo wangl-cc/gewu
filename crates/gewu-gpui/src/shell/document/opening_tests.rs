@@ -263,9 +263,9 @@ fn import_menu_follows_the_active_file_format() {
     std::sync::Arc::new(Dataset::open(&csv).unwrap())
         .unfiltered()
         .unsorted()
-        .export(&[ColumnId::from_raw(0)], FileType::Parquet)
+        .export(&[ColumnId::from_raw(0)])
         .unwrap()
-        .write(&parquet)
+        .write(&parquet, FileType::Parquet, Default::default())
         .unwrap();
     let session = Session::new();
     session.open(vec![csv.clone(), parquet.clone()]);

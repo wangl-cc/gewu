@@ -60,8 +60,6 @@ pub enum ExportError {
         #[source]
         source: CodecError,
     },
-    #[error("this export has already been started")]
-    AlreadyStarted,
     #[error("the export exceeds the size limit of {limit} bytes")]
     SizeLimit { limit: u64 },
     #[error("XLSX export has {actual} data rows, exceeding the limit of {limit}")]

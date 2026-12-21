@@ -166,14 +166,14 @@ fn export_preserves_selected_values_and_literal_strings() {
     let rows_written = AtomicU64::new(0);
     write(
         file.as_file_mut(),
-        ExportData {
+        &ExportData {
             schema: batch.schema(),
-            columns: batch.columns(),
-            rows: &crate::file::export::ExportRows::selected(&[1, 0]),
+            columns: batch.columns().to_vec(),
+            rows: crate::file::export::ExportRows::selected(&[1, 0]),
         },
         WriteProgress {
             cancelled: &cancelled,
-            rows_written: &rows_written,
+            rows_written: Some(&rows_written),
         },
     )
     .unwrap();
@@ -257,17 +257,16 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     let cancelled = AtomicBool::new(false);
     let rows_written = AtomicU64::new(0);
-    let schema = batch.schema();
-    let data = ExportData {
-        schema: schema.clone(),
-        columns: batch.columns(),
-        rows: &crate::file::export::ExportRows::selected(&[]),
+    let data = || ExportData {
+        schema: batch.schema(),
+        columns: batch.columns().to_vec(),
+        rows: crate::file::export::ExportRows::selected(&[]),
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
-        rows_written: &rows_written,
+        rows_written: Some(&rows_written),
     };
-    write(file.as_file_mut(), data.clone(), progress).unwrap();
+    write(file.as_file_mut(), &data(), progress).unwrap();
     let loaded = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
     assert_eq!(loaded.batch.num_rows(), 0);
     assert_eq!(loaded.batch.schema().field(0).name(), "id");
@@ -276,9 +275,9 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     assert!(matches!(
         write(
             file.as_file_mut(),
-            ExportData {
-                rows: &crate::file::export::ExportRows::selected(&excessive_rows),
-                ..data.clone()
+            &ExportData {
+                rows: crate::file::export::ExportRows::selected(&excessive_rows),
+                ..data()
             },
             progress
         ),
@@ -290,9 +289,9 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     assert!(matches!(
         write(
             file.as_file_mut(),
-            ExportData {
-                columns: &excessive_columns,
-                ..data.clone()
+            &ExportData {
+                columns: excessive_columns,
+                ..data()
             },
             progress
         ),
@@ -303,7 +302,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
 
     cancelled.store(true, Ordering::Relaxed);
     assert!(matches!(
-        write(file.as_file_mut(), data, progress),
+        write(file.as_file_mut(), &data(), progress),
         Err(super::WriteError::Export(crate::ExportError::Cancelled))
     ));
 }

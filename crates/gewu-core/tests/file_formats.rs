@@ -280,9 +280,10 @@ mod delimited {
             .unwrap();
         for (format, extension) in [(FileType::Csv, "csv"), (FileType::Tsv, "tsv")] {
             let path = directory.path().join(format!("selected.{extension}"));
-            let export = doc.export(&[c1, c0], format).unwrap();
-            export.write(&path).unwrap();
-            assert_eq!(export.progress().rows_written, 2);
+            let export = doc.export(&[c1, c0]).unwrap();
+            let progress = export.progress();
+            export.write(&path, format, Default::default()).unwrap();
+            assert_eq!(progress.rows_written(), 2);
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
                 .unwrap();
@@ -304,9 +305,9 @@ mod delimited {
         for (format, extension) in [(FileType::Csv, "csv"), (FileType::Tsv, "tsv")] {
             let path = directory.path().join(format!("empty.{extension}"));
             empty
-                .export(&[c1, c0], format)
+                .export(&[c1, c0])
                 .unwrap()
-                .write(&path)
+                .write(&path, format, Default::default())
                 .unwrap();
             let reloaded = gewu_core::Dataset::open(path)
                 .map(std::sync::Arc::new)
@@ -466,9 +467,9 @@ mod xlsx {
             }])
             .unwrap();
         let destination = directory.path().join("export.xlsx");
-        doc.export(&[c1, c2], FileType::Xlsx)
+        doc.export(&[c1, c2])
             .unwrap()
-            .write(&destination)
+            .write(&destination, FileType::Xlsx, Default::default())
             .unwrap();
         let reloaded = gewu_core::Dataset::open(&destination)
             .map(std::sync::Arc::new)
@@ -485,9 +486,9 @@ mod xlsx {
             .unwrap()
             .unsorted();
         empty
-            .export(&[c1, c2], FileType::Xlsx)
+            .export(&[c1, c2])
             .unwrap()
-            .write(&destination)
+            .write(&destination, FileType::Xlsx, Default::default())
             .unwrap();
         let reloaded = gewu_core::Dataset::open(destination)
             .map(std::sync::Arc::new)
@@ -510,19 +511,19 @@ mod xlsx {
         let c0 = ColumnId::from_raw(0);
         let destination = directory.path().join("existing.xlsx");
         fs::write(&destination, "keep me").unwrap();
-        let export = doc.export(&[c0], FileType::Xlsx).unwrap();
-        export.cancel();
+        let export = doc.export(&[c0]).unwrap();
+        export.progress().cancel();
         assert!(matches!(
-            export.write(&destination),
+            export.write(&destination, FileType::Xlsx, Default::default()),
             Err(Error::Export(gewu_core::ExportError::Cancelled))
         ));
         assert_eq!(fs::read_to_string(destination).unwrap(), "keep me");
         let destination = directory.path().join("directory.xlsx");
         fs::create_dir(&destination).unwrap();
         fs::write(destination.join("keep"), "existing data").unwrap();
-        let export = doc.export(&[c0], FileType::Xlsx).unwrap();
+        let export = doc.export(&[c0]).unwrap();
         assert!(matches!(
-            export.write(&destination),
+            export.write(&destination, FileType::Xlsx, Default::default()),
             Err(Error::Export(gewu_core::ExportError::Io(_)))
         ));
         assert_eq!(

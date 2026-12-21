@@ -200,13 +200,13 @@ fn rows(c: &mut Criterion) {
     let all = 0..plain.row_count();
     let capture = || {
         plain
-            .export_rows(std::slice::from_ref(&all), &label, gewu_core::FileType::Tsv)
+            .select_rows(std::slice::from_ref(&all), &label)
             .unwrap()
     };
     g.bench_function("capture_all_labels", |b| b.iter(capture));
-    let options = gewu_core::ExportOptions::default();
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
     g.bench_function("copy_all_labels_tsv", |b| {
-        b.iter(|| capture().write_to_memory(&options, 64 << 20).unwrap())
+        b.iter(|| capture().to_tsv(true, 64 << 20, &cancelled).unwrap())
     });
 
     // Read 256 displayed rows, either as grid previews or complete text.

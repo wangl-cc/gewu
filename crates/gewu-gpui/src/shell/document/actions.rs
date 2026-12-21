@@ -102,9 +102,16 @@ impl Document {
 
     /// Export the table's displayed rows and visible columns as they are now.
     fn export(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let Some(source) = self.table.as_ref().and_then(|t| t.read(cx).export_source()) else {
+        let Some(table) = self
+            .table
+            .as_ref()
+            .map(|t| t.read(cx))
+            .filter(|t| t.can_export())
+        else {
             return;
         };
+        let snapshot = table.snapshot();
+        let source = snapshot.applied().view().export(&snapshot.columns().ids());
         self.export
             .update(cx, |export, cx| export.choose(source, window, cx));
     }

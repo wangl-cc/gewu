@@ -1,5 +1,5 @@
 //! File adapters translate external formats to and from Arrow data.
-//! Dataset owns decoded data; Export owns snapshots and destination commits.
+//! Copy and file export share a projection. Only a file export commits a destination.
 
 use std::{
     fs::File,
@@ -15,7 +15,7 @@ use arrow::{
 
 use crate::{Result, row_ids::RowSlice};
 
-pub(crate) mod delimited;
+mod delimited;
 mod error;
 pub mod export;
 mod source;
@@ -131,24 +131,6 @@ pub enum ParquetCompression {
     Uncompressed,
 }
 
-/// Encoding options for an export. Format-specific options are ignored by
-/// other formats; row and column selection belong to the export snapshot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ExportOptions {
-    pub parquet_compression: ParquetCompression,
-    /// Start CSV and TSV output with a row of column names.
-    pub include_header: bool,
-}
-
-impl Default for ExportOptions {
-    fn default() -> Self {
-        Self {
-            parquet_compression: ParquetCompression::default(),
-            include_header: true,
-        }
-    }
-}
-
 /// Metadata that belongs to a particular file format.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileMetadata {
@@ -246,16 +228,15 @@ fn collect_batches(
     Ok(arrow::compute::concat_batches(schema, &kept)?)
 }
 
-/// Borrowed export snapshot. Codecs decide whether to access source rows
-/// directly or gather them into batches; no mandatory intermediate copy.
-#[derive(Clone)]
-pub(crate) struct ExportData<'a> {
-    pub schema: SchemaRef,
-    pub columns: &'a [ArrayRef],
-    pub rows: &'a export::ExportRows,
+/// An immutable projection shared by clipboard and file encoders.
+/// It owns only the selected Arrow columns, row order and clipped ranges.
+pub struct ExportData {
+    pub(crate) schema: SchemaRef,
+    pub(crate) columns: Vec<ArrayRef>,
+    pub(crate) rows: export::ExportRows,
 }
 
-impl ExportData<'_> {
+impl ExportData {
     /// Only gather a bounded chunk for non-contiguous source rows.
     fn batch_columns(&self, rows: RowSlice<'_>) -> Result<Vec<ArrayRef>, crate::InternalError> {
         if let Some(range) = rows.contiguous_range() {
@@ -277,13 +258,13 @@ impl ExportData<'_> {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct WriteProgress<'a> {
-    pub cancelled: &'a AtomicBool,
-    pub rows_written: &'a AtomicU64,
+struct WriteProgress<'a> {
+    cancelled: &'a AtomicBool,
+    rows_written: Option<&'a AtomicU64>,
 }
 
 impl WriteProgress<'_> {
-    pub fn check(self) -> Result<(), ExportError> {
+    fn check(self) -> Result<(), ExportError> {
         if self.cancelled.load(std::sync::atomic::Ordering::Relaxed) {
             Err(ExportError::Cancelled)
         } else {
@@ -291,67 +272,59 @@ impl WriteProgress<'_> {
         }
     }
 
-    pub fn advance(self, rows: usize) {
-        self.rows_written
-            .fetch_add(rows as u64, std::sync::atomic::Ordering::Relaxed);
+    fn advance(self, rows: usize) {
+        if let Some(written) = self.rows_written {
+            written.fetch_add(rows as u64, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 
-pub(crate) fn write(
+fn write(
     file: &mut File,
     format: FileType,
-    options: &ExportOptions,
-    data: ExportData<'_>,
+    compression: ParquetCompression,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), ExportError> {
     let result = match format {
-        FileType::Parquet => parquet::write(file, options.parquet_compression, data, progress),
-        FileType::Csv => delimited::write(file, b',', options.include_header, data, progress),
-        FileType::Tsv => delimited::write(file, b'\t', options.include_header, data, progress),
+        FileType::Parquet => parquet::write(file, compression, data, progress),
+        FileType::Csv => delimited::write(file, b',', true, data, progress),
+        FileType::Tsv => delimited::write(file, b'\t', true, data, progress),
         FileType::Xlsx => xlsx::write(file, data, progress),
     };
     result.map_err(|error: error::WriteError| error.with_format(format))
 }
 
-/// Write a CSV or TSV export into memory, failing with
-/// [`ExportError::SizeLimit`] as soon as it would exceed `limit` bytes.
-pub(crate) fn write_delimited_to_memory(
-    format: FileType,
-    options: &ExportOptions,
-    data: ExportData<'_>,
-    progress: WriteProgress<'_>,
-    limit: usize,
-) -> Result<Vec<u8>, ExportError> {
-    let delimiter = match format {
-        FileType::Csv => b',',
-        FileType::Tsv => b'\t',
-        other => {
-            return Err(crate::InternalError::Invariant(format!(
-                "{other} exports cannot be written to memory"
-            ))
+impl ExportData {
+    /// Encode UTF-8 clipboard text. Stop between batches on cancellation, or
+    /// return [`ExportError::SizeLimit`] before appending more than `limit` bytes.
+    pub fn to_tsv(
+        &self,
+        include_header: bool,
+        limit: usize,
+        cancelled: &AtomicBool,
+    ) -> Result<String> {
+        let progress = WriteProgress {
+            cancelled,
+            rows_written: None,
+        };
+        let mut buffer = LimitedBuffer {
+            bytes: Vec::new(),
+            limit,
+            exceeded: false,
+        };
+        let result = delimited::write(&mut buffer, b'\t', include_header, self, progress);
+        if buffer.exceeded {
+            return Err(ExportError::SizeLimit {
+                limit: limit as u64,
+            }
             .into());
         }
-    };
-    let mut buffer = LimitedBuffer {
-        bytes: Vec::new(),
-        limit,
-        exceeded: false,
-    };
-    let result = delimited::write(
-        &mut buffer,
-        delimiter,
-        options.include_header,
-        data,
-        progress,
-    );
-
-    if buffer.exceeded {
-        return Err(ExportError::SizeLimit {
-            limit: limit as u64,
-        });
+        result.map_err(|error| error.with_format(FileType::Tsv))?;
+        String::from_utf8(buffer.bytes).map_err(|error| {
+            crate::InternalError::Invariant(format!("Invalid UTF-8 TSV: {error}")).into()
+        })
     }
-    result.map_err(|error| error.with_format(format))?;
-    Ok(buffer.bytes)
 }
 
 /// An in-memory destination that refuses to grow past its limit.

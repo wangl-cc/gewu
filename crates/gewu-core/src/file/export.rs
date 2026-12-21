@@ -6,22 +6,36 @@ use std::{
     ops::Range,
     path::Path,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 
-use arrow::{array::ArrayRef, datatypes::SchemaRef};
-
 use super::{ExportData, WriteProgress};
-use crate::{ExportError, ExportOptions, FileType, IoError, IoOperation, Result, row_ids::RowIds};
+use crate::{
+    ExportError, FileType, IoError, IoOperation, ParquetCompression, Result, row_ids::RowIds,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Progress and cancellation shared with the owner of a file export.
 pub struct ExportProgress {
-    /// Rows processed so far. Reaching `total_rows` does not imply the final
-    /// file is committed; wait for `write` to return successfully.
-    pub rows_written: u64,
     pub total_rows: u64,
+    rows_written: AtomicU64,
+    cancelled: AtomicBool,
+    commit: Mutex<()>,
+}
+
+impl ExportProgress {
+    /// A completed row count still requires a successful final commit.
+    pub fn rows_written(&self) -> u64 {
+        self.rows_written.load(Ordering::Relaxed)
+    }
+
+    /// Cancellation and the final rename are serialized. Once the file has
+    /// been replaced, cancellation has no effect.
+    pub fn cancel(&self) {
+        let _commit = self.commit.lock().unwrap();
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
 }
 
 /// A frozen display order and clipped spans into it. A range can occur more
@@ -64,90 +78,52 @@ impl ExportRows {
     }
 }
 
-/// A single-use export with its own cancellation and progress. The snapshot
-/// shares immutable Arrow buffers and row indices with its source document.
+/// A single-use file export. The writer owns the snapshot until the job ends.
 pub struct Export {
-    source: std::sync::Arc<super::Source>,
-    schema: SchemaRef,
-    columns: Vec<ArrayRef>,
-    rows: ExportRows,
-    format: FileType,
-    started: AtomicBool,
-    cancelled: AtomicBool,
-    rows_written: AtomicU64,
-    /// Serializes cancellation with the final rename. Cancellation after that
-    /// commit is a no-op; before it, the destination is left untouched.
-    committed: Mutex<bool>,
+    source: Arc<super::Source>,
+    data: ExportData,
+    progress: Arc<ExportProgress>,
 }
 
 impl Export {
-    pub(crate) fn new(
-        source: std::sync::Arc<super::Source>,
-        schema: SchemaRef,
-        columns: Vec<ArrayRef>,
-        rows: ExportRows,
-        format: FileType,
-    ) -> Self {
+    pub(crate) fn new(source: Arc<super::Source>, data: ExportData) -> Self {
+        let progress = Arc::new(ExportProgress {
+            total_rows: data.rows.len() as u64,
+            rows_written: AtomicU64::new(0),
+            cancelled: AtomicBool::new(false),
+            commit: Mutex::new(()),
+        });
         Self {
             source,
-            schema,
-            columns,
-            rows,
-            format,
-            started: AtomicBool::new(false),
-            cancelled: AtomicBool::new(false),
-            rows_written: AtomicU64::new(0),
-            committed: Mutex::new(false),
+            data,
+            progress,
         }
     }
 
-    pub fn progress(&self) -> ExportProgress {
-        ExportProgress {
-            rows_written: self.rows_written.load(Ordering::Relaxed),
-            total_rows: self.rows.len() as u64,
-        }
+    pub fn source_path(&self) -> &Path {
+        &self.source.path
     }
 
-    /// Request cancellation from any thread. A file write that observes
-    /// cancellation before committing leaves the destination unchanged.
-    /// Cancellation after the commit has no effect.
-    pub fn cancel(&self) {
-        let committed = self.committed.lock().unwrap();
-        if !*committed {
-            self.cancelled.store(true, Ordering::Relaxed);
-        }
+    /// Keep this handle to track or cancel the background write.
+    pub fn progress(&self) -> Arc<ExportProgress> {
+        self.progress.clone()
     }
 
-    fn check_cancelled(&self) -> Result<()> {
-        if self.cancelled.load(Ordering::Relaxed) {
-            Err(crate::ExportError::Cancelled.into())
-        } else {
-            Ok(())
-        }
-    }
-
-    /// Write on a background thread. Headers are included for CSV/TSV, nulls
-    /// are empty fields, and scalar values use Arrow's full display precision.
-    /// CSV, TSV and XLSX write nested columns as display text. Empty strings and nulls both
-    /// use empty CSV/TSV fields under the standard Arrow CSV encoding.
-    /// Parquet preserves Arrow types and nulls. A sibling temporary file is
-    /// atomically renamed only after the complete output has been flushed.
-    ///
-    /// The source file (including aliases), an invalid destination, reuse of
-    /// this job, formatting failures, and cancellation return errors without
-    /// replacing the destination. A failed job cannot be retried.
-    pub fn write(&self, path: impl AsRef<Path>) -> Result<()> {
-        self.write_with_options(path, &ExportOptions::default())
-    }
-
-    /// Write with explicit encoding options, with the same single-use and
-    /// atomic destination semantics as [`Self::write`]. Defaults use Zstd for Parquet.
-    pub fn write_with_options(
-        &self,
+    /// Write the snapshot to a sibling temporary file and atomically replace
+    /// the destination after flushing it. Cancellation, encoding failures and
+    /// source file aliases leave the destination untouched. Compression applies
+    /// to Parquet. CSV, TSV and XLSX include headers and flatten nested values.
+    pub fn write(
+        self,
         path: impl AsRef<Path>,
-        options: &ExportOptions,
+        format: FileType,
+        compression: ParquetCompression,
     ) -> Result<()> {
-        self.start()?;
+        let progress = WriteProgress {
+            cancelled: &self.progress.cancelled,
+            rows_written: Some(&self.progress.rows_written),
+        };
+        progress.check()?;
         let path = path.as_ref();
         self.source.check_destination(path)?;
         let parent = path
@@ -166,61 +142,22 @@ impl Export {
             })?;
         super::write(
             temporary.as_file_mut(),
-            self.format,
-            options,
-            self.data(),
-            self.write_progress(),
+            format,
+            compression,
+            &self.data,
+            progress,
         )?;
-        self.check_cancelled()?;
+        progress.check()?;
         temporary
             .as_file()
             .sync_all()
             .map_err(|error| ExportError::Io(IoError::new(IoOperation::Sync, path, error)))?;
-        let mut committed = self.committed.lock().unwrap();
-        self.check_cancelled()?;
+        let _commit = self.progress.commit.lock().unwrap();
+        progress.check()?;
         self.source.check_destination(path)?;
         commit(temporary, path)
             .map_err(|error| ExportError::Io(IoError::new(IoOperation::Commit, path, error)))?;
-        *committed = true;
         Ok(())
-    }
-
-    /// Write a CSV or TSV export into memory, for example for the clipboard.
-    /// Fails with [`crate::ExportError::SizeLimit`] instead of building more
-    /// than `limit` bytes. Single-use and cancellable like a file write.
-    pub fn write_to_memory(&self, options: &ExportOptions, limit: usize) -> Result<Vec<u8>> {
-        self.start()?;
-        let bytes = super::write_delimited_to_memory(
-            self.format,
-            options,
-            self.data(),
-            self.write_progress(),
-            limit,
-        )?;
-        self.check_cancelled()?;
-        Ok(bytes)
-    }
-
-    fn start(&self) -> Result<()> {
-        if self.started.swap(true, Ordering::Relaxed) {
-            return Err(crate::ExportError::AlreadyStarted.into());
-        }
-        self.check_cancelled()
-    }
-
-    fn data(&self) -> ExportData<'_> {
-        ExportData {
-            schema: self.schema.clone(),
-            columns: &self.columns,
-            rows: &self.rows,
-        }
-    }
-
-    fn write_progress(&self) -> WriteProgress<'_> {
-        WriteProgress {
-            cancelled: &self.cancelled,
-            rows_written: &self.rows_written,
-        }
     }
 }
 

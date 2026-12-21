@@ -16,6 +16,10 @@ impl TableView {
         self.session.snapshot()
     }
 
+    pub(crate) fn can_export(&self) -> bool {
+        !self.session.is_running() && !self.columns().is_empty()
+    }
+
     pub(super) fn columns(&self) -> TableColumns<'_> {
         self.presentation.columns(self.session.snapshot().columns())
     }
