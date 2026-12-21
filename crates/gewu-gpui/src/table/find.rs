@@ -276,11 +276,12 @@ impl Render for FindController {
                 let current = crate::ui::messages::format_count(position);
                 let total = crate::ui::messages::format_count(total);
                 (
+                    "find-count",
                     format!("{current}/{total}"),
                     format!("Match {current} of {total}"),
                 )
             }
-            MatchCount::Counting => ("…".into(), "Counting matches".into()),
+            MatchCount::Counting => ("find-counting", "…".into(), "Counting matches".into()),
         });
         let trigger = div()
             .flex_1()
@@ -312,9 +313,9 @@ impl Render for FindController {
                     .child(div().min_w_0().truncate().child(text))
                     .test_support()
             }))
-            .children(count.map(|(text, label)| {
+            .children(count.map(|(id, text, label)| {
                 div()
-                    .id("find-count")
+                    .id(id)
                     .role(Role::Status)
                     .aria_label(label)
                     .flex_none()

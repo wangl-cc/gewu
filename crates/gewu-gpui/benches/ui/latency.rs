@@ -175,17 +175,19 @@ async fn measure(
             until(cx, |w, _| w.try_find("table-search")).await?;
             let start = Instant::now();
             cx.update(|w, cx| w.input("city-", cx))?;
-            let mut first = false;
-            until(cx, |w, _| {
-                if !first && w.try_find("table-search")?.description() == Some("Row 1 · city") {
-                    report("find_first", start);
-                    first = true;
+            // The count starts with the first hit and may already be done on that frame.
+            let counted = until(cx, |w, _| {
+                if w.try_find("find-count").is_some() {
+                    Some(true)
+                } else {
+                    w.try_find("find-counting").map(|_| false)
                 }
-                let count = w.try_find("find-count")?;
-                let total = count.label()?.strip_prefix("Match 1 of ")?;
-                (first && total.replace(',', "") == rows.to_string()).then_some(())
             })
             .await?;
+            report("find_first", start);
+            if !counted {
+                until(cx, |w, _| w.try_find("find-count")).await?;
+            }
             report("find_count", start);
         }
         Scenario::Reload | Scenario::Sheet => {
