@@ -1,6 +1,6 @@
 # Architecture
 
-Gewu separates the meaning of a query from the decision to display its result. Each table publishes its rows and visible columns together. The grid, Find, Inspector and output operations read from that same snapshot.
+Gewu’s crates are internal to the desktop application. Core defines what a query means. App decides when to display its result. Each table publishes its rows and visible columns together. The grid, Find, Inspector and output operations read from that same snapshot.
 
 ## Ownership
 

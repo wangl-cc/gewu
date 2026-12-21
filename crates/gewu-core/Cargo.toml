@@ -1,6 +1,7 @@
 [package]
 name = "gewu-core"
 description = "Data engine for the gewu table viewer"
+publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
