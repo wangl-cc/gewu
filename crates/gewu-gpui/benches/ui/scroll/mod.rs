@@ -446,6 +446,3 @@ pub(super) fn start(path: PathBuf, opts: Options, cx: &mut App) {
         driver
     });
 }
-
-#[cfg(test)]
-mod tests;

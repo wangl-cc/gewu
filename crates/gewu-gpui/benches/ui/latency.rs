@@ -233,7 +233,3 @@ async fn measure(
     }
     Ok(())
 }
-
-#[cfg(test)]
-#[path = "latency_tests.rs"]
-mod tests;

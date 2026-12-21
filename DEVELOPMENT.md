@@ -33,7 +33,7 @@ for codec in '' csv parquet xlsx; do
 done
 ```
 
-[CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and simulated UI benchmark scenarios. The GPUI Pre job on Ubuntu lints the app, its benchmarks and the capture tool together, then links the application alone in the dev profile.
+[CI](.github/workflows/ci.yml) runs Clippy on all targets and the workspace tests on Linux, macOS and Windows. The GPUI Pre job on Ubuntu lints the app, its benchmarks and the capture tool together, then links the application alone in the dev profile.
 
 After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and capture tool.
 

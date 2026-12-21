@@ -2,8 +2,6 @@
 
 Run from the repository root on an unlocked Mac. Keep the benchmark window active, visible and unobstructed. Collect timings on the same hardware with the same file, grid area and display mode. Record the Git revision, local changes, macOS version and the output of `system_profiler SPDisplaysDataType`.
 
-CI checks the scenarios with simulated frames. Run those checks separately with `cargo test --locked -p gewu-gpui --test ui_bench`.
-
 ## Prepare the sample and build
 
 Reuse the [Core benchmark sample](../../gewu-core/README.md#benchmarks). Generate it once if needed.
