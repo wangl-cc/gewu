@@ -262,11 +262,10 @@ pub(crate) fn toggle_button(
     cx: &App,
 ) -> Toggle {
     let colors = crate::theme::GewuPalette::get(cx);
-    let (fill, ink, weight, hover, active) = if pressed {
+    let (fill, ink, hover, active) = if pressed {
         (
             colors.accent,
             colors.accent_foreground,
-            FontWeight::SEMIBOLD,
             colors.accent_hover,
             colors.accent_pressed,
         )
@@ -274,7 +273,6 @@ pub(crate) fn toggle_button(
         (
             colors.fill,
             colors.foreground,
-            FontWeight::MEDIUM,
             colors.fill_hover,
             colors.fill_pressed,
         )
@@ -295,7 +293,8 @@ pub(crate) fn toggle_button(
         .px_2()
         .rounded_control()
         .text_body()
-        .font_weight(weight)
+        // One weight for both states. A bolder label would widen the button and move its neighbors.
+        .font_weight(FontWeight::MEDIUM)
         .bg(fill)
         .text_color(ink)
         .when(!disabled, |toggle| {
