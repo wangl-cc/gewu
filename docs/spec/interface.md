@@ -1,81 +1,80 @@
 # Interface
 
-This page describes how to operate the document window. See [Find and filtering](search-and-filter.md) for which rows and values each operation uses, [file formats](file-formats.md) for import and export options, and [keyboard shortcuts](shortcuts.md) for default bindings and customization.
+Use the toolbar to find values or open the Inspector. See [keyboard shortcuts](shortcuts.md) for navigation and [file formats](file-formats.md) for opening, reloading and saving tables.
 
 ## Workspace
 
-Use the toolbar to find values or show the Inspector beside the table. On macOS these controls share the title bar with the document name. On Windows and Linux, narrow windows group the menus under **Menu**. Open Settings, Updates or Quit from **File** on these platforms or **Gewu** on macOS.
+Settings, Updates and Quit are under **Gewu** on macOS and **File** on Windows and Linux. In narrow windows, look under **Menu**. High contrast follows the system by default. Settings can force it on or off. On macOS, Differentiate Without Color also strengthens outlines.
 
-On Windows and Linux, cancelling the initial file picker exits Gewu if no window is open. Linux uses the desktop file chooser portal for Open and Export. If the picker or first window fails to open, look for an error window, desktop notification or terminal message.
+On Windows and Linux, cancelling the initial file picker exits Gewu if no window is open. Linux uses the desktop file chooser portal for Open and Export. If a file fails to open, use **Show in Finder** or **Show in File Manager** on the error screen. Get Info offers the same shortcut.
 
-Get Info and the open error screen offer **Show in Finder** on macOS and **Show in File Manager** elsewhere. File > Open Recent lists successful opens, newest first. If saving fails, Gewu reports the error and retains the saved list. Clear Menu leaves the list empty across restarts until another document opens. On macOS it also clears the app’s system recents, including Dock entries. Other instances refresh when they next save the list or restart.
-
-Settings offers Follow System (default), On and Off for high contrast. Follow System respects Increase Contrast on macOS and checks Windows contrast on theme changes and window activation. The macOS Differentiate Without Color setting strengthens outlines independently.
+**File → Open Recent** lists successful opens, newest first. **Clear Menu** also clears Gewu’s Dock entries on macOS. Other instances refresh the list on their next save or restart. If a save fails, the previous list remains available.
 
 ## Updates
 
-Choose **Updates → Check for Updates…** to check your current release channel. Automatic checks and downloads are off by default. Enable automatic checks before opting into automatic downloads, or choose **Download Update** to save a release manually.
+**Updates → Check for Updates…** checks your release channel. **Release Notes** opens the Stable release on GitHub. For Nightly, **View Changes** compares the installed and offered builds.
 
-Before downloading or installing, select **Release Notes** to open the Stable release on GitHub. For Nightly, **View Changes** compares the installed build with the offered build in your browser.
+Automatic checks and downloads are off by default. Enable checks before opting into downloads, or use **Download Update** manually. Installation always requires **Install Update**.
 
-Choose **Install Update** to install or **Later** to keep the download. **Check for Updates…** reopens a saved update even offline after restarting Gewu. **Check Again** looks for a newer version. If you decline it or the download fails, the previously verified update stays available.
+Choose **Later** to keep a download. **Check for Updates…** reopens it even offline after a restart. **Check Again** looks for a newer version. Declining it or failing to download it leaves the verified copy available.
 
 ## Status bar
 
-The status bar shows row and column counts. Workbooks add scrollable worksheet tabs on the left, keeping status on the right. With filters applied, both result and source row counts are visible. Counts in the status bar, Find and the Inspector use thousands separators.
+The status bar shows row and column counts, including the original row count after filtering. Use the tabs to switch worksheets.
 
-Click the filter or sort count to open its summary. A filter entry scrolls to the column and opens its editor. Filters can be cleared individually or together. Sort rules are editable in place. Removing the last condition closes its summary. An empty result keeps the headers and offers actions to edit or clear filters.
+Click the filter or sort count to edit conditions. Selecting a filter opens its column editor. If no rows match, the headers remain available to edit or clear filters.
 
-While changes are pending, the grid, headers, counts and filter summary describe the displayed result. A newly opened filter editor and the sort editor use the latest requested conditions. The sort editor shows “Sort changes pending” when its rules differ from the displayed order. A failed query leaves the previous result in place.
+While changes are pending, the grid, counts and filter summary reflect the displayed result. Newly opened filter editors and the sort editor use the latest request. A failed query leaves the previous result in place.
 
 ## Column headers and sorting
 
-Headers show name, type, sort direction, priority for multiple keys and a funnel for filtering. Hover over a filtered header for its condition. The header menu can sort, filter or clear that column’s conditions. Clicking a title cycles unsorted → ascending → descending → unsorted and clears other keys. Shift-click cycles just that column, appending new keys and preserving priority on direction changes.
+Click a heading to cycle through ascending, descending and unsorted, clearing other keys. Shift-click to add a key or change its direction without changing its priority. Hover over a filtered header to see the condition.
 
-Repeated names and columns named “Source row” show their original position first, for example “Column 2 · Revenue”. These labels stay fixed when columns move or become hidden. Copy and export keep the original names.
+**View → Sort…** edits [sort rules](search-and-filter.md#filtering-and-sorting). Replacing a column keeps the rule’s direction and priority. The summary and header menu both offer a command to clear all sorting.
 
-View > Sort… opens the sort summary, temporarily showing “Not sorted” if empty. Replacing a rule’s column keeps its direction and priority. Clear All Sorting in the summary and Clear Sorting in the header menu remove every key.
+Drag headers to move columns. **View → Columns…** controls visibility and order. Its top checkbox affects only matches during a search. The column and sort lists support dragging, context menus, [keyboard shortcuts](shortcuts.md#sort-rules-and-columns-lists) and accessibility actions.
 
-Drag a header title to move the column without changing the sort, filters or active cell. **Columns…** in View or the header menu opens Visible columns. Both this list and the sort summary support reordering by drag, context menu, [keyboard](shortcuts.md#sort-rules-and-columns-lists) and accessibility actions.
+**Restore Default Order** preserves widths, visibility, selection and conditions. Hiding a column removes its filter and sort key. Gewu warns before removing conditions unless you choose **Don’t ask again**.
 
-- The top checkbox changes all columns together, restricted to matches during a search. Visible columns can move up, down, to the top or to the bottom. The list follows the moved column. Restore Default Order preserves widths, visibility, selection, filters and sorting.
-- Before hiding columns with [active conditions](search-and-filter.md#filtering-and-sorting), Gewu names the columns that will lose conditions and offers “Don’t ask again”. Confirming or cancelling returns to the list if it was open, or to the grid after **Hide Column** in the header menu.
+Repeated names and columns named “Source row” include their original position, as in “Column 2 · Revenue”. These labels survive reordering. Copy and export use the original names.
 
 ## Find
 
-Find focuses the fixed-width search field and selects its contents. Return and Shift-Return navigate forward and backward, even while the count shows an ellipsis. The field then shows the current position and total (for example, `3/12`), no matches or an error. The accessibility description identifies the source row and column of the match.
+Find selects the search text. Return and Shift-Return navigate forward and backward while counting continues. The field reports the current match and total, such as `3/12`, or shows an error or no matches. Screen readers can announce the source row and column.
 
-The current result stays marked as the table selection moves. A match hidden by truncation highlights the ellipsis. Find leaves the Inspector page in place. The inline clear button clears Find and returns focus to the grid, closing any open table popover. The [dismiss command](shortcuts.md#document-window) closes the innermost overlay first and clears Find once no overlay remains.
+The current match stays marked when you move the selection. A highlighted ellipsis indicates a match beyond the preview. Use the clear button to return to the grid. The [dismiss command](shortcuts.md#document-window) closes open overlays first. See [search behavior](search-and-filter.md#find).
 
 ## Filter editors
 
-Filter > Filter Column… opens the selected column’s editor beneath the visible part of its header, shifting inward at window edges. Filter by Selected Value uses the active cell’s exact value. Clear Column Filter in the header menu removes that condition directly. Filter > Clear All Filters keeps sorting.
+**Filter → Filter Column…** edits the selected column. **Filter by Selected Value** uses the active cell’s exact value. Clear one condition in its header menu or use **Clear All Filters** to keep only sorting.
 
-The editor offers Values first when a complete, bounded list is available. Otherwise ordered columns start in Range and text columns in Text (Contains). A segmented control switches between available modes. Columns without content filters offer only missing-value controls. Existing conditions reopen in their own mode where available.
+Available modes depend on the column and its existing filter.
 
-- **Values** lists [values and counts](search-and-filter.md#values-and-counts-in-an-editor) with a separate Missing checkbox when applicable. Select All includes Missing. During a search, All Matching affects only listed matches, leaving hidden selections and Missing unchanged. It is disabled with no matches. A dash indicates partial selection. Clicking it selects everything in scope.
-- **Text** offers [Contains and Equals](search-and-filter.md#conditions) with a case-sensitivity option.
-- **Current selection** preserves an existing exact filter when a complete list is unavailable. Apply retains the exact values. Change the missing-value policy, switch modes to replace the condition, or reset it.
-- **Range** accepts minimum and maximum bounds as soon as filter choices are ready. The optional histogram loads above the fields. If the preview fails, the fields and other filter modes remain usable. Drag across bins to set both bounds. Moving one handle preserves the opposite bound’s exact text, even between bin edges. Calendar and clock labels at bin edges survive reopening. A brushed floating-point bound marked ≈ reveals its exact text on focus. Apply uses the exact bound.
+- **Values** lists [choices and counts](search-and-filter.md#values-and-counts-in-an-editor). Select All includes Missing. During a search, All Matching leaves hidden selections and Missing unchanged. A dash means partial selection.
+- **Text** offers [Contains and Equals](search-and-filter.md#conditions) with optional case sensitivity.
+- **Current selection** keeps an exact filter when the full list is unavailable.
+- **Range** accepts typed bounds even if the histogram fails to load. Drag across bins to set both ends. Moving one handle preserves the opposite bound. Focus a field marked ≈ to see the exact value that Apply uses.
 
-Text, Range and Current selection offer Exclude, Include and Only missing when the editor counts missing values or a missing-value rule is active. Switching modes keeps separate drafts and a shared missing-value choice. Apply submits only the active mode and that choice. Reset clears the whole draft. Closing without applying discards edits.
+Some columns support only missing-value filters. Text, Range and Current selection share the choice to exclude, include or show only missing values. Switching modes preserves each draft. Apply submits the active mode, Reset clears the draft and closing without applying discards edits.
 
 ## Inspector
 
-The Inspector starts at 300 points wide. Drag its divider to resize between 240 and 420 points when space permits. Narrow windows reserve space for the grid.
+Drag the divider to resize the Inspector. Pickers list visible columns only.
 
-**Column** follows an explicitly chosen column independently of selection. Use the chooser, Analyze Column in a header menu or View > Analyze Selected Column. The distribution menu changes bin count. Hovering shows the interval and count, using the next cut as an exclusive upper bound for floating-point bins where available. Length intervals use the column’s length unit. Frequency rows show counts and proportions. Both Inspector and Range histograms center a single tick for identical extrema and retain both endpoints for a single bin spanning distinct values. Display options leave range drafts unchanged.
+**Column** tracks the column you choose independently of the grid selection. Use the chooser, the header menu or **View → Analyze Selected Column**. Change bin count in the distribution menu and hover over a bin for its interval and count. Display options leave range drafts intact.
 
-**Chart** also opens directly from View > Show Chart Inspector. Hover over a scatter point to read its values. Clicking it selects its Y cell in the current result, centers an offscreen row when possible and returns keyboard focus to the grid. The point stays marked until selection changes. Axis choices, display settings and the mark survive page switches. Missing or non-finite pairs are reported separately from logarithmic exclusions, even with no points left.
+**View → Show Chart Inspector** opens **Chart**. Hover over a point to read its values. Click it to select the corresponding Y cell and return focus to the grid. The mark persists until selection changes. Switching pages preserves the axes and display settings.
 
-Column and axis pickers list only visible columns. If a chosen column is hidden, selection and inspection fall back to the first visible column. A hidden X axis falls back to the source row and a hidden Y axis to the first plottable column. With no visible columns, the grid loses selection and the Inspector shows No Columns.
+Hiding the inspected column moves inspection to the first visible column. A hidden X axis falls back to source row and a hidden Y axis to the first plottable column. Hiding every column clears selection.
 
 ## Cells, copying and export
 
-In Settings, choose a row height of 24, 28 (default) or 32 points and toggle **Show Row Numbers** across documents. Initial column widths range from 76 to 320 points. Double-click a divider to fit nearby values. Manual widths survive hiding and reordering.
+Settings controls row height and row numbers across documents. Double-click a column divider to fit nearby values. Manual widths survive hiding and reordering.
 
-Grid cells show one line, limited to 1,024 UTF-8 bytes before the ellipsis. Find, copy, accessibility and the cell detail view use the complete value. Empty strings appear blank. An italic `null` marks a missing value. Double-click a cell to preview its complete, scrollable value. Copy in the preview copies that value alone. Escape or an outside click closes the preview. The context menu can copy the clicked cell or selected rows.
+Cells preview one line, up to 1,024 UTF-8 bytes before the ellipsis. Empty strings appear blank. Italic `null` marks missing values. Find, copy and accessibility use the complete value. Double-click a cell to read or copy it in full.
 
-Command-click on macOS or Ctrl-click elsewhere toggles individual rows. Shift-click or Shift-arrow extends a continuous selection from its anchor. Row copy includes only selected rows and visible columns in display order. It uses [TSV encoding](file-formats.md#csv-and-tsv) as plain text. macOS also publishes a TSV clipboard format. **Include column names when copying** is on by default and independent of file export. A newer copy in any Gewu window supersedes an unfinished table copy. Oversized selections prompt the user to export.
+Command-click on macOS or Ctrl-click elsewhere toggles rows. Shift-click or Shift-arrow extends a continuous selection. Use the context menu to copy a cell or the selected rows.
 
-File > Export… saves all displayed rows and visible columns in order. Each document runs one export at a time, starting when the destination chooser opens. The status bar shows progress. Later table edits leave the export unchanged.
+Row copy writes visible columns in display order as [TSV](file-formats.md#csv-and-tsv). Column names are included by default. macOS also publishes a TSV clipboard format. A newer copy in any Gewu window supersedes an unfinished copy. If the encoded text exceeds 64 MiB, use export.
+
+**File → Export…** saves all displayed rows and visible columns in order. Each document runs one export at a time. The rows and columns are fixed when the destination chooser opens. Later edits and clipboard header preferences leave the file unchanged. Follow progress in the status bar.
