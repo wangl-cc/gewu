@@ -4,7 +4,9 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use gpui_kit::{MouseButton, Pixels, PlatformTextSystem, Role, Size, px, size};
+use gpui_kit::{
+    MouseButton, Pixels, PlatformTextSystem, Point, Role, Size, px, size, test::TestWindowExt as _,
+};
 
 use crate::{report::Frame, session::CaptureSession};
 
@@ -205,14 +207,25 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     )
 }
 
-fn range(s: &mut CaptureSession) -> Result<()> {
-    s.click_cell("Water temperature", 0, MouseButton::Left)?;
+pub(super) fn open_temperature_range(s: &mut CaptureSession) -> Result<()> {
     s.action("filter")?;
-    if s.find_by(|el| el.label() == Some("Display options"), None)?
-        .is_none()
-    {
+    if !s.update_active(|w, _| w.try_find("range-plot").is_some())? {
         s.click_label("Range", None)?;
     }
+    Ok(())
+}
+
+pub(super) fn brush_temperature(s: &mut CaptureSession) -> Result<(Point<Pixels>, Point<Pixels>)> {
+    // The harbor fixture's default histogram covers [12.7, 15.6) in bins 11 through 23.
+    let start = s.bounds(("range-bin", 11usize))?.center();
+    let finish = s.bounds(("range-bin", 23usize))?.center();
+    s.drag(start, finish)?;
+    Ok((start, finish))
+}
+
+fn range(s: &mut CaptureSession) -> Result<()> {
+    s.click_cell("Water temperature", 0, MouseButton::Left)?;
+    open_temperature_range(s)?;
     s.capture(
         "14a-range-filter-unbrushed",
         "Display options",
@@ -221,23 +234,7 @@ fn range(s: &mut CaptureSession) -> Result<()> {
         None,
         None,
     )?;
-    let start = s
-        .require_by(
-            "[12.7,",
-            |el| el.label().is_some_and(|l| l.starts_with("[12.7,")),
-            None,
-        )?
-        .bounds()
-        .center();
-    let finish = s
-        .require_by(
-            "15.6) · 4 rows",
-            |el| el.label().is_some_and(|l| l.ends_with("15.6) · 4 rows")),
-            None,
-        )?
-        .bounds()
-        .center();
-    s.drag(start, finish)?;
+    let (start, finish) = brush_temperature(s)?;
     s.move_pointer(gpui_kit::point(px(10.), px(10.)))?;
     s.capture(
         "14-range-filter",
@@ -296,21 +293,46 @@ fn range(s: &mut CaptureSession) -> Result<()> {
     s.capture_focus("14e-range-keyboard", "range-plot")
 }
 
+pub(super) fn open_temperature_chart(s: &mut CaptureSession) -> Result<()> {
+    s.action("analyze")?;
+    s.action("chart")
+}
+
+pub(super) fn select_temperature_point(s: &mut CaptureSession, log_y: bool) -> Result<()> {
+    // The fixture has 96 observations with temperatures between 10.2 and 19.2.
+    let (row, value) = if log_y {
+        (81, 16.4_f32)
+    } else {
+        (33, 13.4_f32)
+    };
+    let (min, max) = (10.2_f32, 19.2_f32);
+    let data = gewu_gpui::dev::scatter_data_bounds(s.bounds("scatter-plot")?);
+    let x = (row - 1) as f32 / 95.;
+    let y = if log_y {
+        (value / min).ln() / (max / min).ln()
+    } else {
+        (value - min) / (max - min)
+    };
+    let point = gpui_kit::point(
+        data.left() + data.size.width * x,
+        data.bottom() - data.size.height * y,
+    );
+    s.click_point(point, MouseButton::Left)
+}
+
 fn chart(s: &mut CaptureSession) -> Result<()> {
     s.click_cell("Water temperature", 0, MouseButton::Left)?;
-    s.action("analyze")?;
-    s.action("chart")?;
+    open_temperature_chart(s)?;
 
     // Switching scales keeps the selection. Pick a different fixture row on each
     // scale so an ignored click cannot pass by reusing the previous selection.
     let mut selection = "Scatter plot, 96 points".to_owned();
-    for (log_y, row, temperature) in [(false, 33, 13.4), (true, 81, 16.4)] {
+    for (log_y, row) in [(false, 33), (true, 81)] {
         if log_y {
             s.click_label("Log Y", None)?;
         }
         s.require_label(&selection, Some(Role::Image))?;
-        let point = s.scatter_point(row - 1, 96, temperature, 10.2, 19.2, log_y)?;
-        s.click_point(point, MouseButton::Left)?;
+        select_temperature_point(s, log_y)?;
 
         selection = format!("Scatter plot, 96 points, row {row} selected");
         let mut verify = |session: &mut CaptureSession| -> Result<()> {

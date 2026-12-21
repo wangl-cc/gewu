@@ -10,7 +10,7 @@ use gpui_kit::{MouseButton, PlatformTextSystem, px, size};
 use image::{RgbaImage, imageops::FilterType};
 use png::{BitDepth, BlendOp, ColorType, Compression, DisposeOp, Encoder, Filter};
 
-use crate::session::CaptureSession;
+use crate::{scenes, session::CaptureSession};
 
 pub fn record_demo(
     dataset: &Path,
@@ -78,42 +78,19 @@ pub fn record_demo(
         s.click_cell("Water temperature", 0, MouseButton::Left)?;
         push(&mut s, 350)?;
 
-        s.action("analyze")?;
-        s.action("chart")?;
+        scenes::open_temperature_chart(&mut s)?;
         push(&mut s, 550)?;
 
         s.click_label("Log Y", None)?;
         push(&mut s, 450)?;
 
-        let point = s.scatter_point(80, 96, 16.4, 10.2, 19.2, true)?;
-        s.click_point(point, MouseButton::Left)?;
+        scenes::select_temperature_point(&mut s, true)?;
         push(&mut s, 800)?;
 
-        s.action("filter")?;
-        if s.find_by(|el| el.label() == Some("Display options"), None)?
-            .is_none()
-        {
-            s.click_label("Range", None)?;
-        }
+        scenes::open_temperature_range(&mut s)?;
         push(&mut s, 550)?;
 
-        let start = s
-            .require_by(
-                "[12.7,",
-                |el| el.label().is_some_and(|l| l.starts_with("[12.7,")),
-                None,
-            )?
-            .bounds()
-            .center();
-        let finish = s
-            .require_by(
-                "15.6) · 4 rows",
-                |el| el.label().is_some_and(|l| l.ends_with("15.6) · 4 rows")),
-                None,
-            )?
-            .bounds()
-            .center();
-        s.drag(start, finish)?;
+        scenes::brush_temperature(&mut s)?;
         push(&mut s, 650)?;
 
         s.click_label("Apply", None)?;
