@@ -13,7 +13,6 @@ mod values;
 
 pub use analysis::{AnalysisCapabilities, AnalysisField};
 pub(crate) use analysis::{capabilities, count_nulls};
-pub(crate) use error::Result;
 pub use error::{AnalysisError, AnalysisOperation};
 
 /// The most bins a distribution or length histogram accepts. A chart cannot show more
@@ -24,7 +23,7 @@ pub const MAX_HISTOGRAM_BINS: u32 = 4096;
 /// for filtering, and the editor shows the chart in a popover.
 pub const MAX_FILTER_HISTOGRAM_BINS: u32 = 60;
 pub use histogram::{Histogram, HistogramExtrema, RangeBound, RangeBounds, RangeHistogram};
-pub(crate) use histogram::{Output as HistogramOutput, build_scaled, counts_scaled};
+pub(crate) use histogram::{distribution, filter_distribution};
 pub(crate) use lengths::analyze as analyze_lengths;
 pub use lengths::{LengthSummary, LengthUnit};
 pub(crate) use numeric::analyze as analyze_statistics;

@@ -146,7 +146,10 @@ fn requested_bins_apply_to_numeric_and_length_distributions() {
     ));
     for bins in [10, 20] {
         for histogram in [
-            numbers.distribution(c0, bins, AxisScale::Linear).unwrap(),
+            numbers
+                .distribution(c0, bins, AxisScale::Linear)
+                .unwrap()
+                .histogram,
             text.lengths(c0, bins).unwrap().histogram,
         ] {
             assert_eq!(histogram.counts.len(), bins as usize);
@@ -172,6 +175,7 @@ fn distribution_rejects_unsupported_types_and_logarithmic_temporal_axes() {
         view(&dates)
             .distribution(c0, 2, AxisScale::Linear)
             .unwrap()
+            .histogram
             .counts
             .iter()
             .sum::<u64>(),
@@ -402,16 +406,10 @@ fn bitmap_scans_match_explicit_rows_for_supported_analyses() {
                 crate::stats::analyze_statistics(by_mask.view()).unwrap(),
             );
             for scale in [AxisScale::Linear, AxisScale::Log10] {
-                let counts = |view| {
-                    crate::stats::counts_scaled::<crate::Histogram>(view, bins, scale).unwrap()
-                };
-                let ranges = |view| {
-                    crate::stats::build_scaled(view, bins, scale)
-                        .unwrap()
-                        .expect("sample has finite positive values")
-                };
-                assert_eq!(counts(by_rows.view()), counts(by_mask.view()));
-                assert_eq!(ranges(by_rows.view()), ranges(by_mask.view()));
+                assert_eq!(
+                    crate::stats::distribution(by_rows.view(), bins, scale).unwrap(),
+                    crate::stats::distribution(by_mask.view(), bins, scale).unwrap()
+                );
             }
         }
     }

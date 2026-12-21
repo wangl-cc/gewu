@@ -1,5 +1,4 @@
-//! An exact selection keeps the logical type and the native value. Text submitted by a
-//! caller stays text until it is bound to a column. No row or dataset is retained.
+//! Exact selections retain the native value and its logical type without retaining the dataset.
 use std::{borrow::Cow, sync::Arc};
 
 use arrow::{
@@ -9,9 +8,9 @@ use arrow::{
 
 use crate::{FilterError, InternalError};
 
-/// An exact filter value, obtained from a cell or a filter choice, or supplied as text.
-/// Native scalar values can only be applied to the same logical type, including time zone
-/// and decimal scale. Set ordering is for stable membership, not column sorting.
+/// A typed cell or filter choice. Strings always represent text, including
+/// strings that look like numbers. Scalar types include the time zone or scale.
+/// Ordering is for stable set membership.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ExactValue(pub(crate) Value);
 
@@ -101,7 +100,7 @@ impl ExactValue {
         }))
     }
 
-    /// The literal used by text editors and summaries. Native predicates never parse it.
+    /// Display text for filter summaries. Predicates use the original value.
     pub fn literal(&self) -> Cow<'_, str> {
         use DataType::*;
         match &self.0 {
@@ -128,19 +127,16 @@ impl ExactValue {
         }
     }
 
-    pub(crate) fn check_type(&self, expected: &DataType) -> Result<(), FilterError> {
+    pub(crate) fn type_mismatch(&self, expected: &DataType) -> FilterError {
         let actual = match &self.0 {
-            Value::Text(_) => return Ok(()),
-            Value::Boolean(_) => &DataType::Boolean,
-            Value::Coefficient(ty, _) | Value::Float(ty, _) => ty,
+            Value::Text(_) => DataType::Utf8,
+            Value::Boolean(_) => DataType::Boolean,
+            Value::Coefficient(ty, _) | Value::Float(ty, _) => ty.clone(),
         };
-        if actual != expected {
-            return Err(FilterError::ValueTypeMismatch {
-                expected: expected.clone(),
-                actual: actual.clone(),
-            });
+        FilterError::ValueTypeMismatch {
+            expected: expected.clone(),
+            actual,
         }
-        Ok(())
     }
 }
 

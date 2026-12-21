@@ -14,7 +14,7 @@ fn ranges(values: &str) -> Vec<RangeBounds> {
     let id = dataset.column_id("value").unwrap();
     dataset
         .unfiltered()
-        .distribution_with_ranges(id, 3, AxisScale::Linear)
+        .distribution(id, 3, AxisScale::Linear)
         .unwrap()
         .ranges
 }

@@ -3,9 +3,8 @@ use std::sync::Arc;
 use arrow::array::{ArrayRef, BooleanArray, Date32Array, Int32Array, StringArray};
 
 use crate::{
-    CellMatch, ColumnFilter, ColumnHighlight, ColumnId, ColumnSort, Error, Filter, FindCounts,
-    FindError, FindStep, MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow,
-    dataset::fixture::from_columns,
+    CellMatch, ColumnHighlight, ColumnId, ColumnSort, Error, FindCounts, FindError, FindStep,
+    MAX_FIND_HIGHLIGHT_ROWS, OrderedView, ViewRow, dataset::fixture::from_columns,
 };
 
 fn document(columns: Vec<(&str, ArrayRef)>) -> Arc<OrderedView> {
@@ -134,10 +133,12 @@ fn find_uses_view_order_scope_and_typed_predicates_without_mutating_the_view() {
         ColumnId::from_raw(2),
     );
     let view = doc
-        .filter(&[ColumnFilter {
-            column: c2,
-            filter: Filter::exact(vec!["true".into()], false, false),
-        }])
+        .filter(&[doc
+            .unfiltered()
+            .unsorted()
+            .exact_filter_for_cell(c2, ViewRow(0))
+            .unwrap()
+            .unwrap()])
         .unwrap()
         .sort(&[ColumnSort {
             column: c0,
@@ -235,7 +236,7 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     };
     assert!(matches!(
         find.step(Some(invalid), -1),
-        Err(FindError::InvalidCursorRow { .. })
+        Err(Error::Find(FindError::InvalidCursorRow { .. }))
     ));
     let invalid = CellMatch {
         display_row: ViewRow(0),
@@ -243,12 +244,12 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     };
     assert!(matches!(
         find.step(Some(invalid), 1),
-        Err(FindError::InvalidCursorColumn { .. })
+        Err(Error::Find(FindError::InvalidCursorColumn { .. }))
     ));
     for count in [0, MAX_FIND_HIGHLIGHT_ROWS + 1] {
         assert!(matches!(
             find.highlight(&[c0], crate::ViewRow(0), count),
-            Err(crate::FindError::InvalidHighlightRows { .. })
+            Err(Error::Find(FindError::InvalidHighlightRows { .. }))
         ));
     }
     assert_eq!(
@@ -259,7 +260,7 @@ fn find_rejects_invalid_scopes_queries_and_highlight_sizes() {
     );
     assert!(matches!(
         find.highlight(&[c1], crate::ViewRow(0), 1),
-        Err(crate::FindError::InvalidHighlightColumn { column }) if column == c1
+        Err(Error::Find(FindError::InvalidHighlightColumn { column })) if column == c1
     ));
 }
 

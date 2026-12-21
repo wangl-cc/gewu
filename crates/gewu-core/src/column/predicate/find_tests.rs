@@ -17,7 +17,9 @@ fn unsearchable_children_produce_no_predicate() {
     ] {
         let array = new_null_array(&data_type, 2);
         assert!(
-            compile(&array, "needle", None).unwrap().is_none(),
+            compile(&array, &TextSearch::new("needle").unwrap())
+                .unwrap()
+                .is_none(),
             "{data_type}"
         );
     }
@@ -43,7 +45,8 @@ fn nested_find_parses_each_child_and_skips_inapplicable_text() {
         ("42", [true, true, false]),
         ("needle", [false, false, true]),
     ] {
-        let predicate = compile(&array, query, None).unwrap().unwrap();
+        let search = TextSearch::new(query).unwrap();
+        let predicate = compile(&array, &search).unwrap().unwrap();
         let mut matches = [false; 3];
         predicate.evaluate(0..3, &mut matches);
         assert_eq!(matches, expected);

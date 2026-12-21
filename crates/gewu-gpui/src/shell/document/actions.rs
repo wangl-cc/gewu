@@ -49,7 +49,7 @@ impl Document {
                 doc.analyze_column(a.column, cx)
             }))
             .on_action(cx.listener(|doc, _: &actions::ShowChartInspector, _, cx| {
-                doc.show_inspector_page(InspectorPage::Chart, cx)
+                doc.update_inspector(cx, |panel, cx| panel.set_page(InspectorPage::Chart, cx))
             }))
             .on_action(|_: &actions::ToggleRowNumbers, _, cx| {
                 let show = !Preferences::get(cx).show_row_numbers;
@@ -102,9 +102,15 @@ impl Document {
 
     /// Export the table's displayed rows and visible columns as they are now.
     fn export(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let Some(source) = self.table.as_ref().and_then(|t| t.read(cx).export_source()) else {
+        let Some(table) = self
+            .table
+            .as_ref()
+            .map(|t| t.read(cx))
+            .filter(|t| t.can_export())
+        else {
             return;
         };
+        let source = table.snapshot().export();
         self.export
             .update(cx, |export, cx| export.choose(source, window, cx));
     }
@@ -138,36 +144,31 @@ impl Document {
     }
 
     pub(super) fn toggle_inspector(&mut self, cx: &mut Context<Self>) {
-        self.set_inspector_visible(!self.inspector_visible(cx), cx);
-    }
-
-    fn set_inspector_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
-        let Some(table) = self.table.clone() else {
-            return;
-        };
-        table.update(cx, |table, cx| table.dismiss_panels(cx));
-        if visible && self.inspector.is_none() {
-            let snapshot = table.read(cx).snapshot().clone();
-            self.inspector = Some(cx.new(|cx| Inspector::new(&snapshot, cx)));
-        }
-        if let Some(panel) = &self.inspector {
-            panel.update(cx, |panel, cx| panel.set_visible(visible, cx));
-        }
-        Preferences::update(cx, |p| p.show_inspector = visible);
-        cx.notify();
-    }
-
-    fn show_inspector_page(&mut self, page: InspectorPage, cx: &mut Context<Self>) {
-        self.set_inspector_visible(true, cx);
-        if let Some(panel) = &self.inspector {
-            panel.update(cx, |panel, cx| panel.set_page(page, cx));
-        }
+        self.update_inspector(cx, |panel, cx| panel.set_visible(!panel.is_visible(), cx));
     }
 
     fn analyze_column(&mut self, column: ColumnId, cx: &mut Context<Self>) {
-        self.set_inspector_visible(true, cx);
-        if let Some(panel) = &self.inspector {
-            panel.update(cx, |panel, cx| panel.inspect(column, cx));
+        self.update_inspector(cx, |panel, cx| panel.inspect(column, cx));
+    }
+
+    fn update_inspector(
+        &mut self,
+        cx: &mut Context<Self>,
+        edit: impl FnOnce(&mut Inspector, &mut Context<Inspector>),
+    ) {
+        let Some(table) = &self.table else {
+            return;
+        };
+        table.update(cx, |table, cx| table.dismiss_panels(cx));
+        let panel = self
+            .inspector
+            .get_or_insert_with(|| cx.new(|cx| Inspector::hidden(table.read(cx).snapshot())));
+        let was_visible = panel.read(cx).is_visible();
+        panel.update(cx, edit);
+        let visible = panel.read(cx).is_visible();
+        if visible != was_visible {
+            Preferences::update(cx, |p| p.show_inspector = visible);
+            cx.notify();
         }
     }
 

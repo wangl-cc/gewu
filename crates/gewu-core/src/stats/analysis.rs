@@ -2,7 +2,7 @@
 
 use arrow::{array::Array, datatypes::DataType};
 
-use crate::{col_view::ColView, stats::Result, types, types::display_type};
+use crate::{AnalysisError, col_view::ColView, types, types::display_type};
 
 pub(crate) fn count_nulls(view: ColView<'_>) -> u64 {
     super::scan::null_count(view.array().logical_nulls().as_ref(), view.selection())
@@ -55,10 +55,10 @@ fn supports_structure(data_type: &DataType) -> bool {
     )
 }
 
-pub(crate) fn structure(data_type: &DataType) -> Result<Vec<AnalysisField>> {
-    let field = |name: &str, data_type: &DataType, nullable: bool| -> Result<AnalysisField> {
+pub(crate) fn structure(data_type: &DataType) -> Result<Vec<AnalysisField>, AnalysisError> {
+    let field = |name: &str, data_type: &DataType, nullable: bool| {
         if !types::is_describable(data_type) {
-            return Err(crate::AnalysisError::UnsupportedType {
+            return Err(AnalysisError::UnsupportedType {
                 operation: crate::AnalysisOperation::Structure,
                 data_type: data_type.clone(),
             });
@@ -85,7 +85,7 @@ pub(crate) fn structure(data_type: &DataType) -> Result<Vec<AnalysisField>> {
             field("Key", key, false)?,
             field("Value", value, true)?,
         ]),
-        _ => Err(crate::AnalysisError::UnsupportedType {
+        _ => Err(AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Structure,
             data_type: data_type.clone(),
         }),

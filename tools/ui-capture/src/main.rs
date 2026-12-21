@@ -8,7 +8,6 @@ mod session;
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use anyhow::{Context as _, Result, ensure};
@@ -41,7 +40,7 @@ fn cli() -> clap::Command {
                 .value_parser(scenes::GROUPS.to_vec()),
         )
         .arg(
-            arg!(--sample <FILE> "Existing gewu-data-gen 2M-row Parquet")
+            arg!(--sample <FILE> "Parquet file for large scenes (default GEWU_BENCH_FILE or target/bench/sample.parquet)")
                 .value_parser(value_parser!(PathBuf)),
         )
         .arg(
@@ -141,15 +140,7 @@ fn main() -> Result<()> {
                 .with_context(|| format!("import {}", root.display()))?;
         }
     } else {
-        let workbook = repo_root.join("crates/gewu-gpui/tests/fixtures/multi-sheet.xlsx");
-        capture_scenes(
-            &args,
-            &mut report,
-            stage.path(),
-            &target.join("ui-capture-work"),
-            &harbor,
-            &workbook,
-        )?;
+        capture_scenes(&args, &mut report, stage.path(), repo_root, &harbor)?;
     }
     if let Some(root) = baseline {
         report.compare(&root, stage.path(), !args.contains_id("report"))?;
@@ -198,37 +189,39 @@ fn capture_scenes(
     args: &ArgMatches,
     report: &mut Report,
     output: &Path,
-    work: &Path,
+    repo_root: &Path,
     harbor: &Path,
-    workbook: &Path,
 ) -> Result<()> {
-    let text_system = headless_text_system()?;
     let themes = selected_themes(args);
     let mut groups = selected(args, "group");
     if groups.is_empty() {
         groups = scenes::GROUPS.iter().map(|g| (*g).to_owned()).collect();
     }
 
-    fs::create_dir_all(work)?;
-    let large = match args.get_one::<PathBuf>("sample") {
-        Some(path) => path.canonicalize().context("open --sample")?,
-        None => work.join("sample.parquet"),
-    };
-    if groups.iter().any(|g| g == "large") && !large.is_file() {
-        let status = Command::new("cargo")
-            .args(["run", "--locked", "-p", "gewu-data-gen", "--"])
-            .arg(&large)
-            .arg("2000000")
-            .status()?;
-        ensure!(status.success(), "could not generate large fixture");
+    let large = args
+        .get_one::<PathBuf>("sample")
+        .cloned()
+        .or_else(|| env::var_os("GEWU_BENCH_FILE").map(PathBuf::from))
+        .unwrap_or_else(|| repo_root.join("target/bench/sample.parquet"));
+    if groups.iter().any(|g| g == "large") {
+        ensure!(
+            large.is_file(),
+            "missing benchmark sample {}. See docs/dev/benchmarks.md or pass --sample FILE",
+            large.display()
+        );
     }
-    let corrupt = work.join("Damaged observations.parquet");
-    fs::write(&corrupt, b"Incomplete example data")?;
+    let workbook = repo_root.join("crates/gewu-gpui/tests/fixtures/multi-sheet.xlsx");
+    let fixtures = tempfile::tempdir()?;
+    let corrupt = fixtures.path().join("Damaged observations.parquet");
+    if groups.iter().any(|g| g == "corrupt") {
+        fs::write(&corrupt, b"Incomplete example data")?;
+    }
+    let text_system = headless_text_system()?;
     for theme in &themes {
         for group in &groups {
             let dataset = match group.as_str() {
                 "corrupt" => &corrupt,
-                "workbook" => workbook,
+                "workbook" => &workbook,
                 "large" => &large,
                 _ => harbor,
             };

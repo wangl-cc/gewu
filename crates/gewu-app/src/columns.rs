@@ -19,7 +19,7 @@ pub enum ColumnEdit {
 #[derive(Clone)]
 pub struct VisibleColumns {
     schema: Rc<[ColumnInfo]>,
-    order: Rc<Vec<usize>>,
+    order: Rc<Vec<ColumnId>>,
 }
 
 impl VisibleColumns {
@@ -36,9 +36,9 @@ impl VisibleColumns {
         }
 
         let mut columns = dataset.column_infos();
-        for (slot, column) in columns.iter_mut().enumerate() {
+        for column in &mut columns {
             if duplicates.contains(column.name.as_str()) {
-                let base = format!("Column {} · {}", slot + 1, column.name);
+                let base = format!("Column {} · {}", column.id.index() + 1, column.name);
                 column.name.clone_from(&base);
                 let mut attempt = 2;
                 while names.contains(column.name.as_str()) {
@@ -48,7 +48,7 @@ impl VisibleColumns {
             }
         }
         Self {
-            order: Rc::new((0..columns.len()).collect()),
+            order: Rc::new(columns.iter().map(|column| column.id).collect()),
             schema: columns.into(),
         }
     }
@@ -58,8 +58,8 @@ impl VisibleColumns {
         &self.schema
     }
 
-    /// Indices into the source schema in display order.
-    pub fn slots(&self) -> &[usize] {
+    /// Borrow the complete projection in display order.
+    pub fn ids(&self) -> &[ColumnId] {
         &self.order
     }
 
@@ -72,33 +72,29 @@ impl VisibleColumns {
     }
 
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &ColumnInfo> + Clone {
-        self.order.iter().map(|&slot| &self.schema[slot])
-    }
-
-    pub fn ids(&self) -> Vec<ColumnId> {
-        self.iter().map(|column| column.id).collect()
+        self.order.iter().map(|id| &self.schema[id.index()])
     }
 
     pub(crate) fn contains(&self, id: ColumnId) -> bool {
-        self.iter().any(|column| column.id == id)
+        self.order.contains(&id)
     }
 
     pub(crate) fn hide(&mut self, ids: &HashSet<ColumnId>) -> bool {
         let previous = self.len();
-        Rc::make_mut(&mut self.order).retain(|&slot| !ids.contains(&self.schema[slot].id));
+        Rc::make_mut(&mut self.order).retain(|id| !ids.contains(id));
         self.len() != previous
     }
 
     pub(crate) fn show(&mut self, mut ids: HashSet<ColumnId>) -> bool {
         let previous = self.len();
-        for column in self.iter() {
-            ids.remove(&column.id);
+        for id in self.ids() {
+            ids.remove(id);
         }
         Rc::make_mut(&mut self.order).extend(
             self.schema
                 .iter()
-                .enumerate()
-                .filter_map(|(slot, column)| ids.contains(&column.id).then_some(slot)),
+                .map(|column| column.id)
+                .filter(|id| ids.contains(id)),
         );
         self.len() != previous
     }
@@ -108,8 +104,8 @@ impl VisibleColumns {
             return false;
         }
         let order = Rc::make_mut(&mut self.order);
-        let slot = order.remove(from);
-        order.insert(to, slot);
+        let id = order.remove(from);
+        order.insert(to, id);
         true
     }
 

@@ -24,10 +24,11 @@ fn combined_filters_preserve_source_rows_after_a_failed_query() {
     );
     let view = doc
         .filter(&[
-            ColumnFilter {
-                column: c1,
-                filter: Filter::exact(vec!["2".into()], false, false),
-            },
+            doc.unfiltered()
+                .unsorted()
+                .exact_filter_for_cell(c1, crate::ViewRow(2))
+                .unwrap()
+                .unwrap(),
             ColumnFilter {
                 column: c0,
                 filter: Filter::range(Some("65530.5".into()), Some("131080".into()), false),

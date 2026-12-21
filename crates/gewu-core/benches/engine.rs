@@ -1,8 +1,5 @@
 //! Benchmarks for the data engine on a generated 2M-row file.
 //!
-//! Generate the sample using the Core README, then run `cargo bench`. To use another file, set
-//! `GEWU_BENCH_FILE`.
-//!
 //! "cold" benchmarks open a fresh document for every iteration, so they
 //! include one-time work such as building a column's value index; "hot"
 //! ones reuse a document where that work is already cached.
@@ -20,7 +17,7 @@ fn bench_file() -> PathBuf {
         });
     assert!(
         path.exists(),
-        "{} not found: generate the sample using the Core README, or set GEWU_BENCH_FILE",
+        "{} not found. See docs/dev/benchmarks.md or set GEWU_BENCH_FILE",
         path.display()
     );
     path
@@ -198,23 +195,19 @@ fn rows(c: &mut Criterion) {
     let mut g = c.benchmark_group("rows");
 
     let plain = doc.unfiltered().unsorted();
-    #[cfg(feature = "csv")]
-    {
-        // Separate synchronous selection capture from background serialization.
-        let label = [col(&doc, "label")];
-        let all = 0..plain.row_count();
-        let capture = || {
-            plain
-                .export_rows(std::slice::from_ref(&all), &label, gewu_core::FileType::Tsv)
-                .unwrap()
-        };
-        assert_eq!(capture().progress().total_rows, plain.row_count());
-        g.bench_function("capture_all_labels", |b| b.iter(capture));
-        let options = gewu_core::ExportOptions::default();
-        g.bench_function("copy_all_labels_tsv", |b| {
-            b.iter(|| capture().write_to_memory(&options, 64 << 20).unwrap())
-        });
-    }
+    // Separate synchronous selection capture from background serialization.
+    let label = [col(&doc, "label")];
+    let all = 0..plain.row_count();
+    let capture = || {
+        plain
+            .select_rows(std::slice::from_ref(&all), &label)
+            .unwrap()
+    };
+    g.bench_function("capture_all_labels", |b| b.iter(capture));
+    let cancelled = std::sync::atomic::AtomicBool::new(false);
+    g.bench_function("copy_all_labels_tsv", |b| {
+        b.iter(|| capture().to_tsv(true, 64 << 20, &cancelled).unwrap())
+    });
 
     // Read 256 displayed rows, either as grid previews or complete text.
     for (name, limit) in [
@@ -415,7 +408,7 @@ fn inspector_stats(c: &mut Criterion) {
         }
         for name in ["price", "lognormal"] {
             let column = col(&doc, name);
-            group.bench_function(format!("distribution_{name}{suffix}"), |b| {
+            group.bench_function(format!("range_histogram_{name}{suffix}"), |b| {
                 b.iter(|| {
                     view.distribution(column, 60, gewu_core::AxisScale::Linear)
                         .unwrap()

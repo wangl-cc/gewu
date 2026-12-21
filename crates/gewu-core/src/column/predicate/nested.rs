@@ -8,29 +8,26 @@ use arrow::{
     datatypes::{ArrowNativeType, DataType},
 };
 
-use super::{Result, compile_find};
-use crate::execution::predicate::{CHUNK, Predicate};
+use super::compile_find;
+use crate::{
+    Result, TextSearch,
+    execution::predicate::{CHUNK, Predicate},
+};
 
-pub(super) fn search<'a>(
-    array: &'a ArrayRef,
-    query: &str,
-    matcher: Option<&regex::Regex>,
-) -> Result<Option<Predicate<'a>>> {
+pub(super) fn search<'a>(array: &'a ArrayRef, query: &TextSearch) -> Result<Option<Predicate<'a>>> {
     match array.data_type() {
-        DataType::Dictionary(..) => {
-            dictionary_find(array, |values| compile_find(values, query, matcher))
-        }
+        DataType::Dictionary(..) => dictionary_find(array, |values| compile_find(values, query)),
         DataType::List(_) => {
             let list = array.as_list::<i32>();
-            list_search(array, list.values(), list.value_offsets(), query, matcher)
+            list_search(array, list.values(), list.value_offsets(), query)
         }
         DataType::LargeList(_) => {
             let list = array.as_list::<i64>();
-            list_search(array, list.values(), list.value_offsets(), query, matcher)
+            list_search(array, list.values(), list.value_offsets(), query)
         }
         DataType::FixedSizeList(..) => {
             let list = array.as_fixed_size_list();
-            let Some(child) = compile_find(list.values(), query, matcher)? else {
+            let Some(child) = compile_find(list.values(), query)? else {
                 return Ok(None);
             };
             Ok(Some(elements(array, child, move |row| {
@@ -40,7 +37,7 @@ pub(super) fn search<'a>(
         }
         DataType::ListView(_) => {
             let list = array.as_list_view::<i32>();
-            let Some(child) = compile_find(list.values(), query, matcher)? else {
+            let Some(child) = compile_find(list.values(), query)? else {
                 return Ok(None);
             };
             Ok(Some(elements(array, child, move |row| {
@@ -50,7 +47,7 @@ pub(super) fn search<'a>(
         }
         DataType::LargeListView(_) => {
             let list = array.as_list_view::<i64>();
-            let Some(child) = compile_find(list.values(), query, matcher)? else {
+            let Some(child) = compile_find(list.values(), query)? else {
                 return Ok(None);
             };
             Ok(Some(elements(array, child, move |row| {
@@ -63,7 +60,7 @@ pub(super) fn search<'a>(
                 .as_struct()
                 .columns()
                 .iter()
-                .map(|child| compile_find(child, query, matcher))
+                .map(|child| compile_find(child, query))
                 .collect::<Result<Vec<_>>>()?
                 .into_iter()
                 .flatten()
@@ -92,7 +89,7 @@ pub(super) fn search<'a>(
 /// Find follows only dictionary keys referenced by the selected parent rows.
 /// This applies recursively, including dictionaries nested inside lists. No
 /// dictionary-sized mask or decoded values column is built.
-pub(super) fn dictionary_find<'a>(
+fn dictionary_find<'a>(
     array: &'a ArrayRef,
     compile: impl FnOnce(&'a ArrayRef) -> Result<Option<Predicate<'a>>>,
 ) -> Result<Option<Predicate<'a>>> {
@@ -122,10 +119,9 @@ fn list_search<'a, O: OffsetSizeTrait>(
     array: &'a ArrayRef,
     values: &'a ArrayRef,
     offsets: &'a [O],
-    query: &str,
-    matcher: Option<&regex::Regex>,
+    query: &TextSearch,
 ) -> Result<Option<Predicate<'a>>> {
-    let Some(child) = compile_find(values, query, matcher)? else {
+    let Some(child) = compile_find(values, query)? else {
         return Ok(None);
     };
     Ok(Some(elements(array, child, move |row| {

@@ -23,7 +23,6 @@ workspace = true
 dirs = "6"
 blocking = { version = "1", optional = true }
 dunce = "1"
-regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
@@ -42,6 +41,7 @@ gpui-pre = ["gpui-kit/gpui-pre"]
 native-updates = ["dep:blocking", "dep:gewu-update"]
 
 [dev-dependencies]
+regex.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 

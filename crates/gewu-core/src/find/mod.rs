@@ -4,19 +4,18 @@
 //! predicates and bounded scratch space across display-row batches.
 
 mod error;
+mod text;
 
 use std::ops::Range;
 
 use arrow::array::ArrayRef;
 pub use error::FindError;
-use regex::RegexBuilder;
+pub use text::TextSearch;
 
 use crate::{
-    ColumnId, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
+    ColumnId, Result, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
     row_ids::RowIds,
 };
-
-type Result<T> = std::result::Result<T, FindError>;
 
 /// Maximum number of display rows covered by one highlight request.
 pub const MAX_FIND_HIGHLIGHT_ROWS: u32 = 256;
@@ -82,8 +81,7 @@ impl ColumnHighlight {
 pub struct Find {
     columns: Vec<(ColumnId, ArrayRef)>,
     rows: RowIds,
-    query: String,
-    matcher: regex::Regex,
+    query: TextSearch,
 }
 
 #[derive(Default)]
@@ -97,20 +95,15 @@ impl Find {
         columns: Vec<(ColumnId, ArrayRef)>,
         rows: RowIds,
         query: &str,
-    ) -> Result<Self> {
+    ) -> Result<Self, FindError> {
         let query = query.trim();
         if query.is_empty() {
             return Err(crate::FindError::EmptyQuery);
         }
-        let matcher = RegexBuilder::new(&regex::escape(query))
-            .case_insensitive(true)
-            .build()
-            .map_err(|source| crate::FindError::QueryCompilationFailed { source })?;
         Ok(Self {
             columns,
             rows,
-            query: query.to_owned(),
-            matcher,
+            query: TextSearch::new(query)?,
         })
     }
 
@@ -119,7 +112,7 @@ impl Find {
     pub fn text_scan_bytes(&self, prefix_bytes: usize) -> usize {
         // Simple case folding preserves scalar count. Each matching scalar takes at most four
         // bytes.
-        prefix_bytes.saturating_add(self.query.len().saturating_mul(4))
+        prefix_bytes.saturating_add(self.query.literal.len().saturating_mul(4))
     }
 
     /// Return the portions of non-overlapping literal matches inside a UTF-8 prefix.
@@ -133,7 +126,8 @@ impl Find {
         let visible = text.floor_char_boundary(prefix_bytes.min(text.len()));
         let end = self.text_scan_bytes(visible);
         let scan = &text[..text.floor_char_boundary(end.min(text.len()))];
-        self.matcher
+        self.query
+            .pattern
             .find_iter(scan)
             .take_while(move |hit| hit.start() < visible)
             .map(move |hit| hit.start()..hit.end().min(visible))
@@ -241,7 +235,8 @@ impl Find {
                 value: count,
                 min: 1,
                 max: MAX_FIND_HIGHLIGHT_ROWS,
-            });
+            }
+            .into());
         }
         let arrays = columns
             .iter()
@@ -252,7 +247,7 @@ impl Find {
                     .map(|(_, array)| array)
                     .ok_or(crate::FindError::InvalidHighlightColumn { column })
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
         let len = self.rows.len() as u64;
         let start = start.min(len);
         let end = start.saturating_add(count as u64).min(len);
@@ -261,7 +256,7 @@ impl Find {
         let mut hits = vec![false; n_rows];
         let mut result = Vec::with_capacity(columns.len());
         for (&column, array) in columns.iter().zip(arrays) {
-            let predicate = compile_find(array, &self.query, Some(&self.matcher))?;
+            let predicate = compile_find(array, &self.query)?;
             match predicate {
                 Some(predicate) => predicate.evaluate(window, &mut hits),
                 None => hits.fill(false),
@@ -330,9 +325,7 @@ impl Find {
     fn predicates(&self) -> Result<Vec<Option<Predicate<'_>>>> {
         self.columns
             .iter()
-            .map(|(_, array)| {
-                compile_find(array, &self.query, Some(&self.matcher)).map_err(FindError::from)
-            })
+            .map(|(_, array)| compile_find(array, &self.query))
             .collect()
     }
 
@@ -365,7 +358,7 @@ impl Find {
         }
     }
 
-    fn cell_position(&self, cursor: &CellMatch) -> Result<usize> {
+    fn cell_position(&self, cursor: &CellMatch) -> Result<usize, FindError> {
         let invalid_row = || crate::FindError::InvalidCursorRow {
             row: cursor.display_row.0,
             row_count: self.rows.len() as u64,
@@ -375,7 +368,7 @@ impl Find {
             .columns
             .iter()
             .position(|(column, _)| *column == cursor.column)
-            .ok_or_else(|| crate::FindError::InvalidCursorColumn {
+            .ok_or(crate::FindError::InvalidCursorColumn {
                 column: cursor.column,
             })?;
         if row >= self.rows.len() {

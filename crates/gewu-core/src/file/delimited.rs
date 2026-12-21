@@ -8,7 +8,7 @@ use std::{
 };
 
 use arrow::{
-    array::RecordBatch,
+    array::{ArrayRef, RecordBatch},
     datatypes::{DataType, Schema},
 };
 
@@ -101,7 +101,7 @@ pub(super) fn write(
     file: impl Write,
     delimiter: u8,
     header: bool,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     progress.check()?;
@@ -110,15 +110,53 @@ pub(super) fn write(
         .with_header(header)
         .with_line_terminator(arrow::csv::writer::Terminator::CRLF)
         .build(file);
+    // Arrow CSV requires flat fields, including when writing just the header.
+    let nested: Vec<_> = data
+        .columns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, column)| column.data_type().is_nested().then_some(index))
+        .collect();
+    let schema = if nested.is_empty() {
+        data.schema.clone()
+    } else {
+        let mut fields = data.schema.fields().to_vec();
+        for &i in &nested {
+            fields[i] = Arc::new(fields[i].as_ref().clone().with_data_type(DataType::Utf8));
+        }
+        Arc::new(Schema::new(fields))
+    };
     // Emit headers even when the snapshot has no rows; this also validates
     // the schema before any row processing.
-    writer.write(&RecordBatch::new_empty(data.schema.clone()))?;
+    writer.write(&RecordBatch::new_empty(schema.clone()))?;
     for rows in data.rows.chunks(CHUNK_ROWS) {
         progress.check()?;
-        writer.write(&data.batch(rows)?)?;
+        let mut columns = data.batch_columns(rows)?;
+        for &i in &nested {
+            columns[i] = display_text(columns[i].as_ref())?;
+        }
+        writer.write(&RecordBatch::try_new(schema.clone(), columns)?)?;
         progress.advance(rows.len());
     }
     Ok(progress.check()?)
+}
+
+/// The display text of every value, keeping nulls.
+fn display_text(array: &dyn arrow::array::Array) -> Result<ArrayRef, crate::InternalError> {
+    use std::fmt::Write as _;
+    let formatter = crate::format::formatter(array)?;
+    let mut builder = arrow::array::StringBuilder::with_capacity(array.len(), array.len() * 8);
+    let mut text = String::new();
+    for row in 0..array.len() {
+        if array.is_null(row) {
+            builder.append_null();
+        } else {
+            text.clear();
+            write!(text, "{}", formatter.value(row)).expect("formatting into String succeeds");
+            builder.append_value(&text);
+        }
+    }
+    Ok(std::sync::Arc::new(builder.finish()))
 }
 
 #[cfg(test)]

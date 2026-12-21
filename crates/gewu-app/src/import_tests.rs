@@ -1,9 +1,9 @@
-use super::{Import, ImportResult, ImportSession, Load};
+use super::{ImportResult, ImportSession, Load, OpenOptions};
 
-fn options(has_header: bool) -> Import {
-    Import {
-        sheet: None,
+fn options(has_header: bool) -> OpenOptions {
+    OpenOptions {
         has_header,
+        ..Default::default()
     }
 }
 
@@ -12,21 +12,20 @@ fn a_superseded_read_cannot_publish_its_error_or_worksheet_list() {
     let mut imports = ImportSession::new(options(true));
     imports.request(options(false));
     let job = imports.pending().unwrap();
-    assert_eq!(job.request.options, options(false));
+    assert_eq!(job.options, options(false));
     imports.request(options(true));
-    let error = gewu_core::FileError::ErrorCell {
-        sheet: "Bad".into(),
-        row: 0,
-        column: 0,
-        error: "#DIV/0!".into(),
+    let error = gewu_core::FileError::Worksheet {
+        sheet: "Missing".into(),
+        sheets: ["Good".into()].into(),
+        source: gewu_core::WorksheetError::NotFound,
     };
     let result = ImportResult {
-        request: job.request,
-        dataset: Err((error.into(), Some(vec!["Bad".into(), "Good".into()]))),
+        request: job,
+        dataset: Err(error.into()),
     };
     assert!(imports.finish(result).is_none());
     assert!(imports.sheets().is_empty());
-    assert_eq!(imports.pending().unwrap().request.options, options(true));
+    assert_eq!(imports.pending().unwrap().options, options(true));
 }
 
 #[test]

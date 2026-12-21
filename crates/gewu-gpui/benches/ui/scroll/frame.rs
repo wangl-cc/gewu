@@ -155,11 +155,15 @@ impl Grid {
             {
                 return false;
             }
-            has_ink(
-                left + margin..right - margin,
-                y + margin..y + self.row_height - margin,
-                |x, y| image.get_pixel(x, y).0,
-            )
+            // Compare within each scanline so row stripes and dividers don't count as text.
+            let left = left + margin;
+            (y + margin..y + self.row_height - margin).any(|py| {
+                let bg = image.get_pixel(left, py);
+                (left + 1..right - margin).any(|px| {
+                    let pixel = image.get_pixel(px, py);
+                    (0..3).any(|c| pixel[c].abs_diff(bg[c]) >= 24)
+                })
+            })
         };
         let mut checked = 0;
         for (index, &(left, right)) in self.columns.iter().enumerate() {
@@ -199,40 +203,5 @@ impl Grid {
             }
         }
         Ok(checked)
-    }
-}
-
-// A uniform stripe, row boundary or out-of-cell divider cannot satisfy the text check.
-fn has_ink(
-    x: std::ops::Range<u32>,
-    mut y: std::ops::Range<u32>,
-    pixel: impl Fn(u32, u32) -> [u8; 4],
-) -> bool {
-    y.any(|py| {
-        let bg = pixel(x.start, py);
-        (x.start + 1..x.end).any(|px| {
-            let p = pixel(px, py);
-            (0..3).any(|c| p[c].abs_diff(bg[c]) >= 24)
-        })
-    })
-}
-
-#[cfg(test)]
-mod tests {
-
-    #[test]
-    fn blank_striped_cell_stays_blank_beside_ink_and_dividers() {
-        let texture = |x, y| {
-            let value = if x == 0 || x == 11 || (x == 5 && y == 4) {
-                25
-            } else if y < 3 {
-                210
-            } else {
-                250
-            };
-            [value, value, value, 255]
-        };
-        assert!(super::has_ink(1..10, 1..8, texture));
-        assert!(!super::has_ink(6..11, 1..8, texture));
     }
 }

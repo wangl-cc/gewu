@@ -11,8 +11,10 @@ pub(super) struct WorksheetTabs {
 }
 
 impl Document {
-    pub(super) fn ensure_worksheet_tabs(&mut self, cx: &mut Context<Self>) {
-        if !self.import.sheets().is_empty() && self.worksheet_tabs.is_none() {
+    pub(super) fn sync_worksheet_tabs(&mut self, cx: &mut Context<Self>) {
+        if self.import.sheets().is_empty() {
+            self.worksheet_tabs = None;
+        } else if self.worksheet_tabs.is_none() {
             let document = cx.entity();
             self.worksheet_tabs = Some(cx.new(|cx: &mut Context<WorksheetTabs>| WorksheetTabs {
                 document: document.downgrade(),

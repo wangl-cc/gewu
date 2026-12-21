@@ -87,9 +87,6 @@ fn sheet_selection_headerless_and_empty_tables() {
     worksheet.set_name("header").unwrap();
     worksheet.write_string(0, 0, "id").unwrap();
     let file = save(&mut workbook);
-    assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-        "empty", "data", "header"
-    ]);
     let empty = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
     assert_eq!(empty.batch.num_rows(), 0);
     assert_eq!(empty.batch.num_columns(), 0);
@@ -105,7 +102,7 @@ fn sheet_selection_headerless_and_empty_tables() {
     assert_eq!(loaded.batch.column(0).as_string::<i32>().value(0), "first");
     assert_eq!(loaded.metadata, FileMetadata::Xlsx {
         sheet: "data".into(),
-        sheets: vec!["empty".into(), "data".into(), "header".into()],
+        sheets: ["empty".into(), "data".into(), "header".into()].into(),
     });
 
     let options = OpenOptions {
@@ -122,9 +119,10 @@ fn sheet_selection_headerless_and_empty_tables() {
     };
     assert!(matches!(
         read(file.reopen().unwrap(), &options),
-        Err(super::ReadError::File(
-            crate::FileError::SheetNotFound { .. }
-        ))
+        Err(super::ReadError::File(FileError::Worksheet {
+            source: WorksheetError::NotFound,
+            ..
+        }))
     ));
 }
 
@@ -166,15 +164,14 @@ fn export_preserves_selected_values_and_literal_strings() {
     let rows_written = AtomicU64::new(0);
     write(
         file.as_file_mut(),
-        ExportData {
+        &ExportData {
             schema: batch.schema(),
-            columns: batch.columns(),
-            rows: &crate::file::export::ExportRows::selected(&[1, 0]),
-            as_text: &[false; 8][..batch.num_columns()],
+            columns: batch.columns().to_vec(),
+            rows: crate::file::export::ExportRows::selected(&[1, 0]),
         },
         WriteProgress {
             cancelled: &cancelled,
-            rows_written: &rows_written,
+            rows_written: Some(&rows_written),
         },
     )
     .unwrap();
@@ -216,10 +213,10 @@ fn formulas_use_cached_values_and_excel_errors_are_reported() {
     workbook.worksheets_mut().swap(0, 1);
     let file = save(&mut workbook);
     // Even an unreadable first worksheet must not block selecting another.
-    assert_eq!(crate::xlsx_sheet_names(file.path()).unwrap(), [
-        "error", "Sheet1"
-    ]);
-    assert!(read(file.reopen().unwrap(), &OpenOptions::default()).is_err());
+    assert!(matches!(
+        read(file.reopen().unwrap(), &OpenOptions::default()),
+        Err(ReadError::File(FileError::Worksheet { sheets, .. })) if *sheets == ["error", "Sheet1"]
+    ));
     let loaded = read(file.reopen().unwrap(), &OpenOptions {
         sheet: Some("Sheet1".into()),
         ..OpenOptions::default()
@@ -258,18 +255,16 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     let cancelled = AtomicBool::new(false);
     let rows_written = AtomicU64::new(0);
-    let schema = batch.schema();
-    let data = ExportData {
-        schema: schema.clone(),
-        columns: batch.columns(),
-        rows: &crate::file::export::ExportRows::selected(&[]),
-        as_text: &[false; 8][..batch.num_columns()],
+    let data = || ExportData {
+        schema: batch.schema(),
+        columns: batch.columns().to_vec(),
+        rows: crate::file::export::ExportRows::selected(&[]),
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
-        rows_written: &rows_written,
+        rows_written: Some(&rows_written),
     };
-    write(file.as_file_mut(), data.clone(), progress).unwrap();
+    write(file.as_file_mut(), &data(), progress).unwrap();
     let loaded = read(file.reopen().unwrap(), &OpenOptions::default()).unwrap();
     assert_eq!(loaded.batch.num_rows(), 0);
     assert_eq!(loaded.batch.schema().field(0).name(), "id");
@@ -278,9 +273,9 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     assert!(matches!(
         write(
             file.as_file_mut(),
-            ExportData {
-                rows: &crate::file::export::ExportRows::selected(&excessive_rows),
-                ..data.clone()
+            &ExportData {
+                rows: crate::file::export::ExportRows::selected(&excessive_rows),
+                ..data()
             },
             progress
         ),
@@ -292,9 +287,9 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
     assert!(matches!(
         write(
             file.as_file_mut(),
-            ExportData {
-                columns: &excessive_columns,
-                ..data.clone()
+            &ExportData {
+                columns: excessive_columns,
+                ..data()
             },
             progress
         ),
@@ -305,7 +300,7 @@ fn export_rejects_limits_and_cancellation_and_keeps_empty_headers() {
 
     cancelled.store(true, Ordering::Relaxed);
     assert!(matches!(
-        write(file.as_file_mut(), data, progress),
+        write(file.as_file_mut(), &data(), progress),
         Err(super::WriteError::Export(crate::ExportError::Cancelled))
     ));
 }

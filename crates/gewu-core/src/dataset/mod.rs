@@ -43,6 +43,8 @@ impl Dataset {
     }
 
     /// Open a file with an explicit format, header policy or XLSX sheet name.
+    /// If the workbook opens but its selected sheet fails, [`FileError::Worksheet`]
+    /// carries the other sheet names from the same read.
     pub fn open_with_options(path: impl AsRef<Path>, options: &OpenOptions) -> Result<Self> {
         let path = path.as_ref();
         let source_path = path
@@ -137,7 +139,7 @@ impl Dataset {
     pub(crate) fn column(&self, c: ColumnId) -> Result<&Column, crate::ColumnError> {
         self.columns
             .get(c.index())
-            .ok_or_else(|| crate::ColumnError::NotFound {
+            .ok_or(crate::ColumnError::NotFound {
                 column: c,
                 column_count: self.columns.len() as u32,
             })

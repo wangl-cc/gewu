@@ -8,10 +8,12 @@ pub(crate) mod temporal;
 
 use arrow::array::{Array, ArrayRef, AsArray};
 
-use super::range::compile_range;
-use crate::{column::predicate::Result, execution::predicate::Predicate, scalar::Bound};
+use crate::{FilterError, InternalError, execution::predicate::Predicate};
 
-pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predicate<'a>>> {
+pub(super) fn search<'a>(
+    array: &'a ArrayRef,
+    text: &str,
+) -> Result<Option<Predicate<'a>>, InternalError> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
@@ -30,21 +32,25 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Result<Option<Predi
             temporal::search(array, text)
         }
         _ => {
-            return Err(crate::InternalError::Invariant(format!(
+            return Err(InternalError::Invariant(format!(
                 "{} reached scalar Find dispatch without scalar semantics",
                 array.data_type()
-            ))
-            .into());
+            )));
         }
     })
 }
 
-pub(super) fn exact<'a>(array: &'a ArrayRef, value: &crate::ExactValue) -> Result<Predicate<'a>> {
+pub(super) fn exact<'a>(
+    array: &'a ArrayRef,
+    value: &crate::ExactValue,
+) -> Result<Predicate<'a>, FilterError> {
     use crate::column::{exact::Value, predicate::range};
+    let ty = array.data_type();
     match &value.0 {
-        Value::Text(text) => equals(array, text),
-        Value::Boolean(target) => Ok(bool_predicate(array, *target)),
-        Value::Float(_, bits) => {
+        Value::Boolean(target) if *ty == arrow::datatypes::DataType::Boolean => {
+            Ok(bool_predicate(array, *target))
+        }
+        Value::Float(actual, bits) if actual == ty => {
             let target = f64::from_bits(*bits);
             Ok(if target.is_nan() {
                 float::nan(array)
@@ -52,30 +58,11 @@ pub(super) fn exact<'a>(array: &'a ArrayRef, value: &crate::ExactValue) -> Resul
                 float::bound_range(array, target, target)
             })
         }
-        Value::Coefficient(_, value) => {
+        Value::Coefficient(actual, value) if actual == ty => {
             let endpoint = decimal::Endpoint::Finite(*value);
             range::coefficient_range(array, endpoint, endpoint)
         }
-    }
-}
-
-pub(super) fn equals<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
-    let text = text.trim();
-    match array.data_type() {
-        arrow::datatypes::DataType::Boolean => boolean(text)
-            .map(|target| bool_predicate(array, target))
-            .ok_or_else(|| crate::FilterError::InvalidValue {
-                value: text.into(),
-                expected: arrow::datatypes::DataType::Boolean,
-                reason: crate::ValueParseError::InvalidSyntax,
-            }),
-        arrow::datatypes::DataType::Float16
-        | arrow::datatypes::DataType::Float32
-        | arrow::datatypes::DataType::Float64 => float::equals(array, text),
-        _ => {
-            let bound = Bound::parse(array.data_type(), text)?;
-            compile_range(array, Some(&bound), Some(&bound))
-        }
+        _ => Err(value.type_mismatch(ty)),
     }
 }
 

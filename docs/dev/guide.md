@@ -18,7 +18,7 @@ Describe the current design. Link to the source of a rule instead of duplicating
 ## Extending the model
 
 - **Analysis.** Implement a row-order-independent operation on native Arrow values in Core and expose its availability through column capabilities. Cache successful results on the application model’s filtered view and present them in the Inspector.
-- **File format.** Give the Core codec its own Cargo feature. Disabled formats must still compile and report that they are disabled. Update the [format specification](../spec/file-formats.md) and [README table](../../README.md#file-formats-and-limits). Test each codec alone and the build without codecs.
+- **File format.** Add the codec to Core, cover its behavior in the file round-trip tests and update the [format specification](../spec/file-formats.md) and [README table](../../README.md#file-formats-and-limits).
 
 ## Window behavior
 
@@ -29,10 +29,10 @@ Describe the current design. Link to the source of a rule instead of duplicating
 
 ## Tests and review
 
-Test pure logic directly, public workflows and file round trips in the crate’s integration suite, and interactions through a window. Use in-memory Arrow fixtures for Core semantics across codec configurations. Consider zero rows or columns, very large tables, empty strings versus nulls, narrow windows, failed queries and stale completions.
+Test pure logic directly, public workflows and file round trips in the crate’s integration suite, and interactions through a window. Use in-memory Arrow fixtures for Core semantics. Consider zero rows or columns, very large tables, empty strings versus nulls, narrow windows, failed queries and stale completions.
 
 Use `mod.rs` for multi-file modules. Put unit tests in `foo_tests.rs` beside `foo.rs` or `tests.rs` beside `mod.rs`. For larger window suites, group workflows by behavior in sibling files and register them from `tests.rs`. Keep fixtures private to the smallest shared test module or a `foo_fixture.rs` declared as `mod fixture`.
 
 Core and its benchmarks keep their own lint policy. The application model and UI inherit workspace lints. Test the default backend, lint and build the fallback separately as described in [Development](../../DEVELOPMENT.md#test-and-lint), and keep Core and App free of GPUI dependencies.
 
-Keep one change per commit. Separate deletions, Core API changes, refactors and features. State what was verified in each commit. After hot-path changes, [measure representative workloads](../../crates/gewu-gpui/benches/README.md#measure-scrolling-on-macos) on a real display and report the revision, workload, machine, display and percentiles in the commit or pull request.
+Keep one change per commit. Separate deletions, Core API changes, refactors and features. State what was verified in each commit. After hot-path changes, [measure representative workloads](benchmarks.md) and report the results in the commit or pull request. Use a real display for UI timings.

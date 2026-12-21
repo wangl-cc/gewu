@@ -8,13 +8,12 @@
 //! compression.
 use std::{path::Path, sync::Arc, time::Duration};
 
-use gewu_core::{Export, ExportOptions, FileType};
+use gewu_core::{Export, ExportProgress, FileType};
 use gpui_kit::*;
 
 use crate::{
     platform::dialogs::{self, ExportChoice, ExportPrompt, SaveError},
     preferences::Preferences,
-    table::ExportSource,
 };
 
 #[derive(Default)]
@@ -46,15 +45,15 @@ impl ExportFailure {
 }
 
 pub(super) struct WorkingExport {
-    job: Arc<Export>,
+    progress: Arc<ExportProgress>,
     _write: Task<()>,
-    _progress: Task<()>,
+    _poll: Task<()>,
 }
 
 // A closed document must stop its writer even when the blocking encoder has already started.
 impl Drop for WorkingExport {
     fn drop(&mut self) {
-        self.job.cancel();
+        self.progress.cancel();
     }
 }
 
@@ -65,11 +64,24 @@ impl ExportController {
     }
 
     /// Ask where and as what to export `source`, starting from the remembered format.
-    pub(super) fn choose(&mut self, source: ExportSource, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn choose(
+        &mut self,
+        source: gewu_core::Result<Export>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         // Commands already dispatched can arrive before the menu sees the busy state.
         if self.is_busy() {
             return;
         }
+        let source = match source {
+            Ok(source) => source,
+            Err(error) => {
+                *self = Self::Failed(ExportFailure::Write(error));
+                cx.notify();
+                return;
+            }
+        };
         let prefs = Preferences::get(cx);
         let format = if prefs.remember_export_format {
             prefs.last_export_format
@@ -77,18 +89,18 @@ impl ExportController {
             FileType::Parquet
         };
         let compression = prefs.parquet_compression;
-        let directory = source.path.parent().unwrap_or(Path::new("."));
+        let directory = source.source_path().parent().unwrap_or(Path::new("."));
         let stem = format!(
             "{}-export",
             source
-                .path
+                .source_path()
                 .file_stem()
                 .unwrap_or_default()
                 .to_string_lossy()
         );
         let message = format!(
             "Export {} · visible columns in display order",
-            crate::counted(source.view.row_count(), "row")
+            crate::counted(source.progress().total_rows, "row")
         );
         let chosen = dialogs::choose_export(
             ExportPrompt {
@@ -118,26 +130,13 @@ impl ExportController {
         cx.notify();
     }
 
-    fn write_export(
-        source: ExportSource,
-        destination: ExportChoice,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn write_export(job: Export, destination: ExportChoice, cx: &mut Context<Self>) -> Self {
         let ExportChoice {
             path,
             format,
             compression,
         } = destination;
-        let job = match source.view.export(&source.columns, format) {
-            Ok(job) => Arc::new(job),
-            Err(error) => return Self::Failed(ExportFailure::Write(error)),
-        };
-        let writer = job.clone();
-        let options = ExportOptions {
-            nested_as_text: true,
-            parquet_compression: compression,
-            ..Default::default()
-        };
+        let progress = job.progress();
         let title = path
             .file_name()
             .unwrap_or_default()
@@ -146,8 +145,7 @@ impl ExportController {
         let write = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_spawn(async move {
-                    writer
-                        .write_with_options(&path, &options)
+                    job.write(&path, format, compression)
                         .map(|()| super::canonical(path))
                 })
                 .await;
@@ -171,7 +169,7 @@ impl ExportController {
                 cx.notify();
             });
         });
-        let progress = cx.spawn(async move |this, cx| {
+        let poll = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(150))
@@ -182,9 +180,9 @@ impl ExportController {
             }
         });
         Self::Writing(WorkingExport {
-            job,
+            progress,
             _write: write,
-            _progress: progress,
+            _poll: poll,
         })
     }
 }
@@ -215,11 +213,11 @@ impl Render for ExportController {
                     )
             }
             ExportController::Writing(active) => {
-                let progress = active.job.progress();
+                let progress = &active.progress;
                 bar.child(status(
                     format!(
                         "Exporting {} / {}",
-                        crate::ui::messages::format_count(progress.rows_written),
+                        crate::ui::messages::format_count(progress.rows_written()),
                         crate::counted(progress.total_rows, "row")
                     )
                     .into(),
@@ -228,7 +226,7 @@ impl Render for ExportController {
                     crate::ui::status_button("cancel-export", "Cancel export", cx).on_click(
                         cx.listener(|t, _, _, _| {
                             if let ExportController::Writing(active) = t {
-                                active.job.cancel();
+                                active.progress.cancel();
                             }
                         }),
                     ),

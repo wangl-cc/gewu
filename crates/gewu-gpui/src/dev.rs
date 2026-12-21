@@ -66,10 +66,6 @@ pub fn installed_theme_id(cx: &App) -> Option<&'static str> {
         .map(|theme| theme.id)
 }
 
-#[cfg(test)]
-#[path = "dev_tests.rs"]
-mod tests;
-
 /// A document window with in-memory preferences and portable platform services.
 pub struct DocumentSession {
     pub window: AnyWindowHandle,

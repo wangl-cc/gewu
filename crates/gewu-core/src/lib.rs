@@ -9,11 +9,40 @@
 //! sorting and analysis run synchronously. For long operations, run the work on a
 //! worker thread and check that the request is still current before publishing.
 //! [`Find::counts_at`] supports cooperative cancellation between batches.
-//! [`Export::cancel`] can stop a write before the destination is replaced.
+//! [`ExportProgress::cancel`] can stop a write before the destination is replaced.
 //!
-//! The default features are `parquet`, `csv` (including TSV) and `xlsx`.
-//! [`FileType`] covers every format in all builds. Using a disabled codec
-//! returns [`FileError::FormatDisabled`].
+//! # Filter, sort and read a column
+//!
+//! Read a CSV file with `name` and `score` headers and list
+//! people who scored at least five, highest score first.
+//!
+//! ```no_run
+//! use std::sync::Arc;
+//!
+//! use gewu_core::{ColumnFilter, ColumnSort, Dataset, Filter, ViewRow};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let data = Arc::new(Dataset::open("scores.csv")?);
+//! let score = data.column_id("score").ok_or("missing score column")?;
+//! let passing = data.filter(&[ColumnFilter {
+//!     column: score,
+//!     filter: Filter::range(Some("5".into()), None, false),
+//! }])?;
+//! let ranked = passing.sort(&[ColumnSort {
+//!     column: score,
+//!     descending: true,
+//! }])?;
+//! let mut names = ranked.reader(data.column_id("name").ok_or("missing name column")?)?;
+//! for row in 0..ranked.row_count() {
+//!     println!("{}", names.text(ViewRow(row))?.unwrap_or("(unnamed)"));
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Reuse the [`ColumnReader`] across rows. For a selection, use
+//! [`OrderedView::exact_filter_for_cell`] to preserve the original value
+//! even when its display text is rounded or truncated.
 
 mod col_view;
 mod column;
@@ -37,12 +66,12 @@ pub use column::{
 pub use dataset::Dataset;
 pub use error::{Error, InternalError, IoError, IoOperation, Result};
 pub use file::{
-    CodecError, Export, ExportError, ExportOptions, ExportProgress, FileError, FileMetadata,
-    FileOperation, FileType, OpenOptions, ParquetCompression, xlsx_sheet_names,
+    CodecError, Export, ExportData, ExportError, ExportProgress, FileError, FileMetadata, FileType,
+    OpenOptions, ParquetCompression, WorksheetError,
 };
 pub use find::{
     CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight, FindStep,
-    MAX_FIND_HIGHLIGHT_ROWS,
+    MAX_FIND_HIGHLIGHT_ROWS, TextSearch,
 };
 pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, RangeInput, TextMatch};
 pub use scalar::BoundError;

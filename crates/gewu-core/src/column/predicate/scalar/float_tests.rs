@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use arrow::array::{ArrayRef, Float64Array};
 
-use super::{equals, search};
+use super::search;
 
 #[test]
-fn equality_parses_float32_without_double_rounding() {
+fn search_parses_float32_without_double_rounding() {
     use arrow::array::Float32Array;
 
     // Just above the midpoint between 1.0_f32 and its successor. Parsing
@@ -15,7 +15,7 @@ fn equality_parses_float32_without_double_rounding() {
     assert_eq!(text.parse::<f32>().unwrap(), 1.0_f32.next_up());
     let array: ArrayRef = Arc::new(Float32Array::from(vec![1.0, 1.0_f32.next_up()]));
     let mut matched = [false; 2];
-    equals(&array, text).unwrap().evaluate(0..2, &mut matched);
+    search(&array, text).unwrap().evaluate(0..2, &mut matched);
     assert_eq!(matched, [false, true]);
 }
 

@@ -23,9 +23,7 @@ pub use exact::ExactValue;
 pub use id::ColumnId;
 pub use metadata::{ColumnInfo, ValueCategory};
 
-use crate::{FileError, Filter, execution::predicate::Selector, types};
-
-pub(crate) type Result<T> = std::result::Result<T, ColumnError>;
+use crate::{FileError, Filter, InternalError, Result, execution::predicate::Selector, types};
 
 /// Operations supported by a column's type. Value-list availability
 /// additionally depends on cardinality and is reported by `crate::FilterChoices`.
@@ -82,7 +80,7 @@ pub(crate) struct Column {
 impl Column {
     /// Build a column. Fails for Arrow types without Gewu semantics rather
     /// than exposing a column no operation can describe.
-    pub(crate) fn new(name: &str, array: ArrayRef) -> std::result::Result<Self, FileError> {
+    pub(crate) fn new(name: &str, array: ArrayRef) -> Result<Self, FileError> {
         if !types::is_describable(array.data_type()) {
             return Err(crate::FileError::UnsupportedColumnType {
                 column: name.to_owned(),
@@ -96,7 +94,7 @@ impl Column {
         })
     }
 
-    pub(crate) fn dictionary(&self) -> Result<Option<&Arc<Dictionary>>> {
+    pub(crate) fn dictionary(&self) -> Result<Option<&Arc<Dictionary>>, InternalError> {
         if let Some(value) = self.dictionary.get() {
             return Ok(value.as_ref());
         }
@@ -115,7 +113,7 @@ impl Column {
         &self.array
     }
 
-    pub(crate) fn compile_filter<'a>(&'a self, filter: &Filter) -> predicate::Result<Selector<'a>> {
+    pub(crate) fn compile_filter<'a>(&'a self, filter: &Filter) -> Result<Selector<'a>> {
         predicate::compile_filter(self, filter)
     }
 }

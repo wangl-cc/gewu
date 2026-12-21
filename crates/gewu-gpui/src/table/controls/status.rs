@@ -193,7 +193,7 @@ impl TableView {
             let Some(column) = self.columns().iter().find(|c| c.id == id) else {
                 continue;
             };
-            let raw = id.into_raw() as usize;
+            let raw = id.index();
             let description = crate::ui::preview::filter_description(column, &entry.filter);
             let edit = compact::row_button(
                 ("edit-filter", raw),

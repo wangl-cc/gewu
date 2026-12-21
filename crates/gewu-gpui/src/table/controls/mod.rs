@@ -1,7 +1,6 @@
 //! Document controls operate on stable column identities and the displayed view snapshot.
 use std::{cell::Cell as ValueCell, rc::Rc};
 
-pub(crate) use export::ExportSource;
 use gewu_core::{ColumnId, SourceRow};
 use gpui_kit::{base, *};
 pub(super) use overlays::Controls;
@@ -14,7 +13,6 @@ use crate::{
 };
 
 mod columns;
-mod export;
 mod menus;
 mod overlays;
 mod sorting;

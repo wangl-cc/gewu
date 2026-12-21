@@ -2,11 +2,9 @@
 
 use arrow::{array::ArrayRef, datatypes::DataType};
 
-use super::{
-    Result,
-    scalar::{decimal::Endpoint, float, integer, temporal},
-};
+use super::scalar::{decimal::Endpoint, float, integer, temporal};
 use crate::{
+    FilterError,
     execution::predicate::Predicate,
     scalar::{Bound, bound::invalid_type},
 };
@@ -42,18 +40,18 @@ pub(crate) fn compile_range<'a>(
     array: &'a ArrayRef,
     min: Option<&Bound>,
     max: Option<&Bound>,
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     let data_type = array.data_type();
     for bound in [min, max].into_iter().flatten() {
         if bound.data_type() != data_type {
-            return Err(crate::FilterError::ValueTypeMismatch {
+            return Err(FilterError::ValueTypeMismatch {
                 expected: data_type.clone(),
                 actual: bound.data_type().clone(),
             });
         }
     }
     if let Some((lo, hi)) = min.zip(max).filter(|(lo, hi)| lo.compare(hi).is_gt()) {
-        return Err(crate::FilterError::ReversedRange {
+        return Err(FilterError::ReversedRange {
             min: lo.display().into(),
             max: hi.display().into(),
         });
@@ -72,7 +70,7 @@ pub(super) fn coefficient_range(
     array: &ArrayRef,
     lower: Endpoint,
     upper: Endpoint,
-) -> Result<Predicate<'_>> {
+) -> Result<Predicate<'_>, FilterError> {
     use DataType::*;
     let data_type = array.data_type();
     Ok(match data_type {

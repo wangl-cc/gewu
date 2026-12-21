@@ -1,7 +1,7 @@
 //! Column-level predicate compilation for explicit filters and Find queries.
 //!
 //! This module owns filter support rules and native predicate compilation.
-//! Find compiles its own text queries in the private `find` module.
+//! Find binds a shared text search to the native type of each column.
 
 mod find;
 pub(crate) use find::compile as compile_find;
@@ -17,12 +17,10 @@ use arrow::{
 };
 
 use crate::{
-    Filter,
+    Filter, FilterError,
     execution::predicate::{Selector, collect_bits, with_nulls},
     types,
 };
-
-pub(crate) type Result<T> = std::result::Result<T, crate::FilterError>;
 
 /// Text matching is defined only for text values, including dictionaries.
 pub(crate) fn supports_text_match(data_type: &DataType) -> bool {
@@ -32,7 +30,7 @@ pub(crate) fn supports_text_match(data_type: &DataType) -> bool {
     )
 }
 
-/// Equality parses scalar values or compares text; dictionaries follow values.
+/// Exact selections compare logical values, including dictionary entries.
 pub(crate) fn supports_equals(data_type: &DataType) -> bool {
     let data_type = types::value_type(data_type);
     range::supports(data_type)
@@ -47,7 +45,7 @@ pub(crate) fn supports_equals(data_type: &DataType) -> bool {
 pub(crate) fn compile_filter<'a>(
     column: &'a super::Column,
     filter: &Filter,
-) -> Result<Selector<'a>> {
+) -> crate::Result<Selector<'a>> {
     use crate::FilterCondition;
     let (condition, include_nulls) = match filter {
         Filter::OnlyNulls => return Ok(null_selector(&column.array, true)),
@@ -100,7 +98,7 @@ fn null_selector(array: &ArrayRef, nulls: bool) -> Selector<'static> {
 fn compile_condition<'a>(
     array: &'a ArrayRef,
     condition: &crate::FilterCondition,
-) -> Result<Selector<'a>> {
+) -> Result<Selector<'a>, FilterError> {
     use crate::FilterCondition;
     if let FilterCondition::Exact { values, exclude } = condition
         && values.is_empty()
@@ -130,20 +128,14 @@ fn compile_condition<'a>(
             range::compile_range(array, min.as_ref(), max.as_ref())?.into()
         }
         FilterCondition::Exact { values, exclude } if supports_equals(array.data_type()) => {
-            for value in values {
-                value.check_type(array.data_type())?;
-            }
-            let selector: Selector<'a> = if matches!(
-                types::value_type(array.data_type()),
-                DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View
-            ) {
+            let selector: Selector<'a> = if supports_text_match(array.data_type()) {
                 text::selected_values(array, values)?.into()
             } else {
                 Selector::any_of(
                     values
                         .iter()
                         .map(|value| scalar::exact(array, value).map(Selector::from))
-                        .collect::<Result<Vec<_>>>()?,
+                        .collect::<Result<Vec<_>, _>>()?,
                 )
             };
             if *exclude {
@@ -153,7 +145,7 @@ fn compile_condition<'a>(
             }
         }
         _ => {
-            return Err(crate::FilterError::UnsupportedType {
+            return Err(FilterError::UnsupportedType {
                 condition: condition.into(),
                 data_type: array.data_type().clone(),
             });
@@ -165,7 +157,7 @@ fn compile_condition<'a>(
 fn dictionary_condition<'a>(
     array: &'a ArrayRef,
     condition: &crate::FilterCondition,
-) -> Result<Selector<'a>> {
+) -> Result<Selector<'a>, FilterError> {
     downcast_dictionary_array!(array => {
         let values = array.values();
         let matched = compile_condition(values, condition)?.select(0..values.len());

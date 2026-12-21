@@ -26,7 +26,6 @@ mod selection;
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use columns::ColumnWidth;
-pub(crate) use controls::ExportSource;
 use copy::CopyFailure;
 use find::FindEvent;
 use gewu_app::{AppliedView, TableSession};

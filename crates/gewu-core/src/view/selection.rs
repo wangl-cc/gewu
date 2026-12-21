@@ -5,7 +5,7 @@ use std::sync::Arc;
 use arrow::buffer::BooleanBuffer;
 
 use super::FilteredView;
-use crate::{ColumnId, Dataset, Result, row_ids::RowIds};
+use crate::{ColumnId, Dataset, row_ids::RowIds};
 
 impl FilteredView {
     pub(crate) fn from_conditions(
@@ -31,39 +31,12 @@ impl FilteredView {
         })
     }
 
-    /// Derive a view of the source rows matching all filters in this snapshot
-    /// except the one on `column`. The result may include rows absent from `self`.
-    /// Returns the same view if `column` has no filter. Calling `facet` on the
-    /// derived view removes another filter without restoring the first.
-    ///
-    /// This can allocate a row index for the result. For a filter editor use
-    /// [`Self::filter_choices`] or [`Self::filter_distribution`] to scan the masks directly.
-    pub fn facet(self: &Arc<Self>, column: ColumnId) -> Result<Arc<Self>> {
-        self.dataset.column(column)?;
-        let Some(others) = self.excluding(column) else {
-            return Ok(self.clone());
-        };
-        Ok(Self::from_conditions(
-            self.dataset.clone(),
-            others.cloned().collect(),
-        ))
-    }
-
-    /// Editors only need membership, so skip building a view and its row IDs.
+    /// Reuse the displayed mask unless this column has a condition to omit.
     pub(super) fn facet_mask(&self, column: ColumnId) -> Option<BooleanBuffer> {
-        match self.excluding(column) {
-            Some(others) => intersect(others),
-            None => self.mask.clone(),
-        }
-    }
-
-    /// Each filtered column occurs once. None means the current selection already applies.
-    fn excluding(
-        &self,
-        column: ColumnId,
-    ) -> Option<impl Iterator<Item = &(ColumnId, BooleanBuffer)>> {
-        let i = self.conditions.iter().position(|(id, _)| *id == column)?;
-        Some(self.conditions[..i].iter().chain(&self.conditions[i + 1..]))
+        let Some(i) = self.conditions.iter().position(|(id, _)| *id == column) else {
+            return self.mask.clone();
+        };
+        intersect(self.conditions[..i].iter().chain(&self.conditions[i + 1..]))
     }
 }
 
@@ -80,7 +53,7 @@ mod tests {
     use crate::{ColumnFilter, Filter, row_ids::RowIds};
 
     #[test]
-    fn all_passing_conditions_preserve_facets_without_materializing_row_ids() {
+    fn all_passing_conditions_share_all_rows() {
         let data = crate::dataset::fixture::sample();
         let id = data.column_id("id").unwrap();
         let selected = data
@@ -90,10 +63,7 @@ mod tests {
             }])
             .unwrap();
         assert!(matches!(selected.rows, RowIds::All(6)));
-        assert!(!std::sync::Arc::ptr_eq(
-            &selected,
-            &selected.facet(id).unwrap()
-        ));
+        assert!(selected.mask.is_none());
         let ordered = selected.unsorted();
         assert!(std::sync::Arc::ptr_eq(ordered.filtered(), &selected));
         assert!(std::sync::Arc::ptr_eq(ordered.filtered().dataset(), &data));

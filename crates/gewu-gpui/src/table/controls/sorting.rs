@@ -102,7 +102,7 @@ impl TableView {
             name: column.name.clone().into(),
         };
         div()
-            .id(("sort-rule", id.into_raw() as usize))
+            .id(("sort-rule", id.index()))
             .test_support()
             .flex_none()
             .flex()
@@ -210,7 +210,7 @@ impl TableView {
             else {
                 continue;
             };
-            let raw = id.into_raw() as usize;
+            let raw = id.index();
             let descending = sort.descending;
             let (direction, label) = if descending {
                 (assets::ARROW_DOWN, "Descending, sort ascending")
@@ -300,7 +300,7 @@ impl TableView {
     ) -> AnyElement {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
-        let raw = id.into_raw() as usize;
+        let raw = id.index();
         let focus = window
             .use_keyed_state(("sort-handle-focus", raw), cx, |_, cx| cx.focus_handle())
             .read(cx)

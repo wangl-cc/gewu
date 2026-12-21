@@ -23,13 +23,12 @@ fn cancellation_during_a_write_stops_before_processing_every_chunk() {
     let written = AtomicU64::new(0);
     let data = ExportData {
         schema: schema.clone(),
-        columns: batch.columns(),
-        rows: &crate::file::export::ExportRows::selected(&rows),
-        as_text: &[false; 8][..batch.num_columns()],
+        columns: batch.columns().to_vec(),
+        rows: crate::file::export::ExportRows::selected(&rows),
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
-        rows_written: &written,
+        rows_written: Some(&written),
     };
     struct CancellingWriter<'a>(&'a AtomicBool);
     impl Write for CancellingWriter<'_> {
@@ -47,7 +46,7 @@ fn cancellation_during_a_write_stops_before_processing_every_chunk() {
         }
     }
     assert!(matches!(
-        write(CancellingWriter(&cancelled), b',', true, data, progress),
+        write(CancellingWriter(&cancelled), b',', true, &data, progress),
         Err(super::WriteError::Export(crate::ExportError::Cancelled))
     ));
     assert!(written.load(Ordering::Relaxed) > 0);
@@ -70,16 +69,15 @@ fn logical_nulls_export_as_empty_fields() {
     let written = AtomicU64::new(0);
     let data = ExportData {
         schema: schema.clone(),
-        columns: batch.columns(),
-        rows: &crate::file::export::ExportRows::selected(&[0, 1]),
-        as_text: &[false; 8][..batch.num_columns()],
+        columns: batch.columns().to_vec(),
+        rows: crate::file::export::ExportRows::selected(&[0, 1]),
     };
     let progress = WriteProgress {
         cancelled: &cancelled,
-        rows_written: &written,
+        rows_written: Some(&written),
     };
     let mut bytes = Vec::new();
-    write(&mut bytes, b',', true, data, progress).unwrap();
+    write(&mut bytes, b',', true, &data, progress).unwrap();
     assert_eq!(
         String::from_utf8(bytes).unwrap(),
         "dictionary,null\r\n,\r\n,\r\n"

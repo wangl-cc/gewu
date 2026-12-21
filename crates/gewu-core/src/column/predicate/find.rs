@@ -3,29 +3,23 @@
 
 use arrow::{array::ArrayRef, datatypes::DataType};
 
-use super::{Result, nested, scalar, text};
-use crate::execution::predicate::Predicate;
+use super::{nested, scalar, text};
+use crate::{Result, TextSearch, execution::predicate::Predicate};
 
 pub(crate) fn compile<'a>(
     array: &'a ArrayRef,
-    query: &str,
-    matcher: Option<&regex::Regex>,
+    query: &TextSearch,
 ) -> Result<Option<Predicate<'a>>> {
-    if query.is_empty() {
-        return Ok(None);
-    }
     match array.data_type() {
-        DataType::Dictionary(..) => {
-            nested::dictionary_find(array, |values| compile(values, query, matcher))
-        }
-        DataType::List(_)
+        DataType::Dictionary(..)
+        | DataType::List(_)
         | DataType::LargeList(_)
         | DataType::ListView(_)
         | DataType::LargeListView(_)
         | DataType::FixedSizeList(..)
-        | DataType::Struct(_) => nested::search(array, query, matcher),
+        | DataType::Struct(_) => nested::search(array, query),
         DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View => {
-            text::contains(array, query, false, matcher).map(Some)
+            Ok(Some(text::folded(array, query)?))
         }
         DataType::Boolean
         | DataType::Int8
@@ -48,7 +42,7 @@ pub(crate) fn compile<'a>(
         | DataType::Time32(_)
         | DataType::Time64(_)
         | DataType::Timestamp(..)
-        | DataType::Duration(_) => scalar::search(array, query),
+        | DataType::Duration(_) => Ok(scalar::search(array, &query.literal)?),
         _ => Ok(None),
     }
 }

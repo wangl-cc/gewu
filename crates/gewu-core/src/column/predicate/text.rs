@@ -7,11 +7,9 @@ use arrow::{
     datatypes::DataType,
 };
 use rapidhash::RapidHashSet;
-use regex::RegexBuilder;
 
-use super::Result;
 use crate::{
-    FilterKind,
+    FilterError, FilterKind, TextMatch, TextSearch,
     execution::predicate::{Predicate, collect_bits},
 };
 
@@ -20,117 +18,90 @@ use crate::{
 pub(super) fn selected_values<'a>(
     array: &'a ArrayRef,
     values: &[crate::ExactValue],
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     let selected: RapidHashSet<Arc<str>> = values
         .iter()
-        .map(|v| {
-            let crate::column::exact::Value::Text(text) = &v.0 else {
-                unreachable!("exact values are checked against the text column")
-            };
-            text.clone()
+        .map(|value| match &value.0 {
+            crate::column::exact::Value::Text(text) => Ok(text.clone()),
+            _ => Err(value.type_mismatch(array.data_type())),
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     strings(array, FilterKind::Exact, move |value| {
         selected.contains(value)
     })
 }
 
-pub(super) fn contains<'a>(
-    array: &'a ArrayRef,
-    text: &str,
-    case_sensitive: bool,
-    matcher: Option<&regex::Regex>,
-) -> Result<Predicate<'a>> {
-    if case_sensitive {
-        let text = text.to_owned();
-        return strings(array, FilterKind::Text, move |value| value.contains(&text));
-    }
-    // If a session-wide matcher was provided, reuse it; otherwise compile one.
-    let matcher = match matcher {
-        Some(m) => Arc::new(m.clone()),
-        None => Arc::new(
-            RegexBuilder::new(&regex::escape(text))
-                .case_insensitive(true)
-                .build()
-                .map_err(|source| crate::FilterError::PatternCompilationFailed { source })?,
-        ),
-    };
-    if !text.is_ascii() {
-        return strings(array, FilterKind::Text, move |value| {
-            matcher.is_match(value)
-        });
-    }
-    // Unicode simple case folding only maps non-ASCII characters (such as the
-    // Kelvin sign) onto ASCII letters, so ASCII values match an ASCII needle
-    // under ASCII case folding exactly. Those characters take at least two
-    // bytes, so no value shorter than the needle can match.
-    let needle = text.to_ascii_lowercase().into_bytes();
-    strings(array, FilterKind::Text, move |value| {
-        if value.len() < needle.len() {
-            false
-        } else if value.is_ascii() {
-            ascii_contains_ignore_case(value.as_bytes(), &needle)
-        } else {
-            matcher.is_match(value)
-        }
-    })
-}
-
-/// Whether `haystack` contains `needle` (already ASCII-lowercased), ignoring ASCII case.
-fn ascii_contains_ignore_case(haystack: &[u8], needle: &[u8]) -> bool {
-    let Some((&first, rest)) = needle.split_first() else {
-        return true;
-    };
-    haystack.windows(needle.len()).any(|window| {
-        window[0].to_ascii_lowercase() == first && window[1..].eq_ignore_ascii_case(rest)
-    })
-}
-
-/// Explicit text filter. Case-insensitive equality agrees with case-insensitive
-/// Contains: both use Unicode simple case folding.
 pub(super) fn text_match<'a>(
     array: &'a ArrayRef,
     text: &str,
-    mode: crate::TextMatch,
+    mode: TextMatch,
     case_sensitive: bool,
-) -> Result<Predicate<'a>> {
-    use crate::TextMatch;
-    match mode {
-        TextMatch::Contains => contains(array, text, case_sensitive, None),
-        TextMatch::Equals => {
-            let text = text.to_owned();
-            if case_sensitive {
-                return strings(array, FilterKind::Text, move |value| value == text);
-            }
-            let folded = RegexBuilder::new(&format!(r"\A(?:{})\z", regex::escape(&text)))
-                .case_insensitive(true)
-                .build()
-                .map_err(|source| crate::FilterError::PatternCompilationFailed { source })?;
-            let ascii = text.is_ascii();
-            // ASCII folding only applies when both sides are ASCII: under Unicode
-            // folding an ASCII input still matches characters such as the Kelvin sign.
-            strings(array, FilterKind::Text, move |value| {
-                if ascii && value.is_ascii() {
-                    value.eq_ignore_ascii_case(&text)
-                } else {
-                    folded.is_match(value)
-                }
-            })
-        }
+) -> Result<Predicate<'a>, FilterError> {
+    if case_sensitive {
+        let text = text.to_owned();
+        return strings(array, FilterKind::Text, move |value| match mode {
+            TextMatch::Contains => value.contains(&text),
+            TextMatch::Equals => value == text,
+        });
     }
+    let search = TextSearch::compile(text, mode)
+        .map_err(|source| FilterError::PatternCompilationFailed { source })?;
+    folded(array, &search)
+}
+
+/// Choose the fast path once per column. Unicode folding can match an ASCII
+/// letter with a non-ASCII scalar (K with k), so both inputs must be ASCII.
+pub(super) fn folded<'a>(
+    array: &'a ArrayRef,
+    query: &TextSearch,
+) -> Result<Predicate<'a>, FilterError> {
+    let pattern = query.pattern.clone();
+    if !query.literal.is_ascii() {
+        return strings(array, FilterKind::Text, move |value| {
+            pattern.is_match(value)
+        });
+    }
+    let needle = query.literal.to_ascii_lowercase().into_bytes();
+    match query.mode {
+        TextMatch::Contains => strings(array, FilterKind::Text, move |value| {
+            if value.len() < needle.len() {
+                false
+            } else if value.is_ascii() {
+                ascii_contains(value.as_bytes(), &needle)
+            } else {
+                pattern.is_match(value)
+            }
+        }),
+        TextMatch::Equals => strings(array, FilterKind::Text, move |value| {
+            if value.is_ascii() {
+                value.as_bytes().eq_ignore_ascii_case(&needle)
+            } else {
+                pattern.is_match(value)
+            }
+        }),
+    }
+}
+
+fn ascii_contains(value: &[u8], needle: &[u8]) -> bool {
+    let Some((&first, rest)) = needle.split_first() else {
+        return true;
+    };
+    value.windows(needle.len()).any(|window| {
+        window[0].to_ascii_lowercase() == first && window[1..].eq_ignore_ascii_case(rest)
+    })
 }
 
 fn strings<'a>(
     array: &'a ArrayRef,
     condition: FilterKind,
     test: impl Fn(&str) -> bool + Send + Sync + 'a,
-) -> Result<Predicate<'a>> {
+) -> Result<Predicate<'a>, FilterError> {
     Ok(match array.data_type() {
         DataType::Utf8 => bind(array.as_string::<i32>(), test),
         DataType::LargeUtf8 => bind(array.as_string::<i64>(), test),
         DataType::Utf8View => bind(array.as_string_view(), test),
         data_type => {
-            return Err(crate::FilterError::UnsupportedType {
+            return Err(FilterError::UnsupportedType {
                 condition,
                 data_type: data_type.clone(),
             });

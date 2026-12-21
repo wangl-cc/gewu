@@ -9,7 +9,7 @@ use arrow::{
 };
 
 use super::numeric::{Numeric, StatisticValue};
-use crate::{col_view::Selection, format, stats::Result};
+use crate::{Result, col_view::Selection, format};
 
 pub(super) fn compute(
     numeric: Numeric<'_>,

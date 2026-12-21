@@ -56,18 +56,6 @@ jobs:
           tool: cargo-deny
       - run: cargo deny --locked check
 
-  codecs:
-    name: Test (Core codecs)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - name: Test file formats with zero or one codec
-        run: |
-          for codec in '' csv parquet xlsx; do
-            cargo test --locked -p gewu-core --test file_formats --no-default-features --features "$codec"
-          done
-
   gpui-pre:
     name: GPUI Pre
     runs-on: ubuntu-latest

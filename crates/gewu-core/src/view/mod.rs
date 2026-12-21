@@ -5,7 +5,7 @@ use std::{collections::HashSet, sync::Arc};
 use arrow::{array::ArrayRef, buffer::BooleanBuffer};
 
 use crate::{
-    ColumnId, ColumnSort, Dataset, Result,
+    ColumnError, ColumnId, ColumnOperation, ColumnSort, Dataset, Result,
     col_view::ColView,
     column::Column,
     execution::sort::{SortKey, codes_match_arrow_order, sort_source_rows},
@@ -123,6 +123,25 @@ impl OrderedView {
 
     pub fn row_count(&self) -> u64 {
         self.rows.len() as u64
+    }
+
+    /// Validate source IDs and capture their arrays in the caller's display order.
+    fn project<T>(
+        &self,
+        columns: &[ColumnId],
+        operation: ColumnOperation,
+        capture: impl Fn(ColumnId, ArrayRef) -> T,
+    ) -> Result<Vec<T>, ColumnError> {
+        let mut seen = HashSet::with_capacity(columns.len());
+        columns
+            .iter()
+            .map(|&column| {
+                if !seen.insert(column) {
+                    return Err(ColumnError::Duplicate { operation, column });
+                }
+                Ok(capture(column, self.column_array(column)?.clone()))
+            })
+            .collect()
     }
 
     pub(crate) fn column(&self, column: ColumnId) -> Result<&Column, crate::ColumnError> {

@@ -38,7 +38,7 @@ Find’s period and precision expansion does not apply to filters. Selected valu
 
 Editor counts and choices use rows passing the filters on **other** columns. They ignore sorting and the edited column’s own filter. For example, after selecting `bj`, the city editor still lists every city allowed by the other filters.
 
-Previously selected values absent from those rows stay in the filter but disappear from the list. Missing values are counted separately. Searching the list is case-insensitive and leaves the table unchanged. Selecting text uses its exact, case-sensitive value.
+Previously selected values absent from those rows stay in the filter but disappear from the list. Missing values are counted separately. Searching the list is case-insensitive and leaves the table unchanged. Selecting text preserves case and leading zeros, so `001` and `1` are distinct.
 
 Range charts take their domain and counts from the same rows, on linear and logarithmic scales. Only other columns’ filters can narrow the axis. An empty result stays empty. Selecting bins applies their exact inclusive bounds. Linear floating-point charts prefer decimal cuts where they fit without merging bins. Each cut belongs to the bin on its right. The bin on its left uses the exact representable value immediately below the cut as its inclusive maximum.
 

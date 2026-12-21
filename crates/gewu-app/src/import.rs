@@ -1,85 +1,57 @@
 //! A document runs one reader at a time. Only the latest request can replace the
 //! displayed table, its worksheet list or its error.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
-use gewu_core::{Dataset, Error, FileMetadata, FileType, OpenOptions};
-
-/// The options a document reads its file with.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Import {
-    pub sheet: Option<String>,
-    pub has_header: bool,
-}
+use gewu_core::{Dataset, Error, FileError, FileMetadata, OpenOptions};
 
 pub enum Load<'a> {
     Ready,
     Changed,
     Pending,
-    Failed(&'a Import, &'a Error),
+    Failed(&'a OpenOptions, &'a Error),
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct Request {
-    options: Import,
+pub struct ImportRequest {
+    options: OpenOptions,
     revision: u64,
 }
 
 pub struct ImportSession {
     revision: u64,
-    requested: Request,
-    displayed: Option<Request>,
+    requested: ImportRequest,
+    displayed: Option<ImportRequest>,
     error: Option<Error>,
-    sheets: Vec<String>,
-}
-
-pub struct ImportJob {
-    request: Request,
-    needs_catalog: bool,
+    sheets: Arc<[String]>,
 }
 
 pub struct ImportResult {
-    request: Request,
-    dataset: Result<Dataset, (Error, Option<Vec<String>>)>,
+    request: ImportRequest,
+    dataset: gewu_core::Result<Dataset>,
 }
 
-impl ImportJob {
-    /// Blocking. Core selects the first worksheet by default and returns its catalog.
-    /// If that sheet fails, try to recover the tabs without replacing the read error.
+impl ImportRequest {
+    /// Blocking. The dataset and any worksheet choices come from the same read.
     pub fn run(self, path: &Path) -> ImportResult {
-        let options = OpenOptions {
-            sheet: self.request.options.sheet.clone(),
-            has_header: self.request.options.has_header,
-            ..Default::default()
-        };
-        let dataset = Dataset::open_with_options(path, &options).map_err(|error| {
-            let sheets = if self.needs_catalog
-                && FileType::from_path(path).is_some_and(FileType::has_worksheets)
-            {
-                gewu_core::xlsx_sheet_names(path).ok()
-            } else {
-                None
-            };
-            (error, sheets)
-        });
         ImportResult {
-            request: self.request,
-            dataset,
+            dataset: Dataset::open_with_options(path, &self.options),
+            request: self,
         }
     }
 }
 
 impl ImportSession {
-    pub fn new(initial: Import) -> Self {
+    pub fn new(initial: OpenOptions) -> Self {
         Self {
             revision: 0,
-            requested: Request {
+            requested: ImportRequest {
                 options: initial,
                 revision: 0,
             },
             displayed: None,
             error: None,
-            sheets: Vec::new(),
+            sheets: Arc::default(),
         }
     }
 
@@ -94,7 +66,7 @@ impl ImportSession {
         }
     }
 
-    pub fn displayed(&self) -> Option<&Import> {
+    pub fn displayed(&self) -> Option<&OpenOptions> {
         self.displayed.as_ref().map(|request| &request.options)
     }
 
@@ -102,10 +74,15 @@ impl ImportSession {
         &self.sheets
     }
 
-    /// A failed replacement leaves the controls on the table that is still displayed.
-    pub fn selection(&self) -> &Import {
+    /// Revert edits on failure only within the same workbook. A namesake tab
+    /// in a replacement file does not represent the table still on screen.
+    pub fn selection(&self) -> &OpenOptions {
         match self.load() {
-            Load::Failed(..) | Load::Changed => self.displayed().unwrap_or(&self.requested.options),
+            Load::Failed(..) | Load::Changed => self
+                .displayed
+                .as_ref()
+                .filter(|shown| shown.revision == self.requested.revision)
+                .map_or(&self.requested.options, |shown| &shown.options),
             _ => &self.requested.options,
         }
     }
@@ -118,16 +95,14 @@ impl ImportSession {
 
     /// Read the file afresh. Worksheet names belong to the previous revision.
     pub fn reload(&mut self) {
-        let has_header = self.selection().has_header;
+        let mut options = self.selection().clone();
+        options.sheet = None;
         self.revision += 1;
-        self.request(Import {
-            sheet: None,
-            has_header,
-        });
+        self.request(options);
     }
 
-    pub fn request(&mut self, options: Import) {
-        self.requested = Request {
+    pub fn request(&mut self, options: OpenOptions) {
+        self.requested = ImportRequest {
             options,
             revision: self.revision,
         };
@@ -135,11 +110,8 @@ impl ImportSession {
     }
 
     /// Take the latest request when the reader starts and after each completion.
-    pub fn pending(&self) -> Option<ImportJob> {
-        matches!(self.load(), Load::Pending).then(|| ImportJob {
-            request: self.requested.clone(),
-            needs_catalog: self.sheets.is_empty(),
-        })
+    pub fn pending(&self) -> Option<ImportRequest> {
+        matches!(self.load(), Load::Pending).then(|| self.requested.clone())
     }
 
     /// Commit the resolved options and catalog together. Only a current success
@@ -150,17 +122,21 @@ impl ImportSession {
         }
         match result.dataset {
             Ok(dataset) => {
-                if let FileMetadata::Xlsx { sheet, sheets } = dataset.metadata() {
-                    self.requested.options.sheet = Some(sheet.clone());
-                    self.sheets.clone_from(sheets);
-                }
+                self.sheets = match dataset.metadata() {
+                    FileMetadata::Xlsx { sheet, sheets } => {
+                        self.requested.options.sheet = Some(sheet.clone());
+                        sheets.clone()
+                    }
+                    _ => Arc::default(),
+                };
                 self.displayed = Some(self.requested.clone());
                 Some(dataset)
             }
-            Err((error, sheets)) => {
-                if let Some(sheets) = sheets {
-                    self.sheets = sheets;
-                }
+            Err(error) => {
+                self.sheets = match &error {
+                    Error::File(FileError::Worksheet { sheets, .. }) => sheets.clone(),
+                    _ => Arc::default(),
+                };
                 self.error = Some(error);
                 None
             }

@@ -10,7 +10,7 @@ use arrow::{
 };
 
 use super::{AxisScale, NumericDomain, numeric::Numeric};
-use crate::{col_view::Selection, format, row_ids::RowSlice, stats::Result};
+use crate::{Result, col_view::Selection, format, row_ids::RowSlice};
 
 pub const MAX_SCATTER_POINTS: u32 = 4096;
 
@@ -68,7 +68,7 @@ impl ScatterResult {
     }
 }
 
-fn sample_values(array: &ArrayRef, indices: &UInt32Array) -> Result<ArrayRef> {
+fn sample_values(array: &ArrayRef, indices: &UInt32Array) -> arrow::error::Result<ArrayRef> {
     let values = take(array.as_ref(), indices, None)?;
     // Report invalid metadata (such as an unknown timestamp zone) as a scan
     // error, before the sample reaches a chart.
@@ -100,7 +100,8 @@ pub(crate) fn analyze(
             value: limit,
             min: 1,
             max: MAX_SCATTER_POINTS,
-        });
+        }
+        .into());
     }
     let read_x = x
         .map(|array| Numeric::for_operation(array, crate::AnalysisOperation::Scatter))
@@ -119,7 +120,8 @@ pub(crate) fn analyze(
                     operation: crate::AnalysisOperation::Scatter,
                     scale,
                 },
-            });
+            }
+            .into());
         }
     }
     let limit = limit as usize;

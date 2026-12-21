@@ -229,10 +229,11 @@ fn exact_values_and_captured_facets_keep_byte_and_null_semantics() {
                 column: c0,
                 filter: Filter::exact(vec!["Cat".into()], false, false),
             },
-            ColumnFilter {
-                column: c1,
-                filter: Filter::exact(vec!["1".into()], false, false),
-            },
+            doc.unfiltered()
+                .unsorted()
+                .exact_filter_for_cell(c1, crate::ViewRow(0))
+                .unwrap()
+                .unwrap(),
         ])
         .unwrap();
     let choices = filtered.filter_choices(c0).unwrap();
@@ -324,10 +325,10 @@ fn candidate_values_round_trip_large_integers_decimals_and_zoned_timestamps() {
 
 #[test]
 fn exact_selection_keeps_null_policy_without_a_bounded_dictionary() {
-    let doc = from_columns(vec![(
-        "value",
-        Arc::new(Int32Array::from_iter((0..300).map(Some).chain([None]))),
-    )]);
+    let array: arrow::array::ArrayRef =
+        Arc::new(Int32Array::from_iter((0..300).map(Some).chain([None])));
+    let selected = [1, 299].map(|row| crate::ExactValue::at(&array, row).unwrap());
+    let doc = from_columns(vec![("value", array)]);
     let c0 = ColumnId::from_raw(0);
     assert!(
         doc.unfiltered()
@@ -345,7 +346,7 @@ fn exact_selection_keeps_null_policy_without_a_bounded_dictionary() {
         let view = doc
             .filter(&[ColumnFilter {
                 column: c0,
-                filter: Filter::exact(vec!["1".into(), "299".into()], exclude, include_nulls),
+                filter: Filter::exact(selected.to_vec(), exclude, include_nulls),
             }])
             .unwrap();
         assert_eq!(view.row_count(), count);

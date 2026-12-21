@@ -14,9 +14,10 @@ use arrow::{
 
 use super::{AxisScale, NumericDomain};
 use crate::{
+    AnalysisError,
     col_view::{ColView, Selection},
     scalar::Bound,
-    stats::{Result, scan::for_each_valid},
+    stats::scan::for_each_valid,
 };
 
 /// Distribution of a numeric or temporal column.
@@ -90,45 +91,18 @@ pub struct RangeBounds {
 }
 
 /// A missing finite domain is different from an unsupported physical type.
-enum Domain<H> {
-    Bins(H),
+enum Domain {
+    Bins(RangeHistogram),
     Empty,
     InfiniteOnly,
     Unsupported,
 }
 
-/// Counts and native cuts share one pass. Only consumers that show or submit
-/// individual intervals materialize their native bounds.
-pub(crate) trait Output: Sized {
-    fn finish(
-        histogram: Histogram,
-        ranges: impl FnOnce() -> Result<Vec<RangeBounds>>,
-    ) -> Result<Self>;
-}
-
-impl Output for Histogram {
-    fn finish(histogram: Histogram, _: impl FnOnce() -> Result<Vec<RangeBounds>>) -> Result<Self> {
-        Ok(histogram)
-    }
-}
-
-impl Output for RangeHistogram {
-    fn finish(
-        histogram: Histogram,
-        ranges: impl FnOnce() -> Result<Vec<RangeBounds>>,
-    ) -> Result<Self> {
-        Ok(Self {
-            histogram,
-            ranges: ranges()?,
-        })
-    }
-}
-
-pub(crate) fn build_scaled(
+pub(crate) fn filter_distribution(
     view: ColView<'_>,
     bins: NonZeroU32,
     scale: AxisScale,
-) -> Result<Option<RangeHistogram>> {
+) -> Result<Option<RangeHistogram>, AnalysisError> {
     match scale {
         AxisScale::Linear => Ok(match build_bins(view.array(), view.selection(), bins)? {
             Domain::Bins(histogram) => Some(histogram),
@@ -138,51 +112,35 @@ pub(crate) fn build_scaled(
     }
 }
 
-#[cfg(test)]
-fn counts(view: ColView<'_>, bins: u32) -> Result<Histogram> {
-    statistics(
-        view.array(),
-        view.selection(),
-        NonZeroU32::new(bins).unwrap(),
-    )
-}
-
-pub(crate) fn counts_scaled<H: Output>(
+pub(crate) fn distribution(
     view: ColView<'_>,
     bins: NonZeroU32,
     scale: AxisScale,
-) -> Result<H> {
-    match scale {
-        AxisScale::Linear => statistics(view.array(), view.selection(), bins),
-        AxisScale::Log10 => logarithmic::build(view, bins),
+) -> Result<RangeHistogram, AnalysisError> {
+    if scale == AxisScale::Log10 {
+        return logarithmic::build(view, bins);
     }
-}
-
-fn statistics<H: Output>(
-    array: &ArrayRef,
-    selection: &Selection<'_>,
-    bins: NonZeroU32,
-) -> Result<H> {
+    let array = view.array();
     if !super::numeric::supports(array.data_type()) {
-        return Err(crate::AnalysisError::UnsupportedType {
+        return Err(AnalysisError::UnsupportedType {
             operation: crate::AnalysisOperation::Distribution,
             data_type: array.data_type().clone(),
         });
     }
-    match build_bins(array, selection, bins)? {
+    match build_bins(array, view.selection(), bins)? {
         Domain::Bins(histogram) => return Ok(histogram),
         Domain::Empty => {}
         Domain::InfiniteOnly => {
-            return Err(crate::AnalysisError::NoFiniteValues);
+            return Err(AnalysisError::NoFiniteValues);
         }
         Domain::Unsupported => {
-            return Err(crate::AnalysisError::UnrepresentableDomain {
+            return Err(AnalysisError::UnrepresentableDomain {
                 data_type: array.data_type().clone(),
             });
         }
     }
-    H::finish(
-        Histogram {
+    Ok(RangeHistogram {
+        histogram: Histogram {
             scale: AxisScale::Linear,
             lo: None,
             hi: None,
@@ -193,15 +151,15 @@ fn statistics<H: Output>(
             non_positive_count: 0,
             infinite_count: 0,
         },
-        || Ok(Vec::new()),
-    )
+        ranges: Vec::new(),
+    })
 }
 
-fn build_bins<H: Output>(
+fn build_bins(
     array: &ArrayRef,
     selection: &Selection<'_>,
     bins: NonZeroU32,
-) -> Result<Domain<H>> {
+) -> Result<Domain, AnalysisError> {
     let bins = bins.get() as usize;
     match array.data_type() {
         data_type if data_type.is_integer() => {
@@ -295,11 +253,11 @@ pub(super) fn integer_cut_offset(span: u128, bins: usize, cut: usize) -> u128 {
     (span * cut as u128).div_ceil(bins as u128)
 }
 
-fn integer<T: ArrowPrimitiveType, H: Output>(
+fn integer<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<Domain<H>>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Into<i128> + Ord,
 {
@@ -333,20 +291,18 @@ where
         Some(cuts.partition_point(|&cut| cut <= value.into()))
     });
     histogram.extrema = Some(HistogramExtrema::from_bounds(&bound(min)?, &bound(max)?));
-    H::finish(histogram, || {
-        bin_ranges(&cuts, bound, |value| bound(value - 1))
-    })
-    .map(Domain::Bins)
+    let ranges = bin_ranges(&cuts, bound, |value| bound(value - 1))?;
+    Ok(Domain::Bins(RangeHistogram { histogram, ranges }))
 }
 
-fn decimal<T: ArrowPrimitiveType, H: Output>(
+fn decimal<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
     scale: i8,
     widen: impl Fn(T::Native) -> i256,
     narrow: impl Fn(i256) -> T::Native,
-) -> Result<Domain<H>>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Ord,
 {
@@ -385,17 +341,15 @@ where
         Some(native_cuts.partition_point(|&cut| cut <= value))
     });
     histogram.extrema = Some(HistogramExtrema::from_bounds(&lower, &upper));
-    H::finish(histogram, || {
-        bin_ranges(&cuts, bound, |value| bound(value - i256::ONE))
-    })
-    .map(Domain::Bins)
+    let ranges = bin_ranges(&cuts, bound, |value| bound(value - i256::ONE))?;
+    Ok(Domain::Bins(RangeHistogram { histogram, ranges }))
 }
 
-fn floating<T: ArrowPrimitiveType, H: Output>(
+fn floating<T: ArrowPrimitiveType>(
     array: &PrimitiveArray<T>,
     selection: &Selection<'_>,
     bins: usize,
-) -> Result<Domain<H>>
+) -> Result<Domain, AnalysisError>
 where
     T::Native: Into<f64>,
 {
@@ -432,11 +386,9 @@ where
         (!value.is_nan()).then(|| cuts.partition_point(|&cut| cut <= value))
     });
     histogram.extrema = Some(HistogramExtrema::from_bounds(&bound(min)?, &bound(max)?));
-    histogram.bin_edges = edges.clone().unwrap_or_default();
-    H::finish(histogram, || {
-        bin_ranges(cuts, bound, |value: f64| bound(value.next_down()))
-    })
-    .map(Domain::Bins)
+    let ranges = bin_ranges(cuts, bound, |value: f64| bound(value.next_down()))?;
+    histogram.bin_edges = edges.unwrap_or_default();
+    Ok(Domain::Bins(RangeHistogram { histogram, ranges }))
 }
 
 /// Snap the internal cuts to a decimal grid while keeping the requested number
@@ -508,9 +460,9 @@ fn interpolated_float_cuts(min: f64, max: f64, bins: usize) -> Vec<f64> {
 
 fn bin_ranges<C: Copy>(
     cuts: &[C],
-    lower: impl Fn(C) -> Result<Bound>,
-    upper: impl Fn(C) -> Result<Bound>,
-) -> Result<Vec<RangeBounds>> {
+    lower: impl Fn(C) -> Result<Bound, AnalysisError>,
+    upper: impl Fn(C) -> Result<Bound, AnalysisError>,
+) -> Result<Vec<RangeBounds>, AnalysisError> {
     (0..=cuts.len())
         .map(|i| {
             Ok(RangeBounds {

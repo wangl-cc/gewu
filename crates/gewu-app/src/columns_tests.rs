@@ -9,10 +9,12 @@ fn snapshots_share_metadata_and_keep_their_own_order_across_edits() {
     let mut edited = original.clone();
     assert!(Rc::ptr_eq(&original.order, &edited.order));
     assert!(edited.move_to(2, 0));
-    assert!(edited.hide(&[table.column_id("score").unwrap()].into()));
+    let [group, score, note] =
+        ["group", "score", "note"].map(|name| table.column_id(name).unwrap());
+    assert!(edited.hide(&[score].into()));
     assert!(Rc::ptr_eq(&original.schema, &edited.schema));
-    assert_eq!(original.slots(), [0, 1, 2]);
-    assert_eq!(edited.slots(), [2, 0]);
+    assert_eq!(original.ids(), [group, score, note]);
+    assert_eq!(edited.ids(), [note, group]);
     assert!(std::ptr::eq(
         edited.iter().next().unwrap(),
         &original.schema()[2]

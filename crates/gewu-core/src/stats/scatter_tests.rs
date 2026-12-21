@@ -110,8 +110,10 @@ fn axis_kinds_describe_the_snapshot_even_without_points() {
     ] {
         assert!(matches!(
             analyze(None, &dates, RowSlice::all(1), 8, x, y),
-            Err(crate::AnalysisError::UnsupportedType { .. }
-                | crate::AnalysisError::UnsupportedAxisScale { .. })
+            Err(crate::Error::Analysis(
+                crate::AnalysisError::UnsupportedType { .. }
+                    | crate::AnalysisError::UnsupportedAxisScale { .. }
+            ))
         ));
     }
 }
@@ -256,7 +258,9 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
                 AxisScale::Linear,
                 AxisScale::Linear,
             ),
-            Err(crate::AnalysisError::InvalidScatterLimit { .. })
+            Err(crate::Error::Analysis(
+                crate::AnalysisError::InvalidScatterLimit { .. }
+            ))
         ));
     }
     let text: ArrayRef = Arc::new(StringArray::from(vec!["bad"]));
@@ -269,7 +273,9 @@ fn scatter_preserves_pairs_filters_invalid_values_and_limits_memory() {
             AxisScale::Linear,
             AxisScale::Linear,
         ),
-        Err(crate::AnalysisError::UnsupportedType { .. })
+        Err(crate::Error::Analysis(
+            crate::AnalysisError::UnsupportedType { .. }
+        ))
     ));
     let many: ArrayRef = Arc::new(Int64Array::from_iter_values(0..20000));
     let sample =

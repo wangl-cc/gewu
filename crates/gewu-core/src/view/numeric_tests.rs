@@ -358,7 +358,8 @@ fn float32_summary_and_histogram_follow_selected_rows() {
     );
     let histogram = filtered
         .distribution(c0, 2, crate::AxisScale::Linear)
-        .unwrap();
+        .unwrap()
+        .histogram;
     assert_eq!((histogram.lo, histogram.hi), (Some(2.0), Some(3.0)));
     assert_eq!(histogram.counts, [1, 1]);
 }

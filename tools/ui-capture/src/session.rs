@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, bail, ensure};
-use gewu_gpui::dev::{self, DocumentSession, scatter_data_bounds};
+use gewu_gpui::dev::{self, DocumentSession};
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, Bounds, Context, ElementId, HeadlessAppContext, MouseButton,
     Pixels, PlatformTextSystem, Point, Render, Role, Size, Window,
@@ -138,9 +138,13 @@ impl CaptureSession {
         self.click_point(center, MouseButton::Left)
     }
 
+    pub fn bounds(&mut self, id: impl Into<ElementId>) -> Result<Bounds<Pixels>> {
+        self.update_active(|w, _| visible_bounds(w, id))?
+    }
+
     pub fn click_field(&mut self, id: &'static str) -> Result<()> {
-        let bounds = self.update_active(|w, _| visible_bounds(w, id))??;
-        self.click_point(bounds.center(), MouseButton::Left)
+        let center = self.bounds(id)?.center();
+        self.click_point(center, MouseButton::Left)
     }
 
     pub fn click_point(&mut self, pos: Point<Pixels>, button: MouseButton) -> Result<()> {
@@ -249,30 +253,6 @@ impl CaptureSession {
 
     pub fn snapshot(&mut self) -> Result<image::RgbaImage> {
         self.app.capture_screenshot(self.active_handle)
-    }
-
-    /// Computes window-local click coordinates for point `index` of `total` in `#scatter-plot`.
-    pub fn scatter_point(
-        &mut self,
-        index: usize,
-        total: usize,
-        y_value: f32,
-        y_min: f32,
-        y_max: f32,
-        log_y: bool,
-    ) -> Result<Point<Pixels>> {
-        let canvas = self.update_active(|w, _| w.find("scatter-plot").bounds())?;
-        let data = scatter_data_bounds(canvas);
-        let x = index as f32 / (total - 1) as f32;
-        let y = if log_y {
-            (y_value / y_min).ln() / (y_max / y_min).ln()
-        } else {
-            (y_value - y_min) / (y_max - y_min)
-        };
-        Ok(point(
-            data.left() + data.size.width * x,
-            data.bottom() - data.size.height * y,
-        ))
     }
 
     pub fn capture(
@@ -440,15 +420,16 @@ impl CaptureSession {
     }
 }
 
-fn visible_bounds(window: &Window, id: &'static str) -> Result<Bounds<Pixels>> {
+fn visible_bounds(window: &Window, id: impl Into<ElementId>) -> Result<Bounds<Pixels>> {
+    let id = id.into();
     let el = window
-        .try_find(id)
-        .with_context(|| format!("missing {id}"))?;
+        .try_find(id.clone())
+        .with_context(|| format!("missing {id:?}"))?;
     let bounds = el.bounds();
     let viewport = Bounds::new(Point::default(), window.viewport_size());
     ensure!(
         el.visible() && !bounds.is_empty() && bounds.is_contained_within(&viewport),
-        "{id} at {bounds} is not fully inside {viewport}"
+        "{id:?} at {bounds} is not fully inside {viewport}"
     );
     Ok(bounds)
 }

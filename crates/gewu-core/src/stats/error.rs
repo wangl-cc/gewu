@@ -2,10 +2,6 @@
 use arrow::datatypes::DataType;
 use thiserror::Error;
 
-use crate::InternalError;
-
-pub(crate) type Result<T> = std::result::Result<T, AnalysisError>;
-
 #[derive(Debug, Error)]
 pub enum AnalysisError {
     #[error("histogram needs at least one finite value")]
@@ -38,12 +34,6 @@ pub enum AnalysisError {
     },
     #[error(transparent)]
     Bound(#[from] crate::BoundError),
-    #[error(transparent)]
-    Column(#[from] crate::ColumnError),
-    #[error(transparent)]
-    Filter(#[from] crate::FilterError),
-    #[error(transparent)]
-    Internal(#[from] InternalError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,10 +45,4 @@ pub enum AnalysisOperation {
     Structure,
     Scatter,
     FilterDistribution,
-}
-
-impl From<arrow::error::ArrowError> for AnalysisError {
-    fn from(source: arrow::error::ArrowError) -> Self {
-        Self::Internal(InternalError::Arrow(source))
-    }
 }

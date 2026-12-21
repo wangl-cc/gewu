@@ -17,7 +17,7 @@ impl FixtureColumns {
 
     pub(in crate::table) fn set_width(&mut self, column: VisibleCol, width: ColumnWidth) {
         self.presentation
-            .set_width(self.order.slots()[column.index()], width);
+            .set_width(self.order.ids()[column.index()], width);
     }
 }
 

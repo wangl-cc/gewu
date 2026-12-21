@@ -8,9 +8,9 @@ use arrow::{
 };
 
 use crate::{
-    Histogram,
+    AnalysisError, Histogram,
     col_view::{ColView, Selection},
-    stats::{Result, scan::for_each_valid_index},
+    stats::scan::for_each_valid_index,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,8 +57,8 @@ pub(super) fn unit(data_type: &DataType) -> Option<LengthUnit> {
     }
 }
 
-pub(crate) fn analyze(view: ColView<'_>, bins: NonZeroU32) -> Result<LengthSummary> {
-    let unit = unit(view.data_type()).ok_or_else(|| crate::AnalysisError::UnsupportedType {
+pub(crate) fn analyze(view: ColView<'_>, bins: NonZeroU32) -> Result<LengthSummary, AnalysisError> {
+    let unit = unit(view.data_type()).ok_or_else(|| AnalysisError::UnsupportedType {
         operation: crate::AnalysisOperation::Lengths,
         data_type: view.data_type().clone(),
     })?;

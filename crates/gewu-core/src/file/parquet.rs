@@ -2,7 +2,10 @@
 
 use std::{collections::BTreeSet, fs::File, sync::Arc};
 
-use arrow::datatypes::{DataType, FieldRef, Schema};
+use arrow::{
+    array::RecordBatch,
+    datatypes::{DataType, FieldRef, Schema},
+};
 use parquet::{
     arrow::{
         ArrowWriter,
@@ -95,7 +98,7 @@ pub(super) fn read(file: File) -> Result<LoadedFile, ReadError> {
 pub(super) fn write(
     file: &mut File,
     compression: ParquetCompression,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     let properties = WriterProperties::builder()
@@ -113,7 +116,10 @@ pub(super) fn write(
     let mut writer = ArrowWriter::try_new(file, data.schema.clone(), Some(properties))?;
     for chunk in data.rows.chunks(CHUNK_ROWS) {
         progress.check()?;
-        writer.write(&data.batch(chunk)?)?;
+        writer.write(&RecordBatch::try_new(
+            data.schema.clone(),
+            data.batch_columns(chunk)?,
+        )?)?;
         progress.advance(chunk.len());
     }
     progress.check()?;

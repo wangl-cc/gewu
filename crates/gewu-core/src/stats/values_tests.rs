@@ -19,9 +19,7 @@ fn dictionary_counts_do_not_require_formatting_but_value_labels_report_errors() 
     assert_eq!(column.dictionary().unwrap().unwrap().all_counts(), &[1]);
     assert!(matches!(
         analyze(fixture.view()),
-        Err(crate::AnalysisError::Internal(crate::InternalError::Arrow(
-            _
-        )))
+        Err(crate::Error::Internal(crate::InternalError::Arrow(_)))
     ));
 }
 

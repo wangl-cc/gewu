@@ -201,13 +201,8 @@ impl FindController {
             FindStatus::Searching { .. } => "Searching…".into(),
             FindStatus::NoMatches => crate::ui::messages::NO_MATCHES.into(),
             FindStatus::Failed { error, .. } => crate::ui::errors::message(error),
-            FindStatus::At { hit, wrapped } => {
-                let source = self
-                    .session
-                    .view()
-                    .and_then(|view| view.source_row_at(hit.display_row));
-                let name = self.session.column_name(hit.column);
-                let (Some(source), Some(name)) = (source, name) else {
+            FindStatus::At { wrapped, .. } => {
+                let Some((source, name)) = self.session.current_location() else {
                     return String::new();
                 };
                 let prefix = if *wrapped { "Wrapped · " } else { "" };
@@ -276,11 +271,12 @@ impl Render for FindController {
                 let current = crate::ui::messages::format_count(position);
                 let total = crate::ui::messages::format_count(total);
                 (
+                    "find-count",
                     format!("{current}/{total}"),
                     format!("Match {current} of {total}"),
                 )
             }
-            MatchCount::Counting => ("…".into(), "Counting matches".into()),
+            MatchCount::Counting => ("find-counting", "…".into(), "Counting matches".into()),
         });
         let trigger = div()
             .flex_1()
@@ -312,9 +308,9 @@ impl Render for FindController {
                     .child(div().min_w_0().truncate().child(text))
                     .test_support()
             }))
-            .children(count.map(|(text, label)| {
+            .children(count.map(|(id, text, label)| {
                 div()
-                    .id("find-count")
+                    .id(id)
                     .role(Role::Status)
                     .aria_label(label)
                     .flex_none()

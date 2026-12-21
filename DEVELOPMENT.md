@@ -1,6 +1,6 @@
 # Development
 
-Run commands from the repository root. The workspace uses one Cargo lockfile. Building the macOS application requires stable Rust and Xcode with Metal Toolchain support. The minimum deployment target is macOS 15. The Core and application model crates can be built and tested independently on Linux.
+Run commands from the repository root with stable Rust. macOS builds require Xcode with the Metal toolchain and target macOS 15 or later. See the [architecture](docs/dev/architecture.md) for crate responsibilities.
 
 ## Build and run
 
@@ -9,9 +9,9 @@ cargo run --locked -p gewu-gpui -- path/to/data.parquet
 cargo build --locked --release -p gewu-gpui
 ```
 
-The `gewu-gpui` package builds the `gewu` executable. The default app enables `gpui-fast` and `native-updates`. To build with upstream GPUI, pass `--no-default-features --features gpui-pre,native-updates` to the app's command. Run without a file argument to use the file picker.
+Omit the path to open the file picker. The default app enables `gpui-fast` and `native-updates`. For upstream GPUI, add `--no-default-features --features gpui-pre,native-updates` before `--`.
 
-Build the application on its own for distribution. Cargo unifies dependency features across selected packages, and the capture tool enables GPUI test support.
+For the Core API and a query example, run `cargo doc --locked -p gewu-core --no-deps --open`.
 
 ## Test and lint
 
@@ -25,33 +25,18 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
 ```
 
-For a focused check, run `cargo test --locked -p gewu-gpui` for window workflows or `cargo test --locked -p gewu-app` for the application model. The [Core README](crates/gewu-core/README.md) includes a query example and [benchmarks](crates/gewu-core/README.md#benchmarks). The workspace tests cover all codecs together. For codec changes, also run the file format tests with no codecs and each codec alone.
+Run `cargo test --locked -p <package>` for a single crate.
 
-```sh
-for codec in '' csv parquet xlsx; do
-  cargo test --locked -p gewu-core --test file_formats --no-default-features --features "$codec"
-done
-```
+Use `cargo +nightly fmt --all` to apply formatting and `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>` to check Markdown.
 
-[CI](.github/workflows/ci.yml) runs Clippy and the workspace tests on Linux, macOS and Windows. Workspace tests include the capture tool and simulated UI benchmark scenarios. The GPUI Pre job on Ubuntu lints the app, its benchmarks and the capture tool together, then links the application alone in the dev profile.
+## Review and measure
 
-After the platform tests pass, each platform uploads coverage for the product crates to Codecov. Coverage excludes the data generator and capture tool.
-
-Use `cargo +nightly fmt --all` to apply the repository’s unstable rustfmt rules. [CI (Docs)](.github/workflows/ci-docs.yml) checks Markdown independently. Among Markdown files, only the [shortcut reference](docs/spec/shortcuts.md) triggers Rust CI because the keymap tests embed it. After Markdown edits, run `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>`.
-
-## Visual review
-
-Each desktop CI job uploads a [visual review report](tools/ui-capture/README.md) for its platform. Check the rendered images against the [visual design](docs/dev/visual-design.md). Follow the guide to [compare a change](tools/ui-capture/README.md#review-a-change) or record findings.
+- [Visual review](docs/dev/visual-review.md) covers screenshots from [CI](.github/workflows/ci.yml), local captures and comparisons against a baseline.
+- The [benchmark guide](docs/dev/benchmarks.md) covers Core queries, UI latency, scrolling, blank cells and resource use.
 
 ## Package and verify
 
-The [Release workflow](.github/workflows/release.yml) builds Gewu with LTO on native runners for macOS (Apple Silicon and Intel), Linux (x86-64 and ARM64) and Windows (x64). Each job verifies the package with the native updater. The publication job requires all five packages.
-
-- **Stable** — After CI passes on `main`, push a `vX.Y.Z` tag matching the workspace version at that commit.
-- **Scheduled Nightly** — At 02:17 UTC, publish changes from the default branch. A complete Nightly for the same commit skips compilation. An incomplete site deployment can retry independently.
-- **Manual Nightly** — Run Release to build all five Actions artifacts. Select `publish` on the default branch to update the public Nightly.
-
-Configure the [signing keys and update site](docs/dev/app-updates.md) before publishing. For local packages, run the commands for your platform from the repository root. Pass the executable’s actual path if you use a custom Cargo target directory.
+See [Distribution and updates](docs/dev/app-updates.md) for publishing Stable and Nightly releases. To package locally, build the app by itself so the capture tool's GPUI test features stay out of the binary. Adjust the paths below if you use a custom Cargo target directory.
 
 ### macOS
 
@@ -82,8 +67,4 @@ cargo build --locked --release --bin gewu --target x86_64-pc-windows-msvc
 ./scripts/package-windows.ps1 target/x86_64-pc-windows-msvc/release/gewu.exe build/Gewu-windows-x86_64.zip
 ```
 
-Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Use [desktop capture](tools/ui-capture/README.md#windows-desktop-capture) to inspect the app in a real window.
-
-## Measure UI performance
-
-Use the [native UI benchmarks](crates/gewu-gpui/benches/README.md) to time document interactions and scrolling, check for blank cells and sample process resources. Use a real display for the [performance targets](crates/gewu-gpui/benches/README.md#performance-targets).
+Run `./scripts/rehearse-windows.ps1 build/Gewu-windows-x86_64.zip` to check the temporary update worker after the parent exits. Use [desktop capture](docs/dev/visual-review.md#desktop-capture) to inspect the app in a real window.

@@ -10,8 +10,9 @@ use arrow::{
 use num_traits::ToPrimitive;
 
 use crate::{
+    Result,
     col_view::Selection,
-    stats::{NumericDomain, Result, scan::for_each_valid},
+    stats::{NumericDomain, scan::for_each_valid},
 };
 
 /// An order statistic in the original column type.
@@ -104,7 +105,7 @@ impl<'a> Numeric<'a> {
     pub(super) fn for_operation(
         array: &'a ArrayRef,
         operation: crate::AnalysisOperation,
-    ) -> Result<Self> {
+    ) -> Result<Self, crate::AnalysisError> {
         Self::new(array).ok_or_else(|| crate::AnalysisError::UnsupportedType {
             operation,
             data_type: array.data_type().clone(),
@@ -245,7 +246,10 @@ pub(crate) fn analyze(view: crate::col_view::ColView<'_>) -> Result<NumericStati
     })
 }
 
-fn temporal_mean_label(data_type: &DataType, mean: Option<f64>) -> Result<Option<String>> {
+fn temporal_mean_label(
+    data_type: &DataType,
+    mean: Option<f64>,
+) -> arrow::error::Result<Option<String>> {
     if !data_type.is_temporal() {
         return Ok(None);
     }

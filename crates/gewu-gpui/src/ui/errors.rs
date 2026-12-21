@@ -1,7 +1,7 @@
 //! User-facing wording is chosen at the UI boundary, where the engine error still has its type.
 use gewu_core::{
     AnalysisError, BoundError, ColumnError, Error, ExportError, FileError, FilterError, FindError,
-    IoError, IoOperation, ValueParseError,
+    IoError, IoOperation, ValueParseError, WorksheetError,
 };
 
 use super::messages::format_name;
@@ -125,17 +125,6 @@ pub(crate) fn open_reason(error: &Error) -> String {
     }
 }
 
-/// Clipboard export has a stricter size cap and a different recovery action from file export.
-pub(crate) fn clipboard_message(error: &Error) -> String {
-    match error {
-        Error::Export(ExportError::SizeLimit { limit }) => format!(
-            "The selection exceeds the {} MiB clipboard limit. Use File > Export to save it.",
-            limit / (1024 * 1024)
-        ),
-        _ => message(error),
-    }
-}
-
 /// Every engine error in words. Each kind is listed, so a new kind fails to compile until it
 /// is worded. Contract violations, which no user action causes, share one internal message.
 pub(crate) fn message(error: &Error) -> String {
@@ -167,12 +156,6 @@ fn io_message(e: &IoError) -> String {
 fn file_message(error: &FileError) -> String {
     match error {
         FileError::UnknownFormat => "Choose a Parquet, CSV, TSV or Excel file.".into(),
-        FileError::FormatDisabled { format } => {
-            format!(
-                "This build of Gewu cannot open {} files.",
-                format_name(*format)
-            )
-        }
         FileError::Decode { format, source } => {
             format!(
                 "Could not read the file as {}. {source}",
@@ -180,15 +163,15 @@ fn file_message(error: &FileError) -> String {
             )
         }
         FileError::NoWorksheets => "The workbook has no worksheets.".into(),
-        FileError::SheetNotFound { sheet } => {
-            format!("The workbook has no worksheet named “{sheet}”.")
-        }
-        FileError::ErrorCell {
-            sheet,
-            row,
-            column,
-            error,
-        } => format!("The worksheet “{sheet}” contains {error} at row {row}, column {column}."),
+        FileError::Worksheet { sheet, source, .. } => match source {
+            WorksheetError::NotFound => format!("The workbook has no worksheet named “{sheet}”."),
+            WorksheetError::ErrorCell { row, column, error } => {
+                format!("The worksheet “{sheet}” contains {error} at row {row}, column {column}.")
+            }
+            WorksheetError::Decode(error) => {
+                format!("Could not read the worksheet “{sheet}”. {error}")
+            }
+        },
         FileError::UnsupportedColumnType { column, data_type } => {
             format!("Gewu cannot show the column “{column}” of type {data_type}.")
         }
@@ -198,8 +181,7 @@ fn file_message(error: &FileError) -> String {
             super::messages::format_count(*limit)
         ),
         FileError::Io(e) => io_message(e),
-        FileError::UnexpectedFormat { .. } => internal(error),
-        FileError::Internal(e) => internal(e),
+        FileError::NotWorkbook(_) => internal(error),
     }
 }
 
@@ -234,11 +216,6 @@ fn bound_message(error: &BoundError) -> String {
 
 fn filter_message(error: &FilterError) -> String {
     match error {
-        FilterError::InvalidValue {
-            value,
-            expected,
-            reason,
-        } => invalid_value(value, expected, *reason),
         FilterError::ReversedRange { min, max } => {
             format!("The minimum {min} is greater than the maximum {max}.")
         }
@@ -249,9 +226,7 @@ fn filter_message(error: &FilterError) -> String {
             format!("This filter does not apply to {data_type} values.")
         }
         FilterError::Bound(e) => bound_message(e),
-        FilterError::Column(e) => column_message(e),
         FilterError::ValueTypeMismatch { .. } => internal(error),
-        FilterError::Internal(e) => internal(e),
     }
 }
 
@@ -261,12 +236,10 @@ fn find_message(error: &FindError) -> String {
             "The search text is too complex to match.".into()
         }
         FindError::EmptyQuery => "Enter text to find.".into(),
-        FindError::Filter(e) => filter_message(e),
         FindError::InvalidHighlightRows { .. }
         | FindError::InvalidCursorRow { .. }
         | FindError::InvalidCursorColumn { .. }
         | FindError::InvalidHighlightColumn { .. } => internal(error),
-        FindError::Internal(e) => internal(e),
     }
 }
 
@@ -286,12 +259,9 @@ fn analysis_message(error: &AnalysisError) -> String {
             "This axis does not support a logarithmic scale.".into()
         }
         AnalysisError::Bound(e) => bound_message(e),
-        AnalysisError::Column(e) => column_message(e),
-        AnalysisError::Filter(e) => filter_message(e),
         AnalysisError::InvalidBinCount { .. } | AnalysisError::InvalidScatterLimit { .. } => {
             internal(error)
         }
-        AnalysisError::Internal(e) => internal(e),
     }
 }
 
@@ -300,24 +270,14 @@ fn export_message(error: &ExportError) -> String {
         ExportError::SourceIsDestination { .. } => {
             "The export would replace its source file. Choose another destination.".into()
         }
-        ExportError::NestedColumns { format, .. } => format!(
-            "Choose Parquet to preserve nested values, or export them as text in {}.",
-            format_name(*format)
-        ),
         ExportError::Encode { format, source } => {
             format!(
                 "Could not write the data as {}. {source}",
                 format_name(*format)
             )
         }
-        ExportError::FormatDisabled { format } => {
-            format!(
-                "This build of Gewu cannot write {} files.",
-                format_name(*format)
-            )
-        }
-        ExportError::SizeLimit { limit } => format!(
-            "The export exceeds the {} MiB limit.",
+        ExportError::ClipboardLimit { limit } => format!(
+            "The selection exceeds the {} MiB clipboard limit. Use File > Export to save it.",
             limit / (1024 * 1024)
         ),
         ExportError::XlsxRows { actual, limit } => format!(
@@ -330,8 +290,6 @@ fn export_message(error: &ExportError) -> String {
         }
         ExportError::Io(e) => io_message(e),
         ExportError::Cancelled => "Cancelled".into(),
-        ExportError::AlreadyStarted => internal(error),
-        ExportError::Internal(e) => internal(e),
     }
 }
 
@@ -341,7 +299,6 @@ fn column_message(error: &ColumnError) -> String {
         ColumnError::RowOutOfBounds { .. }
         | ColumnError::NotFound { .. }
         | ColumnError::Duplicate { .. } => internal(error),
-        ColumnError::Internal(e) => internal(e),
     }
 }
 

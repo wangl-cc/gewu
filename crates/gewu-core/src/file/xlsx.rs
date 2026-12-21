@@ -26,56 +26,63 @@ use super::{
     CHUNK_ROWS, ExportData, LoadedFile, WriteProgress,
     error::{ReadError, WriteError},
 };
-use crate::{FileMetadata, OpenOptions, Result};
+use crate::{CodecError, FileError, FileMetadata, OpenOptions, Result, WorksheetError};
 
-fn worksheet_names(workbook: &Xlsx<File>) -> Vec<String> {
-    workbook
+pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, ReadError> {
+    let mut workbook = Xlsx::new(file)?;
+    let sheets: Arc<[String]> = workbook
         .sheets_metadata()
         .iter()
         .filter(|sheet| sheet.typ == SheetType::WorkSheet)
         .map(|sheet| sheet.name.clone())
-        .collect()
-}
-
-pub(super) fn sheet_names(file: File) -> Result<Vec<String>, ReadError> {
-    Ok(worksheet_names(&Xlsx::new(file)?))
-}
-
-pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, ReadError> {
-    let mut workbook = Xlsx::new(file)?;
-    let sheets = worksheet_names(&workbook);
-    let sheet = options
-        .sheet
-        .as_ref()
-        .or_else(|| sheets.first())
-        .ok_or(ReadError::from(crate::FileError::NoWorksheets))?
-        .clone();
-    if !sheets.contains(&sheet) {
-        return Err(crate::FileError::SheetNotFound { sheet }.into());
+        .collect();
+    let first = sheets.first().ok_or(FileError::NoWorksheets)?;
+    let sheet = options.sheet.as_ref().unwrap_or(first).clone();
+    let result = if sheets.contains(&sheet) {
+        read_sheet(&mut workbook, &sheet, options.has_header)
+    } else {
+        Err(WorksheetError::NotFound)
+    };
+    match result {
+        Ok(batch) => Ok(LoadedFile {
+            batch,
+            metadata: FileMetadata::Xlsx { sheet, sheets },
+        }),
+        Err(source) => Err(FileError::Worksheet {
+            sheet,
+            sheets,
+            source,
+        }
+        .into()),
     }
-    let range = workbook.worksheet_range(&sheet)?;
+}
+
+fn read_sheet(
+    workbook: &mut Xlsx<File>,
+    sheet: &str,
+    has_header: bool,
+) -> Result<RecordBatch, WorksheetError> {
+    let range = workbook.worksheet_range(sheet).map_err(CodecError::from)?;
     // Excel error values are data errors, including errors used as headers.
     // Do not silently turn them into nulls or ordinary text.
     let origin = range.start().unwrap_or((0, 0));
     for (row, values) in range.rows().enumerate() {
         for (column, value) in values.iter().enumerate() {
             if let Data::Error(error) = value {
-                return Err(crate::FileError::ErrorCell {
-                    sheet: sheet.clone(),
+                return Err(WorksheetError::ErrorCell {
                     row: origin.0 + row as u32 + 1,
                     column: origin.1 + column as u32 + 1,
                     error: error.to_string(),
-                }
-                .into());
+                });
             }
         }
     }
-    let skip = usize::from(options.has_header && range.height() > 0);
+    let skip = usize::from(has_header && range.height() > 0);
     let header = range.rows().next();
     let mut fields = Vec::with_capacity(range.width());
     let mut arrays = Vec::with_capacity(range.width());
     for column in 0..range.width() {
-        let name = if options.has_header {
+        let name = if has_header {
             header
                 .map(|row| cell_text(&row[column]))
                 .unwrap_or_default()
@@ -87,14 +94,12 @@ pub(super) fn read(file: File, options: &OpenOptions) -> Result<LoadedFile, Read
         fields.push(Field::new(name, array.data_type().clone(), true));
         arrays.push(array);
     }
-    Ok(LoadedFile {
-        batch: RecordBatch::try_new_with_options(
-            Arc::new(Schema::new(fields)),
-            arrays,
-            &RecordBatchOptions::new().with_row_count(Some(range.height() - skip)),
-        )?,
-        metadata: FileMetadata::Xlsx { sheet, sheets },
-    })
+    Ok(RecordBatch::try_new_with_options(
+        Arc::new(Schema::new(fields)),
+        arrays,
+        &RecordBatchOptions::new().with_row_count(Some(range.height() - skip)),
+    )
+    .map_err(CodecError::from)?)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -231,7 +236,7 @@ fn cell_text(value: &Data) -> String {
 
 pub(super) fn write(
     file: &mut File,
-    data: ExportData<'_>,
+    data: &ExportData,
     progress: WriteProgress<'_>,
 ) -> Result<(), WriteError> {
     if data.rows.len() > MAX_DATA_ROWS {
@@ -246,17 +251,6 @@ pub(super) fn write(
             actual: data.columns.len() as u32,
             limit: MAX_COLUMNS as u32,
         }
-        .into());
-    }
-    if data
-        .columns
-        .iter()
-        .zip(data.as_text)
-        .any(|(column, &as_text)| !as_text && column.data_type().is_nested())
-    {
-        return Err(crate::InternalError::Invariant(
-            "nested columns reached the XLSX writer despite export validation".into(),
-        )
         .into());
     }
     progress.check()?;

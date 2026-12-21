@@ -9,8 +9,8 @@ impl Dataset {
     /// Filter the full dataset, producing an independent [`FilteredView`].
     /// Rows must satisfy every condition. Unknown or repeated columns and
     /// conditions that cannot be bound to their column type return an error.
-    /// Each condition retains a bitmap over the full dataset so [`FilteredView::facet`]
-    /// can omit it without evaluating the other predicates again.
+    /// Filter choices and distributions reuse per-condition bitmaps to omit the
+    /// edited column’s condition without re-evaluating the other filters.
     /// Empty filter lists return [`Self::unfiltered`] with zero row-ID allocation.
     pub fn filter(self: &Arc<Self>, filters: &[ColumnFilter]) -> Result<Arc<FilteredView>> {
         let mut seen = HashSet::with_capacity(filters.len());

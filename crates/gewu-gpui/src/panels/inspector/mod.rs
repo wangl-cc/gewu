@@ -89,8 +89,14 @@ pub(crate) struct Inspector {
 
 impl Inspector {
     pub(crate) fn new(snapshot: &TableSnapshot, cx: &mut Context<Self>) -> Self {
+        let mut inspector = Self::hidden(snapshot);
+        inspector.set_visible(true, cx);
+        inspector
+    }
+
+    pub(crate) fn hidden(snapshot: &TableSnapshot) -> Self {
         let mut inspector = Self {
-            visible: true,
+            visible: false,
             analyses: snapshot.applied().analyses().clone(),
             columns: snapshot.columns().clone(),
             width: 300.,
@@ -113,7 +119,6 @@ impl Inspector {
             showing: Showing::Empty,
         };
         inspector.repair_selection();
-        inspector.load(cx);
         inspector
     }
 
@@ -122,16 +127,7 @@ impl Inspector {
     }
 
     pub(crate) fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
-        if self.visible == visible {
-            return;
-        }
-        self.visible = visible;
-        if visible && matches!(self.showing, Showing::Empty) {
-            self.load(cx);
-        } else if !visible && matches!(self.showing, Showing::Loading { .. }) {
-            self.showing = Showing::Empty;
-        }
-        cx.notify();
+        self.edit(cx, |p| p.visible = visible);
     }
 
     pub(crate) fn plotted_column(&self, chart_id: EntityId) -> Option<ColumnId> {
@@ -197,12 +193,16 @@ impl Inspector {
     }
 
     pub(crate) fn set_page(&mut self, page: Page, cx: &mut Context<Self>) {
-        self.edit(cx, |p| p.page = page);
+        self.edit(cx, |p| {
+            p.visible = true;
+            p.page = page;
+        });
     }
 
     pub(crate) fn inspect(&mut self, column: ColumnId, cx: &mut Context<Self>) {
         if self.info(Some(column)).is_some() {
             self.edit(cx, |p| {
+                p.visible = true;
                 p.page = Page::Column;
                 p.column.selected = Some(column);
             });
@@ -225,7 +225,11 @@ impl Inspector {
         let rows = self.analyses.clone();
         let before = self.analysis();
         edit(self);
-        if !Arc::ptr_eq(&rows, &self.analyses) || before != self.analysis() {
+        let changed = !Arc::ptr_eq(&rows, &self.analyses) || before != self.analysis();
+        if changed || (!self.visible && matches!(self.showing, Showing::Loading { .. })) {
+            self.showing = Showing::Empty;
+        }
+        if self.visible && matches!(self.showing, Showing::Empty) {
             self.load(cx);
         }
         cx.notify();
@@ -233,9 +237,6 @@ impl Inspector {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         self.showing = Showing::Empty;
-        if !self.visible {
-            return;
-        }
         let rows = self.analyses.clone();
         let scale = |col: Option<&ColumnInfo>, value| {
             if col.is_some_and(|c| c.capabilities.logarithmic) {

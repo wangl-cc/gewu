@@ -1,8 +1,10 @@
 //! A pending table copy loses priority to any newer Gewu copy. On macOS and Windows
 //! also check for writes by other apps before publishing the result.
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{
+    Arc, Weak,
+    atomic::{AtomicBool, Ordering},
+};
 
-use gewu_core::Export;
 use gpui_kit::{App, ClipboardItem, Global};
 
 #[cfg(target_os = "macos")]
@@ -13,54 +15,16 @@ pub(crate) use super::macos::pasteboard::PasteboardError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PasteboardError {}
 
-/// While waiting for the row mapping, the slot is empty. Either the worker registers
-/// its writer first, or cancellation prevents registration. Only the worker owns the writer.
+/// Only the active request and its encoder need to keep the flag alive.
 #[derive(Default)]
-pub(crate) struct CopyEncoder {
-    registration: OnceLock<Registration>,
-}
-
-enum Registration {
-    Cancelled,
-    Registered(Weak<Export>),
-}
-
-impl CopyEncoder {
-    pub(crate) fn prepare(
-        &self,
-        build: impl FnOnce() -> gewu_core::Result<Export>,
-    ) -> gewu_core::Result<Arc<Export>> {
-        // A superseded worker may still be queued. Skip materializing its row indices.
-        if self.registration.get().is_some() {
-            return Err(gewu_core::ExportError::Cancelled.into());
-        }
-        let job = Arc::new(build()?);
-        // Cancellation could also have arrived while the worker prepared the rows.
-        self.registration
-            .set(Registration::Registered(Arc::downgrade(&job)))
-            .map_err(|_| gewu_core::ExportError::Cancelled)?;
-        Ok(job)
-    }
-
-    fn cancel(&self) {
-        if let Registration::Registered(writer) =
-            self.registration.get_or_init(|| Registration::Cancelled)
-            && let Some(writer) = writer.upgrade()
-        {
-            writer.cancel();
-        }
-    }
-}
-
-#[derive(Default)]
-struct CurrentCopy(Weak<CopyEncoder>);
+struct CurrentCopy(Weak<AtomicBool>);
 
 impl Global for CurrentCopy {}
 
 impl CurrentCopy {
-    fn replace(&mut self, next: Weak<CopyEncoder>) {
+    fn replace(&mut self, next: Weak<AtomicBool>) {
         if let Some(previous) = self.0.upgrade() {
-            previous.cancel();
+            previous.store(true, Ordering::Relaxed);
         }
         self.0 = next;
     }
@@ -68,7 +32,8 @@ impl CurrentCopy {
 
 pub(crate) fn has_pending_copy(cx: &App) -> bool {
     cx.try_global::<CurrentCopy>()
-        .is_some_and(|current| current.0.strong_count() > 0)
+        .and_then(|current| current.0.upgrade())
+        .is_some_and(|cancelled| !cancelled.load(Ordering::Relaxed))
 }
 
 /// Toolkit text fields write directly to the pasteboard. Join their actions
@@ -78,33 +43,30 @@ pub(crate) fn supersede(cx: &mut App) {
 }
 
 pub(crate) struct CopyRequest {
-    pub(crate) encoder: Arc<CopyEncoder>,
+    pub(crate) cancelled: Arc<AtomicBool>,
     clipboard: ClipboardState,
 }
 
 impl CopyRequest {
     pub fn begin(cx: &mut App) -> Self {
-        let encoder = Arc::new(CopyEncoder::default());
+        let cancelled = Arc::new(AtomicBool::new(false));
         cx.default_global::<CurrentCopy>()
-            .replace(Arc::downgrade(&encoder));
+            .replace(Arc::downgrade(&cancelled));
         Self {
-            encoder,
+            cancelled,
             clipboard: ClipboardState::read(cx),
         }
     }
 
     pub fn is_current(&self, cx: &App) -> bool {
-        cx.global::<CurrentCopy>()
-            .0
-            .ptr_eq(&Arc::downgrade(&self.encoder))
-            && self.clipboard == ClipboardState::read(cx)
+        !self.cancelled.load(Ordering::Relaxed) && self.clipboard == ClipboardState::read(cx)
     }
 }
 
 impl Drop for CopyRequest {
     fn drop(&mut self) {
         // Closing the table drops the waiter even if the worker is inside a synchronous write.
-        self.encoder.cancel();
+        self.cancelled.store(true, Ordering::Relaxed);
     }
 }
 

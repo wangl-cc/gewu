@@ -9,7 +9,7 @@ Return a short, evidence-backed list of issues and design decisions. Leave fixes
 
 ## Prepare
 
-Read [the capture guide](../../../tools/ui-capture/README.md) and the relevant [interface requirements](../../../docs/spec/interface.md). Run from the repository root. Use a fresh output directory for each capture. Keep the supplied report and baseline unchanged.
+Read [the capture guide](../../../docs/dev/visual-review.md) and the relevant [interface requirements](../../../docs/spec/interface.md). Run from the repository root. Use a fresh output directory for each capture. Keep the supplied report and baseline unchanged.
 
 - For a change, inspect the diff and compare matching scenes, platform and build conditions with `--baseline DIR`. Without a suitable reference, run a full review and state that regressions cannot be attributed to the change.
 - For a broad review, use `--review full`. To reuse supplied images, add `--report DIR` for each distinct input. If the user provided an existing incremental report, inspect its queue directly to retain the before/after pairs.
@@ -23,6 +23,6 @@ In a full review, check one representative per scene even when unchanged. Use th
 
 ## Record
 
-Write a temporary JSON file in the [findings format](../../../tools/ui-capture/README.md#record-a-review). List only frame paths actually inspected. Keep partial coverage explicit. Cite the visible symptom, location, expected behavior and a reproduction hint for each finding. Separate demonstrable issues from requests for design judgment. Never infer that an interaction works or fails from a still image alone.
+Write a temporary JSON file in the [findings format](../../../docs/dev/visual-review.md#record-a-review). List only frame paths actually inspected. Keep partial coverage explicit. Cite the visible symptom, location, expected behavior and a reproduction hint for each finding. Separate demonstrable issues from requests for design judgment. Never infer that an interaction works or fails from a still image alone.
 
 Attach notes to the new report with `cargo run --locked -p gewu-ui-capture -- --output DIR --findings FILE`. If reviewing someone else's report, use a working copy. Return the local index link, the checks and actual coverage, the most consequential findings and any unresolved limitations. Do not publish screenshots or send them to another service.

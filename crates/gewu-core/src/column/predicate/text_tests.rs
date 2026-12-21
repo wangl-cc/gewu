@@ -78,7 +78,7 @@ fn compiled_matching_preserves_arrows_unicode_and_literal_semantics() {
             let pattern: ArrayRef = Arc::new(StringArray::from(vec![format!("%{escaped}%")]));
             let pattern = cast(&pattern, &data_type).unwrap();
             let expected = ilike(&array, &Scalar::new(pattern)).unwrap();
-            let test = contains(&array, query, false, None).unwrap();
+            let test = text_match(&array, query, TextMatch::Contains, false).unwrap();
             let mut actual = vec![false; array.len()];
             test.evaluate(0..array.len(), &mut actual);
             assert_eq!(

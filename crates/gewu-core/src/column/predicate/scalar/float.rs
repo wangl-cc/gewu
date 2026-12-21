@@ -5,12 +5,9 @@ use arrow::{
     datatypes::{DataType, Float16Type, Float32Type, Float64Type},
 };
 
-use crate::{
-    column::predicate::Result,
-    execution::{
-        predicate::{Predicate, collect_bits, with_nulls},
-        selection::RowSelection,
-    },
+use crate::execution::{
+    predicate::{Predicate, collect_bits, with_nulls},
+    selection::RowSelection,
 };
 
 /// Parse at the column's resolution before widening for comparison. In
@@ -26,11 +23,6 @@ fn native(data_type: &DataType, text: &str) -> Option<f64> {
     }
 }
 
-fn explicit_infinity(text: &str) -> bool {
-    let magnitude = text.strip_prefix(['+', '-']).unwrap_or(text);
-    magnitude.eq_ignore_ascii_case("inf") || magnitude.eq_ignore_ascii_case("infinity")
-}
-
 pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a>> {
     let ty = array.data_type();
     let target = native(ty, text)?;
@@ -38,7 +30,7 @@ pub(super) fn search<'a>(array: &'a ArrayRef, text: &str) -> Option<Predicate<'a
         return Some(nan(array));
     }
     if target.is_infinite() {
-        if explicit_infinity(text) {
+        if crate::scalar::float::explicit_infinity(text) {
             return Some(bound_range(array, target, target));
         }
         // An interval centered outside a narrow column can still overlap it.
@@ -125,22 +117,6 @@ pub(super) fn nan(array: &ArrayRef) -> Predicate<'_> {
         DataType::Float64 => native!(Float64Type),
         _ => unreachable!("float dispatch"),
     }
-}
-
-pub(super) fn equals<'a>(array: &'a ArrayRef, text: &str) -> Result<Predicate<'a>> {
-    let target =
-        native(array.data_type(), text).ok_or_else(|| crate::FilterError::InvalidValue {
-            value: text.into(),
-            expected: array.data_type().clone(),
-            reason: crate::ValueParseError::InvalidSyntax,
-        })?;
-    if target.is_infinite() && !explicit_infinity(text) {
-        return Ok(Predicate::empty());
-    }
-    if target.is_nan() {
-        return Ok(nan(array));
-    }
-    Ok(bound_range(array, target, target))
 }
 
 #[cfg(test)]

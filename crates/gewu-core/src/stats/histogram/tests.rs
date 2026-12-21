@@ -12,15 +12,17 @@ fn positive_bins(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).unwrap()
 }
 
+fn counts(view: ColView<'_>, bins: u32) -> Result<Histogram, AnalysisError> {
+    distribution(view, positive_bins(bins), AxisScale::Linear).map(|result| result.histogram)
+}
+
 fn verify_bins(fixture: Fixture, bins: u32) -> RangeHistogram {
     let view = fixture.view();
     let bins = NonZeroU32::new(bins).unwrap();
-    let result = build_scaled(fixture.view(), bins, AxisScale::Linear)
+    let result = filter_distribution(fixture.view(), bins, AxisScale::Linear)
         .unwrap()
         .unwrap();
-    let statistics = counts(fixture.view(), bins.get()).unwrap();
-    assert_eq!(statistics, result.histogram);
-    let inspector: RangeHistogram = counts_scaled(fixture.view(), bins, AxisScale::Linear).unwrap();
+    let inspector = distribution(fixture.view(), bins, AxisScale::Linear).unwrap();
     assert_eq!(inspector, result);
     assert_eq!(result.ranges.len(), result.histogram.counts.len());
     assert!(result.ranges.first().unwrap().min.is_none());
@@ -69,11 +71,8 @@ fn statistics_preserve_requested_bins_and_exact_decimal_membership() {
             .unwrap(),
     );
     let fixture = crate::col_view::fixture::Fixture::all(&array);
-    let histogram = counts(fixture.view(), 100).unwrap();
-    assert_eq!(histogram.counts, vec![1; 100]);
-    let rich: RangeHistogram =
-        counts_scaled(fixture.view(), positive_bins(100), AxisScale::Linear).unwrap();
-    assert_eq!(rich.histogram, histogram);
+    let rich = distribution(fixture.view(), positive_bins(100), AxisScale::Linear).unwrap();
+    assert_eq!(rich.histogram.counts, vec![1; 100]);
     assert_eq!(rich.ranges.len(), 100);
     assert_eq!(
         rich.ranges[50].min.as_ref().unwrap().display(),
@@ -129,7 +128,7 @@ fn missing_finite_domain_preserves_nan_null_and_infinity_semantics() {
             all.rows().len() as u64
         );
         assert!(
-            build_scaled(all.view(), positive_bins(3), AxisScale::Linear)
+            filter_distribution(all.view(), positive_bins(3), AxisScale::Linear)
                 .unwrap()
                 .is_none()
         );
@@ -167,7 +166,7 @@ fn missing_finite_domain_preserves_nan_null_and_infinity_semantics() {
         ));
 
         assert!(
-            build_scaled(all.view(), positive_bins(40), AxisScale::Linear)
+            filter_distribution(all.view(), positive_bins(40), AxisScale::Linear)
                 .unwrap()
                 .is_none()
         );
@@ -374,7 +373,7 @@ fn omitted_charts_and_empty_facets_are_explicit() {
     for array in arrays {
         let all = Fixture::all(&array);
         assert!(
-            build_scaled(all.view(), positive_bins(60), AxisScale::Linear)
+            filter_distribution(all.view(), positive_bins(60), AxisScale::Linear)
                 .unwrap()
                 .is_none()
         );
@@ -382,7 +381,7 @@ fn omitted_charts_and_empty_facets_are_explicit() {
     let array: ArrayRef = Arc::new(Int64Array::from_iter_values(0..100));
     let empty = Fixture::new(&array, vec![]);
     assert!(
-        build_scaled(empty.view(), positive_bins(60), AxisScale::Linear)
+        filter_distribution(empty.view(), positive_bins(60), AxisScale::Linear)
             .unwrap()
             .is_none()
     );

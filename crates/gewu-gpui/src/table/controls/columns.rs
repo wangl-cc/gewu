@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use gewu_app::ColumnEdit;
-use gewu_core::ColumnId;
+use gewu_core::{ColumnId, TextSearch};
 use gpui_kit::{
     base::{
         self, CheckboxState, TestSupportExt,
@@ -41,15 +41,22 @@ fn rule_row(raw: Option<usize>, checkbox: Checkbox) -> base::ObservedElement<Sta
         .child(checkbox.flex_1())
 }
 
-fn matches_search(column: &gewu_core::ColumnInfo, query: &str) -> bool {
-    query.is_empty() || column.name.to_lowercase().contains(query)
-}
-
 pub(super) struct ColumnList {
     pub(super) search: Entity<InputState>,
+    filter: Option<gewu_core::Result<HashSet<ColumnId>>>,
     _events: Subscription,
     scroll: ScrollHandle,
     edge: base::AutoScroll,
+}
+
+impl ColumnList {
+    fn matches(&self, id: ColumnId) -> bool {
+        match &self.filter {
+            None => true,
+            Some(Ok(ids)) => ids.contains(&id),
+            Some(Err(_)) => false,
+        }
+    }
 }
 
 pub(super) struct HideConfirmation {
@@ -70,13 +77,30 @@ impl TableView {
             );
             input
         });
-        let events = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+        let events = cx.subscribe(&search, |table, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                cx.notify();
+                let query = input.read(cx).value();
+                // Labels belong to the schema, so moving or hiding a column preserves its match.
+                let filter = (!query.is_empty()).then(|| {
+                    let search = TextSearch::new(&query)?;
+                    Ok(table
+                        .snapshot()
+                        .columns()
+                        .schema()
+                        .iter()
+                        .filter(|column| search.is_match(&column.name))
+                        .map(|column| column.id)
+                        .collect())
+                });
+                if let Some(list) = table.controls.columns_mut() {
+                    list.filter = filter;
+                    cx.notify();
+                }
             }
         });
         let list = ColumnList {
             search,
+            filter: None,
             _events: events,
             scroll: ScrollHandle::default(),
             edge: base::AutoScroll::default(),
@@ -90,20 +114,18 @@ impl TableView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let query = list.search.read(cx).value().to_lowercase();
-        let mut matches = Vec::new();
-        for (position, column) in self.columns().visible_then_hidden() {
-            if matches_search(column, &query) {
-                matches.push((position, column));
-            }
-        }
+        let matches: Vec<_> = self
+            .columns()
+            .visible_then_hidden()
+            .filter(|(_, column)| list.matches(column.id))
+            .collect();
         let matching: Vec<_> = matches.iter().map(|(_, column)| column.id).collect();
         let state =
             crate::ui::aggregate_state(matches.iter().map(|(position, _)| position.is_some()));
         let all_shown = state == CheckboxState::Checked;
         let all = crate::ui::checkbox_state(
             "all-columns",
-            if query.is_empty() {
+            if list.filter.is_none() {
                 "All Columns"
             } else {
                 crate::ui::messages::ALL_MATCHING
@@ -146,6 +168,14 @@ impl TableView {
                 window,
                 cx,
             ))
+            .children(
+                list.filter
+                    .as_ref()
+                    .and_then(|result| result.as_ref().err())
+                    .map(|error| {
+                        crate::ui::errors::inline_warning(crate::ui::errors::message(error))
+                    }),
+            )
             .child(
                 div()
                     .id("column-selection")
@@ -191,7 +221,7 @@ impl TableView {
     ) -> base::ObservedElement<Stateful<Div>> {
         let colors = crate::theme::GewuPalette::get(cx);
         let id = column.id;
-        let raw = id.into_raw() as usize;
+        let raw = id.index();
         let toggle = crate::ui::checkbox(
             ("toggle-column", raw),
             column.name.clone(),
@@ -517,14 +547,13 @@ impl TableView {
         }
         if let Some(Panel::Columns(list)) = self.controls.panel() {
             // The list skips nonmatches and puts hidden columns after all shown columns.
-            let query = list.search.read(cx).value().to_lowercase();
-            let row = if query.is_empty() {
+            let row = if list.filter.is_none() {
                 to.index()
             } else {
                 self.columns()
                     .iter()
                     .take(to.index())
-                    .filter(|column| matches_search(column, &query))
+                    .filter(|column| list.matches(column.id))
                     .count()
             };
             list.scroll.scroll_to_item(row);

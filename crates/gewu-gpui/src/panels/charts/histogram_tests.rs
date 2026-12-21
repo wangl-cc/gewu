@@ -17,7 +17,7 @@ fn enhanced_contrast_outlines_nonempty_inspector_bars() {
     let score = snapshot.dataset().column_infos()[1].id;
     let distribution = snapshot
         .analyses()
-        .distribution_with_ranges(
+        .distribution(
             score,
             crate::panels::charts::DEFAULT_BINS,
             AxisScale::Linear,

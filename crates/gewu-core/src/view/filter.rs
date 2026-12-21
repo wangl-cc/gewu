@@ -47,7 +47,7 @@ struct Tally {
 impl FilteredView {
     /// The values an editor for `column`'s filter can offer: those in rows
     /// passing every filter except `column`'s own, so its alternatives stay
-    /// visible. See [`Self::facet`].
+    /// visible.
     ///
     /// Only values with a positive count appear. [`FilterChoices::values`] is
     /// `None` when a complete bounded list is unavailable. The null count
@@ -87,7 +87,7 @@ impl FilteredView {
             crate::AnalysisOperation::FilterDistribution,
         )?;
         let mask = self.facet_mask(column);
-        Ok(stats::build_scaled(
+        Ok(stats::filter_distribution(
             ColView::from_mask(data, mask.as_ref()),
             bins,
             scale,
@@ -101,8 +101,7 @@ fn dictionary_choices(
 ) -> Result<FilterChoices> {
     let tally = tally_candidates(dictionary, mask);
     let array = dictionary.values();
-    let formatter =
-        crate::format::formatter(array.as_ref()).map_err(crate::InternalError::Arrow)?;
+    let formatter = crate::format::formatter(array.as_ref())?;
     let values = tally
         .counts
         .iter()

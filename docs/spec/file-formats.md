@@ -10,7 +10,7 @@ In an open CSV, TSV or XLSX document, **File → Import Options…** changes hea
 
 Opening a path again focuses its window. **File → Reload** reads the file again with the current header option and starts at the first worksheet. Success resets the table and its controls. Failure leaves the previous table visible. When another Gewu window exports to this path, a notice offers Reload. For changes made outside Gewu, choose Reload manually.
 
-**File → Export…** remembers the last successful export format unless **Remember last export format** is disabled in Settings. The initial format is Parquet. Export protects the original file even after a rename or when another path refers to the same file. The dataset and any outstanding exports keep one shared file handle open for this check.
+**File → Export…** defaults to Parquet and remembers the last successful format unless you disable **Remember last export format** in Settings. Gewu refuses to overwrite the source file, even after a rename or through another path to the same file.
 
 On macOS, the filename extension follows the format chosen in the save panel. On Linux and Windows, the filename extension selects the format. A missing or unsupported extension stops the export before writing and prompts you to use `.parquet`, `.csv`, `.tsv` or `.xlsx`.
 
@@ -34,7 +34,7 @@ Dates such as `2026-10-30` and ISO-style timestamps such as `2026-10-30T14:30:00
 
 ## XLSX
 
-Gewu opens the first worksheet by default and takes column names from the first occupied row unless headers are disabled. For workbooks with multiple sheets, select a worksheet in the strip below the table. Switching loads only the requested sheet and resets its Find, filters, sorting and analysis selections. If loading fails, the current sheet stays open; the sheet list remains available even if the first sheet cannot be read. Reading uses the occupied worksheet range, trimming blank edges including trailing all-null rows. Formula results come from cached values; Gewu does not recalculate formulas and rejects cells containing Excel errors.
+Gewu opens the first worksheet by default and takes column names from the first occupied row unless headers are disabled. For workbooks with multiple sheets, select a worksheet in the strip below the table. Switching loads only the requested sheet and resets its Find, filters, sorting and analysis selections. If loading fails, the current sheet stays open. When opening or reloading a workbook, you can choose another tab even if the first sheet fails to load. The tabs come from the workbook just read. Reading uses the occupied worksheet range, trimming blank edges including trailing all-null rows. Formula results come from cached values; Gewu does not recalculate formulas and rejects cells containing Excel errors.
 
 Export writes one worksheet with a header. Boolean values and ordinary finite numbers use native cells regardless of dictionary encoding. Integers exceeding 15 digits, decimals, dates/times and non-finite numbers use literal text to preserve displayed values. Nested columns are written as display text. Export omits other worksheets, styles and formulas.
 

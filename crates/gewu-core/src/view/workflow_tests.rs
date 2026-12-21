@@ -123,10 +123,12 @@ fn null_contains_and_typed_equality() {
     assert_eq!(names(&doc), ["b", "e", "f"]);
 
     let doc = dataset
-        .filter(&[ColumnFilter {
-            column: c2,
-            filter: Filter::exact(vec!["2.25".into()], false, false),
-        }])
+        .filter(&[dataset
+            .unfiltered()
+            .unsorted()
+            .exact_filter_for_cell(c2, crate::ViewRow(4))
+            .unwrap()
+            .unwrap()])
         .unwrap()
         .unsorted();
     assert_eq!(names(&doc), ["e"]);

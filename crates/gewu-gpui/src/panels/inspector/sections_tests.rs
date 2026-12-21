@@ -207,7 +207,7 @@ fn changing_rows_column_and_bin_count_only_displays_the_final_analysis() {
         assert_eq!(histogram.histogram.counts.iter().sum::<u64>(), 3);
         let expected = filtered
             .analyses()
-            .distribution_with_ranges(score, 4, AxisScale::Linear)
+            .distribution(score, 4, AxisScale::Linear)
             .unwrap();
         assert!(Arc::ptr_eq(histogram, &expected));
     });

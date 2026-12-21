@@ -29,13 +29,12 @@ use arrow::{
     buffer::{BooleanBuffer, NullBuffer},
     compute::take,
     datatypes::*,
+    error::Result,
     row::{RowConverter, SortField},
 };
 use rapidhash::RapidHashMap;
 
 use crate::execution::predicate::{Selector, with_nulls};
-
-type Result<T> = std::result::Result<T, crate::ColumnError>;
 
 mod primitive;
 
@@ -181,7 +180,7 @@ impl Dictionary {
         let converter = match RowConverter::new(vec![SortField::new(array.data_type().clone())]) {
             Ok(converter) => converter,
             Err(arrow::error::ArrowError::NotYetImplemented(_)) => return Ok(None),
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(error),
         };
         let nulls = array.nulls().cloned();
         let mut seen: HashMap<Box<[u8]>, u8> = HashMap::new();
