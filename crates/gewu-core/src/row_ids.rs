@@ -77,7 +77,6 @@ impl<'a> RowSlice<'a> {
         }
     }
 
-    #[cfg(any(feature = "parquet", feature = "csv", feature = "xlsx"))]
     pub(crate) fn chunks(self, chunk_size: usize) -> impl Iterator<Item = Self> {
         let len = self.len();
         (0..len)
@@ -103,7 +102,6 @@ impl<'a> RowSlice<'a> {
         }
     }
 
-    #[cfg(any(test, feature = "parquet", feature = "csv"))]
     pub(crate) fn contiguous_range(self) -> Option<Range<usize>> {
         match self {
             Self::Range { start, end } => Some(start..end),

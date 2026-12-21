@@ -13,29 +13,22 @@ use arrow::{
     datatypes::SchemaRef,
 };
 
-use crate::Result;
-#[cfg(any(feature = "parquet", feature = "csv"))]
-use crate::row_ids::RowSlice;
+use crate::{Result, row_ids::RowSlice};
 
-#[cfg(feature = "csv")]
 pub(crate) mod delimited;
 mod error;
 pub mod export;
 mod source;
 pub(crate) use source::Source;
-#[cfg(feature = "parquet")]
 mod parquet;
-#[cfg(feature = "xlsx")]
 mod xlsx;
 
 pub use error::{CodecError, ExportError, FileError, FileOperation};
 pub use export::{Export, ExportProgress};
 
-#[cfg(any(feature = "parquet", feature = "csv", feature = "xlsx"))]
 pub(crate) const CHUNK_ROWS: usize = 8 * 1024;
 
-/// A recognized file format. Variants remain available when a codec feature
-/// is disabled; attempting to use that codec returns `FileError::FormatDisabled`.
+/// A supported file format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileType {
     Parquet,
@@ -45,22 +38,6 @@ pub enum FileType {
 }
 
 impl FileType {
-    pub fn is_enabled(self) -> bool {
-        match self {
-            Self::Parquet => cfg!(feature = "parquet"),
-            Self::Csv | Self::Tsv => cfg!(feature = "csv"),
-            Self::Xlsx => cfg!(feature = "xlsx"),
-        }
-    }
-
-    pub(crate) fn require_enabled(self) -> Result<(), FileError> {
-        if self.is_enabled() {
-            Ok(())
-        } else {
-            Err(crate::FileError::FormatDisabled { format: self })
-        }
-    }
-
     /// The format a path's extension names, ignoring case. The content is not inspected,
     /// so an extensionless Parquet file has none; opening it still detects the format.
     pub fn from_path(path: &Path) -> Option<Self> {
@@ -204,7 +181,6 @@ pub(crate) struct LoadedFile {
 /// Returns an empty list when the workbook has no worksheets. The path must
 /// identify an XLSX file under the same detection rules as [`crate::Dataset::open`].
 pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
-    FileType::Xlsx.require_enabled()?;
     let path = path.as_ref();
     let mut file = File::open(path).map_err(|error| {
         FileError::Io(crate::IoError::new(crate::IoOperation::Open, path, error))
@@ -218,10 +194,7 @@ pub fn xlsx_sheet_names(path: impl AsRef<Path>) -> Result<Vec<String>> {
         }
         .into());
     }
-    #[cfg(feature = "xlsx")]
-    return Ok(xlsx::sheet_names(file).map_err(|error| error.with_format(FileType::Xlsx))?);
-    #[cfg(not(feature = "xlsx"))]
-    unreachable!("XLSX availability was checked above")
+    Ok(xlsx::sheet_names(file).map_err(|error| error.with_format(FileType::Xlsx))?)
 }
 
 pub(crate) fn read(
@@ -233,7 +206,6 @@ pub(crate) fn read(
         Some(format) => format,
         None => FileType::detect(path, &mut file)?,
     };
-    format.require_enabled()?;
     if options.sheet.is_some() && format != FileType::Xlsx {
         return Err(crate::FileError::UnexpectedFormat {
             operation: crate::FileOperation::SheetSelection,
@@ -242,16 +214,10 @@ pub(crate) fn read(
         });
     }
     let loaded = match format {
-        #[cfg(feature = "parquet")]
         FileType::Parquet => parquet::read(file),
-        #[cfg(feature = "csv")]
         FileType::Csv => delimited::read(file, path, b',', options),
-        #[cfg(feature = "csv")]
         FileType::Tsv => delimited::read(file, path, b'\t', options),
-        #[cfg(feature = "xlsx")]
         FileType::Xlsx => xlsx::read(file, options),
-        #[allow(unreachable_patterns)]
-        _ => Err(crate::FileError::FormatDisabled { format }.into()),
     };
     loaded
         .map_err(|error: error::ReadError| error.with_format(format))
@@ -259,7 +225,6 @@ pub(crate) fn read(
 }
 
 /// Shared table materialization for batch-oriented readers.
-#[cfg(any(feature = "parquet", feature = "csv"))]
 fn collect_batches(
     schema: &SchemaRef,
     batches: impl Iterator<Item = std::result::Result<RecordBatch, arrow::error::ArrowError>>,
@@ -288,13 +253,6 @@ fn collect_batches(
 /// Borrowed export snapshot. Codecs decide whether to access source rows
 /// directly or gather them into batches; no mandatory intermediate copy.
 #[derive(Clone)]
-#[cfg_attr(
-    not(any(feature = "parquet", feature = "csv", feature = "xlsx")),
-    expect(
-        dead_code,
-        reason = "No codec consumes the export snapshot in this configuration"
-    )
-)]
 pub(crate) struct ExportData<'a> {
     /// The written schema: nested columns written as text appear as `Utf8`.
     pub schema: SchemaRef,
@@ -304,7 +262,6 @@ pub(crate) struct ExportData<'a> {
     pub as_text: &'a [bool],
 }
 
-#[cfg(any(feature = "parquet", feature = "csv"))]
 impl ExportData<'_> {
     /// Borrow contiguous source rows; gather sorted/filtered rows only for the
     /// current bounded chunk. Neither codec needs a whole-column copy. Columns
@@ -338,7 +295,6 @@ impl ExportData<'_> {
 }
 
 /// The display text of every value, keeping nulls.
-#[cfg(any(feature = "parquet", feature = "csv"))]
 fn display_text(array: &dyn arrow::array::Array) -> Result<ArrayRef, crate::InternalError> {
     use std::fmt::Write as _;
     let formatter = crate::format::formatter(array)?;
@@ -357,16 +313,11 @@ fn display_text(array: &dyn arrow::array::Array) -> Result<ArrayRef, crate::Inte
 }
 
 #[derive(Clone, Copy)]
-#[cfg_attr(
-    not(any(feature = "parquet", feature = "csv", feature = "xlsx")),
-    expect(dead_code, reason = "No codec reports progress in this configuration")
-)]
 pub(crate) struct WriteProgress<'a> {
     pub cancelled: &'a AtomicBool,
     pub rows_written: &'a AtomicU64,
 }
 
-#[cfg(any(feature = "parquet", feature = "csv", feature = "xlsx"))]
 impl WriteProgress<'_> {
     pub fn check(self) -> Result<(), ExportError> {
         if self.cancelled.load(std::sync::atomic::Ordering::Relaxed) {
@@ -389,23 +340,11 @@ pub(crate) fn write(
     data: ExportData<'_>,
     progress: WriteProgress<'_>,
 ) -> Result<(), ExportError> {
-    if !format.is_enabled() {
-        return Err(ExportError::FormatDisabled { format });
-    }
     let result = match format {
-        #[cfg(feature = "parquet")]
         FileType::Parquet => parquet::write(file, options.parquet_compression, data, progress),
-        #[cfg(feature = "csv")]
         FileType::Csv => delimited::write(file, b',', options.include_header, data, progress),
-        #[cfg(feature = "csv")]
         FileType::Tsv => delimited::write(file, b'\t', options.include_header, data, progress),
-        #[cfg(feature = "xlsx")]
         FileType::Xlsx => xlsx::write(file, data, progress),
-        #[allow(unreachable_patterns)]
-        _ => {
-            let _ = (file, options, data, progress);
-            Err(ExportError::FormatDisabled { format }.into())
-        }
     };
     result.map_err(|error: error::WriteError| error.with_format(format))
 }
@@ -429,44 +368,35 @@ pub(crate) fn write_delimited_to_memory(
             .into());
         }
     };
-    #[cfg(not(feature = "csv"))]
-    {
-        let _ = (delimiter, options, data, progress, limit);
-        Err(ExportError::FormatDisabled { format })
-    }
-    #[cfg(feature = "csv")]
-    {
-        let mut buffer = LimitedBuffer {
-            bytes: Vec::new(),
-            limit,
-            exceeded: false,
-        };
-        let result = delimited::write(
-            &mut buffer,
-            delimiter,
-            options.include_header,
-            data,
-            progress,
-        );
+    let mut buffer = LimitedBuffer {
+        bytes: Vec::new(),
+        limit,
+        exceeded: false,
+    };
+    let result = delimited::write(
+        &mut buffer,
+        delimiter,
+        options.include_header,
+        data,
+        progress,
+    );
 
-        if buffer.exceeded {
-            return Err(ExportError::SizeLimit {
-                limit: limit as u64,
-            });
-        }
-        result.map_err(|error| error.with_format(format))?;
-        Ok(buffer.bytes)
+    if buffer.exceeded {
+        return Err(ExportError::SizeLimit {
+            limit: limit as u64,
+        });
     }
+    result.map_err(|error| error.with_format(format))?;
+    Ok(buffer.bytes)
 }
+
 /// An in-memory destination that refuses to grow past its limit.
-#[cfg(feature = "csv")]
 struct LimitedBuffer {
     bytes: Vec<u8>,
     limit: usize,
     exceeded: bool,
 }
 
-#[cfg(feature = "csv")]
 impl std::io::Write for LimitedBuffer {
     fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
         if self.bytes.len() + data.len() > self.limit {
@@ -482,5 +412,5 @@ impl std::io::Write for LimitedBuffer {
     }
 }
 
-#[cfg(all(test, any(feature = "parquet", feature = "csv")))]
+#[cfg(test)]
 mod tests;

@@ -11,13 +11,9 @@
 //! [`Find::counts_at`] supports cooperative cancellation between batches.
 //! [`Export::cancel`] can stop a write before the destination is replaced.
 //!
-//! The default features are `parquet`, `csv` (including TSV) and `xlsx`.
-//! [`FileType`] covers every format in all builds. Using a disabled codec
-//! returns [`FileError::FormatDisabled`].
-//!
 //! # Filter, sort and read a column
 //!
-//! With the `csv` feature, read a file with `name` and `score` headers and list
+//! Read a CSV file with `name` and `score` headers and list
 //! people who scored at least five, highest score first.
 //!
 //! ```no_run

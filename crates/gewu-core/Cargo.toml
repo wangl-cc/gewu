@@ -7,18 +7,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[features]
-default = ["parquet", "csv", "xlsx"]
-parquet = ["dep:parquet"]
-csv = ["arrow/csv", "dep:csv"]
-xlsx = ["dep:calamine", "dep:rust_xlsxwriter"]
-
 [dependencies]
-arrow.workspace = true
-parquet = { workspace = true, features = ["snap", "lz4", "flate2-zlib-rs", "brotli", "simdutf8"], optional = true }
-csv = { version = "1", optional = true }
-calamine = { version = "0.40", features = ["chrono"], optional = true }
-rust_xlsxwriter = { version = "0.106", features = ["constant_memory"], optional = true }
+arrow = { workspace = true, features = ["csv"] }
+parquet = { workspace = true, features = ["snap", "lz4", "flate2-zlib-rs", "brotli", "simdutf8"] }
+csv = "1"
+calamine = { version = "0.40", features = ["chrono"] }
+rust_xlsxwriter = { version = "0.106", features = ["constant_memory"] }
 thiserror.workspace = true
 chrono.workspace = true
 tempfile.workspace = true
@@ -37,9 +31,7 @@ criterion = { version = "0.8", default-features = false }
 [[bench]]
 name = "engine"
 harness = false
-required-features = ["parquet"]
 
 [[bench]]
 name = "find"
 harness = false
-required-features = ["parquet"]

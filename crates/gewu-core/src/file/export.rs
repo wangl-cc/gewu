@@ -31,10 +31,6 @@ pub struct ExportProgress {
 
 /// A frozen display order and clipped spans into it. A range can occur more
 /// than once. Only the current encoder batch needs source row addresses.
-#[cfg_attr(
-    not(any(feature = "parquet", feature = "csv", feature = "xlsx")),
-    expect(dead_code, reason = "Only enabled codecs iterate the captured ranges")
-)]
 pub(crate) struct ExportRows {
     order: RowIds,
     ranges: Vec<Range<usize>>,
@@ -57,7 +53,6 @@ impl ExportRows {
         self.len
     }
 
-    #[cfg(any(feature = "csv", feature = "parquet", feature = "xlsx"))]
     pub(super) fn chunks(&self, size: usize) -> impl Iterator<Item = crate::row_ids::RowSlice<'_>> {
         let rows = self.order.as_slice();
         self.ranges
@@ -65,7 +60,7 @@ impl ExportRows {
             .flat_map(move |range| rows.window(range.start, range.end).chunks(size))
     }
 
-    #[cfg(all(test, any(feature = "csv", feature = "xlsx")))]
+    #[cfg(test)]
     pub(super) fn selected(rows: &[u32]) -> Self {
         Self::new(
             RowIds::Selected(rows.to_vec().into()),

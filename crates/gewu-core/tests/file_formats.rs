@@ -1,4 +1,3 @@
-#[cfg(any(feature = "csv", feature = "xlsx"))]
 #[path = "common/display.rs"]
 mod display;
 
@@ -6,61 +5,6 @@ use std::fs;
 
 use gewu_core::{Error, FileType, OpenOptions};
 
-#[test]
-fn feature_availability_matches_open_errors() {
-    let directory = tempfile::tempdir().unwrap();
-    for (format, extension, enabled) in [
-        (FileType::Parquet, "parquet", cfg!(feature = "parquet")),
-        (FileType::Csv, "csv", cfg!(feature = "csv")),
-        (FileType::Tsv, "tsv", cfg!(feature = "csv")),
-        (FileType::Xlsx, "xlsx", cfg!(feature = "xlsx")),
-    ] {
-        assert_eq!(format.is_enabled(), enabled);
-        if !enabled {
-            let path = directory.path().join(format!("disabled.{extension}"));
-            fs::write(&path, []).unwrap();
-            assert!(matches!(
-                gewu_core::Dataset::open(&path).map(std::sync::Arc::new),
-                Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
-            ));
-            if format == FileType::Xlsx {
-                assert!(matches!(
-                    gewu_core::xlsx_sheet_names(&path),
-                    Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
-                ));
-            }
-            assert!(matches!(
-                gewu_core::Dataset::open_with_options(&path, &OpenOptions {
-                    format: Some(format),
-                    ..Default::default()
-                })
-                .map(std::sync::Arc::new),
-                Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
-            ));
-        }
-    }
-}
-
-#[cfg(any(feature = "csv", feature = "xlsx", feature = "parquet"))]
-fn assert_disabled_exports(doc: &std::sync::Arc<gewu_core::Dataset>) {
-    for format in [
-        FileType::Parquet,
-        FileType::Csv,
-        FileType::Tsv,
-        FileType::Xlsx,
-    ] {
-        if !format.is_enabled() {
-            assert!(matches!(
-                doc.unfiltered()
-                    .unsorted()
-                    .export(&[gewu_core::ColumnId::from_raw(0)], format),
-                Err(Error::File(gewu_core::FileError::FormatDisabled { .. }))
-            ));
-        }
-    }
-}
-
-#[cfg(feature = "parquet")]
 mod parquet {
     use std::sync::Arc;
 
@@ -83,7 +27,6 @@ mod parquet {
         let batch = RecordBatch::try_from_iter([("id", values)]).unwrap();
         let dataset = open_batch(&batch, "");
         assert_eq!(dataset.format(), FileType::Parquet);
-        super::assert_disabled_exports(&dataset);
         assert_eq!(dataset.n_rows(), 140_000);
         let id = dataset.column_id("id").unwrap();
         let view = dataset.unfiltered().unsorted();
@@ -171,7 +114,6 @@ mod parquet {
     }
 }
 
-#[cfg(feature = "csv")]
 mod delimited {
     use arrow::datatypes::DataType;
     use gewu_core::{ColumnFilter, ColumnId, ColumnSort, FileMetadata, Filter};
@@ -250,7 +192,6 @@ mod delimited {
                 Some(format!("雪{delimiter}\"quoted\"\nline").as_str())
             );
             assert_eq!(cell(2, 1).as_deref(), None);
-            assert_disabled_exports(&doc);
         }
     }
 
@@ -377,7 +318,6 @@ mod delimited {
     }
 }
 
-#[cfg(feature = "xlsx")]
 mod xlsx {
     use std::path::Path;
 
@@ -462,7 +402,6 @@ mod xlsx {
                 .unwrap(),
             Some("雪\nline")
         );
-        assert_disabled_exports(&doc);
         let options = OpenOptions {
             sheet: Some("Raw".into()),
             has_header: false,
@@ -635,10 +574,7 @@ fn a_path_names_its_format_by_extension_regardless_of_case() {
 #[test]
 fn unreadable_contents_are_decode_failures_of_their_format() {
     let directory = tempfile::tempdir().unwrap();
-    for format in [FileType::Parquet, FileType::Xlsx]
-        .into_iter()
-        .filter(|f| f.is_enabled())
-    {
+    for format in [FileType::Parquet, FileType::Xlsx] {
         let path = directory
             .path()
             .join(format!("damaged.{}", format.extension()));

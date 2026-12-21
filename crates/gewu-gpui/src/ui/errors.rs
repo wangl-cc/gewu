@@ -167,12 +167,6 @@ fn io_message(e: &IoError) -> String {
 fn file_message(error: &FileError) -> String {
     match error {
         FileError::UnknownFormat => "Choose a Parquet, CSV, TSV or Excel file.".into(),
-        FileError::FormatDisabled { format } => {
-            format!(
-                "This build of Gewu cannot open {} files.",
-                format_name(*format)
-            )
-        }
         FileError::Decode { format, source } => {
             format!(
                 "Could not read the file as {}. {source}",
@@ -307,12 +301,6 @@ fn export_message(error: &ExportError) -> String {
         ExportError::Encode { format, source } => {
             format!(
                 "Could not write the data as {}. {source}",
-                format_name(*format)
-            )
-        }
-        ExportError::FormatDisabled { format } => {
-            format!(
-                "This build of Gewu cannot write {} files.",
                 format_name(*format)
             )
         }

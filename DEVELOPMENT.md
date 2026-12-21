@@ -25,13 +25,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo deny --locked check
 ```
 
-Run `cargo test --locked -p <package>` for a single crate. For codec changes, also test file formats with no codecs and each codec alone.
-
-```sh
-for codec in '' csv parquet xlsx; do
-  cargo test --locked -p gewu-core --test file_formats --no-default-features --features "$codec"
-done
-```
+Run `cargo test --locked -p <package>` for a single crate.
 
 Use `cargo +nightly fmt --all` to apply formatting and `pnx markdownlint-cli2 --config .markdownlint.yaml <changed-files>` to check Markdown.
 

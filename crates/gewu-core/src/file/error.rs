@@ -8,8 +8,6 @@ use crate::{ColumnId, InternalError, IoError};
 pub enum FileError {
     #[error("expected a Parquet, CSV, TSV or XLSX file; specify a format for other extensions")]
     UnknownFormat,
-    #[error("{format} support is disabled in this build")]
-    FormatDisabled { format: crate::FileType },
     #[error("could not decode {format}: {source}")]
     Decode {
         format: crate::FileType,
@@ -67,8 +65,6 @@ pub enum ExportError {
         #[source]
         source: CodecError,
     },
-    #[error("{format} support is disabled in this build")]
-    FormatDisabled { format: crate::FileType },
     #[error("this export has already been started")]
     AlreadyStarted,
     #[error("the export exceeds the size limit of {limit} bytes")]
@@ -90,16 +86,12 @@ pub enum ExportError {
 pub enum CodecError {
     #[error(transparent)]
     Arrow(arrow::error::ArrowError),
-    #[cfg(feature = "csv")]
     #[error(transparent)]
     Csv(csv::Error),
-    #[cfg(feature = "parquet")]
     #[error(transparent)]
     Parquet(parquet::errors::ParquetError),
-    #[cfg(feature = "xlsx")]
     #[error(transparent)]
     XlsxRead(calamine::XlsxError),
-    #[cfg(feature = "xlsx")]
     #[error(transparent)]
     XlsxWrite(rust_xlsxwriter::XlsxError),
 }
@@ -153,17 +145,11 @@ adapter_error_from!(ReadError, File: FileError, IoError);
 adapter_error_from!(WriteError, Export: ExportError, IoError, InternalError);
 adapter_error_from!(ReadError, Codec: arrow::error::ArrowError);
 adapter_error_from!(WriteError, Codec: arrow::error::ArrowError);
-#[cfg(feature = "csv")]
 adapter_error_from!(ReadError, Codec: csv::Error);
-#[cfg(feature = "csv")]
 adapter_error_from!(WriteError, Codec: csv::Error);
-#[cfg(feature = "parquet")]
 adapter_error_from!(ReadError, Codec: parquet::errors::ParquetError);
-#[cfg(feature = "parquet")]
 adapter_error_from!(WriteError, Codec: parquet::errors::ParquetError);
-#[cfg(feature = "xlsx")]
 adapter_error_from!(ReadError, Codec: calamine::XlsxError);
-#[cfg(feature = "xlsx")]
 adapter_error_from!(WriteError, Codec: rust_xlsxwriter::XlsxError);
 
 impl From<arrow::error::ArrowError> for CodecError {
@@ -172,28 +158,24 @@ impl From<arrow::error::ArrowError> for CodecError {
     }
 }
 
-#[cfg(feature = "csv")]
 impl From<csv::Error> for CodecError {
     fn from(source: csv::Error) -> Self {
         Self::Csv(source)
     }
 }
 
-#[cfg(feature = "parquet")]
 impl From<parquet::errors::ParquetError> for CodecError {
     fn from(source: parquet::errors::ParquetError) -> Self {
         Self::Parquet(source)
     }
 }
 
-#[cfg(feature = "xlsx")]
 impl From<calamine::XlsxError> for CodecError {
     fn from(source: calamine::XlsxError) -> Self {
         Self::XlsxRead(source)
     }
 }
 
-#[cfg(feature = "xlsx")]
 impl From<rust_xlsxwriter::XlsxError> for CodecError {
     fn from(source: rust_xlsxwriter::XlsxError) -> Self {
         Self::XlsxWrite(source)

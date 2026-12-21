@@ -30,7 +30,6 @@ impl OrderedView {
         columns: &[ColumnId],
         format: FileType,
     ) -> Result<Export> {
-        format.require_enabled()?;
         if columns.is_empty() {
             return Err(crate::ColumnError::EmptySelection {
                 operation: crate::ColumnOperation::Export,

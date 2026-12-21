@@ -1,5 +1,3 @@
-#![cfg(feature = "parquet")]
-
 #[path = "common/display.rs"]
 mod display;
 
@@ -142,10 +140,7 @@ fn flat_formats_reject_nested_columns_but_parquet_preserves_native_values() {
         ColumnId::from_raw(2),
         ColumnId::from_raw(3),
     );
-    for format in [FileType::Csv, FileType::Tsv, FileType::Xlsx]
-        .into_iter()
-        .filter(|format| format.is_enabled())
-    {
+    for format in [FileType::Csv, FileType::Tsv, FileType::Xlsx] {
         // Nested columns are checked when writing, where options decide.
         let destination = directory.path().join(format!("rejected.{format}"));
         let result = doc.export(&[c0, c2], format).unwrap().write(&destination);
@@ -193,7 +188,6 @@ fn filtered(doc: &Arc<gewu_core::Dataset>) -> Arc<OrderedView> {
     .unwrap()
 }
 
-#[cfg(feature = "csv")]
 #[test]
 fn delimited_export_uses_snapshot_row_order_column_order_and_exact_values() {
     let (directory, doc) = sample();
@@ -335,10 +329,7 @@ fn empty_results_keep_headers_and_parquet_schema() {
         }])
         .unwrap()
         .unsorted();
-    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet]
-        .into_iter()
-        .filter(|format| format.is_enabled())
-    {
+    for format in [FileType::Csv, FileType::Tsv, FileType::Parquet] {
         let path = directory.path().join(format!("empty.{format:?}"));
         doc.export(&[c0], format).unwrap().write(&path).unwrap();
         if format == FileType::Parquet {
@@ -352,7 +343,6 @@ fn empty_results_keep_headers_and_parquet_schema() {
     }
 }
 
-#[cfg(feature = "csv")]
 #[test]
 fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     let (_directory, doc) = sample();
@@ -382,7 +372,6 @@ fn old_views_remain_exportable_and_invalid_columns_are_rejected() {
     }
 }
 
-#[cfg(feature = "csv")]
 #[test]
 fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_files() {
     let (directory, doc) = sample();
@@ -431,7 +420,6 @@ fn cancellation_and_failures_preserve_existing_destination_and_remove_temporary_
     ));
 }
 
-#[cfg(feature = "csv")]
 #[test]
 fn formatting_failure_does_not_publish_a_partial_file() {
     let directory = tempfile::tempdir().unwrap();
@@ -531,7 +519,6 @@ fn source_file_and_aliases_cannot_be_overwritten() {
     assert_eq!(fs::read(source).unwrap(), original);
 }
 
-#[cfg(feature = "csv")]
 #[test]
 fn nested_columns_can_be_written_as_their_display_text() {
     let batch = nested_sample();
@@ -559,7 +546,6 @@ fn nested_columns_can_be_written_as_their_display_text() {
     assert!(fs::read_to_string(&path).unwrap().lines().count() > 1);
 }
 
-#[cfg(feature = "csv")]
 #[test]
 #[expect(
     clippy::single_range_in_vec_init,
@@ -624,7 +610,6 @@ fn memory_exports_take_display_row_ranges_and_respect_their_limit() {
     );
 }
 
-#[cfg(feature = "xlsx")]
 #[test]
 fn xlsx_cell_types_follow_logical_values_across_parquet_encodings() {
     use arrow::{
