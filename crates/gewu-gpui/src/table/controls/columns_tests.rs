@@ -456,7 +456,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
     let path = dir.path().join("wide.csv");
     let names = (0..12)
         .map(|i| format!("other_{i}"))
-        .chain((0..24).map(|i| format!("metric_{i}")))
+        .chain((0..24).map(|i| format!("metric_ς_{i}")))
         .collect::<Vec<_>>();
     std::fs::write(
         &path,
@@ -472,7 +472,7 @@ fn keyboard_reordering_keeps_the_focused_column_visible_among_search_matches() {
     let checkbox = ("toggle-column", id.into_raw() as usize);
     action(&mut w, ManageColumns);
     click(&mut w, "find-column");
-    w.ui.update(|window, cx| window.input("METRIC", cx));
+    w.ui.update(|window, cx| window.input("METRIC_Σ", cx));
     w.settle();
     tab_to(&mut w.ui, checkbox);
     for (key, position) in [("alt-down", 24), ("alt-up", 12)] {

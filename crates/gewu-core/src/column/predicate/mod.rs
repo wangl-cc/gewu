@@ -1,7 +1,7 @@
 //! Column-level predicate compilation for explicit filters and Find queries.
 //!
 //! This module owns filter support rules and native predicate compilation.
-//! Find compiles its own text queries in the private `find` module.
+//! Find binds a shared text search to the native type of each column.
 
 mod find;
 pub(crate) use find::compile as compile_find;

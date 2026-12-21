@@ -4,7 +4,7 @@ The [file reader](file-formats.md) determines each column’s type. Find interpr
 
 ## Text
 
-Find matches substrings regardless of case. Unicode simple case folding lets `K` match `k` and `ς` match `Σ`. Text filters offer Contains and Equals with optional case sensitivity. Selecting a value preserves case and leading zeros.
+Find, column name search and value list search match literal substrings regardless of case. Text filters offer Contains and Equals with optional case sensitivity. All case-insensitive searches use Unicode simple case folding, so `K` matches `k` and `ς` matches `Σ`. Selecting a value preserves case and leading zeros.
 
 ## Integers
 

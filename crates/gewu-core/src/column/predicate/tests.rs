@@ -7,13 +7,13 @@ use arrow::{
 
 use super::*;
 use crate::{
-    TextMatch,
+    TextMatch, TextSearch,
     execution::predicate::{CHUNK, Predicate},
     scalar::Bound,
 };
 
 /// Every leaf predicate a filter or Find can compile for `array`.
-fn leaves(array: &ArrayRef) -> Vec<(String, Predicate<'_>)> {
+fn leaves<'a>(array: &'a ArrayRef, searches: &[TextSearch]) -> Vec<(String, Predicate<'a>)> {
     let data_type = array.data_type();
     let mut leaves = Vec::new();
     if range::supports(data_type) {
@@ -49,9 +49,9 @@ fn leaves(array: &ArrayRef) -> Vec<(String, Predicate<'_>)> {
         let values = ["apple".into(), "Item-00007".into()];
         leaves.push(("in".into(), text::selected_values(array, &values).unwrap()));
     }
-    for query in ["1", "pp", "2.5", "1970-02", "true", "item-0004"] {
-        if let Ok(Some(p)) = compile_find(array, query, None) {
-            leaves.push((format!("find {query}"), p));
+    for query in searches {
+        if let Ok(Some(p)) = compile_find(array, query) {
+            leaves.push((format!("find {}", query.literal), p));
         }
     }
     leaves
@@ -92,9 +92,11 @@ fn native_bitmaps_agree_with_chunk_evaluation() {
         cast(&high_card, &DataType::Utf8View).unwrap(),
         high_card,
     ];
+    let searches = ["1", "pp", "2.5", "1970-02", "true", "item-0004"]
+        .map(|text| TextSearch::new(text).unwrap());
     let mut checked = 0;
     for array in &arrays {
-        for (name, leaf) in leaves(array) {
+        for (name, leaf) in leaves(array, &searches) {
             for rows in [0..n, 3..n - 5, CHUNK - 1..CHUNK + 70] {
                 assert_eq!(
                     leaf.select(rows.clone()),

@@ -71,7 +71,7 @@ pub use file::{
 };
 pub use find::{
     CellMatch, ColumnHighlight, Find, FindCounts, FindError, FindHighlight, FindStep,
-    MAX_FIND_HIGHLIGHT_ROWS,
+    MAX_FIND_HIGHLIGHT_ROWS, TextSearch,
 };
 pub use query::{ColumnFilter, ColumnSort, Filter, FilterCondition, RangeInput, TextMatch};
 pub use scalar::BoundError;

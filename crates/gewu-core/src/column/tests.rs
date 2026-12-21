@@ -29,7 +29,9 @@ fn unsupported_dictionary_sort_is_cached_as_negative_result() {
 
 fn matches(array: &ArrayRef, query: &str, range: std::ops::Range<usize>) -> Vec<bool> {
     let mut hits = vec![false; range.len()];
-    if let Some(test) = predicate::compile_find(array, query, None).unwrap() {
+    if let Some(test) =
+        predicate::compile_find(array, &crate::TextSearch::new(query).unwrap()).unwrap()
+    {
         test.evaluate(range, &mut hits);
     }
     hits

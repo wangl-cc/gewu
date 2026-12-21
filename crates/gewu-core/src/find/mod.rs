@@ -4,12 +4,13 @@
 //! predicates and bounded scratch space across display-row batches.
 
 mod error;
+mod text;
 
 use std::ops::Range;
 
 use arrow::array::ArrayRef;
 pub use error::FindError;
-use regex::RegexBuilder;
+pub use text::TextSearch;
 
 use crate::{
     ColumnId, ViewRow, column::predicate::compile_find, execution::predicate::Predicate,
@@ -82,8 +83,7 @@ impl ColumnHighlight {
 pub struct Find {
     columns: Vec<(ColumnId, ArrayRef)>,
     rows: RowIds,
-    query: String,
-    matcher: regex::Regex,
+    query: TextSearch,
 }
 
 #[derive(Default)]
@@ -102,15 +102,10 @@ impl Find {
         if query.is_empty() {
             return Err(crate::FindError::EmptyQuery);
         }
-        let matcher = RegexBuilder::new(&regex::escape(query))
-            .case_insensitive(true)
-            .build()
-            .map_err(|source| crate::FindError::QueryCompilationFailed { source })?;
         Ok(Self {
             columns,
             rows,
-            query: query.to_owned(),
-            matcher,
+            query: TextSearch::new(query)?,
         })
     }
 
@@ -119,7 +114,7 @@ impl Find {
     pub fn text_scan_bytes(&self, prefix_bytes: usize) -> usize {
         // Simple case folding preserves scalar count. Each matching scalar takes at most four
         // bytes.
-        prefix_bytes.saturating_add(self.query.len().saturating_mul(4))
+        prefix_bytes.saturating_add(self.query.literal.len().saturating_mul(4))
     }
 
     /// Return the portions of non-overlapping literal matches inside a UTF-8 prefix.
@@ -133,7 +128,8 @@ impl Find {
         let visible = text.floor_char_boundary(prefix_bytes.min(text.len()));
         let end = self.text_scan_bytes(visible);
         let scan = &text[..text.floor_char_boundary(end.min(text.len()))];
-        self.matcher
+        self.query
+            .pattern
             .find_iter(scan)
             .take_while(move |hit| hit.start() < visible)
             .map(move |hit| hit.start()..hit.end().min(visible))
@@ -261,7 +257,7 @@ impl Find {
         let mut hits = vec![false; n_rows];
         let mut result = Vec::with_capacity(columns.len());
         for (&column, array) in columns.iter().zip(arrays) {
-            let predicate = compile_find(array, &self.query, Some(&self.matcher))?;
+            let predicate = compile_find(array, &self.query)?;
             match predicate {
                 Some(predicate) => predicate.evaluate(window, &mut hits),
                 None => hits.fill(false),
@@ -330,9 +326,7 @@ impl Find {
     fn predicates(&self) -> Result<Vec<Option<Predicate<'_>>>> {
         self.columns
             .iter()
-            .map(|(_, array)| {
-                compile_find(array, &self.query, Some(&self.matcher)).map_err(FindError::from)
-            })
+            .map(|(_, array)| compile_find(array, &self.query).map_err(FindError::from))
             .collect()
     }
 

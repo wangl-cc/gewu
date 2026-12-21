@@ -2,6 +2,7 @@
 use std::rc::Rc;
 
 use base::{CheckboxState, TestSupportExt};
+use gewu_core::TextSearch;
 use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
@@ -16,6 +17,7 @@ const LIST_HEIGHT: Pixels = px(210.);
 pub(super) struct ChoiceSearch {
     matches: Rc<[usize]>,
     task: Option<Task<()>>,
+    error: Option<gewu_core::Error>,
 }
 
 impl FilterEditor {
@@ -32,28 +34,21 @@ impl FilterEditor {
         self.search.task = Some(cx.spawn(async move |this, cx| {
             let matches = cx
                 .background_spawn(async move {
-                    let pattern = regex::RegexBuilder::new(&regex::escape(&query))
-                        .case_insensitive(true)
-                        .build()
-                        // Extremely long queries can exceed the regex compiler's size limit.
-                        .map_err(|_| query.to_lowercase());
-                    facet
+                    let search = TextSearch::new(&query)?;
+                    Ok(facet
                         .values
                         .iter()
                         .flatten()
                         .enumerate()
-                        .filter_map(|(i, choice)| {
-                            let matches = match &pattern {
-                                Ok(pattern) => pattern.is_match(&choice.label),
-                                Err(query) => choice.label.to_lowercase().contains(query),
-                            };
-                            matches.then_some(i)
-                        })
-                        .collect::<Vec<_>>()
+                        .filter_map(|(i, choice)| search.is_match(&choice.label).then_some(i))
+                        .collect::<Vec<_>>())
                 })
                 .await;
             let _ = this.update(cx, |editor, cx| {
-                editor.search.matches = matches.into();
+                match matches {
+                    Ok(indices) => editor.search.matches = indices.into(),
+                    Err(error) => editor.search.error = Some(error),
+                }
                 cx.notify();
             });
         }));
@@ -73,6 +68,11 @@ impl FilterEditor {
             .overflow_y_scroll()
             .flex()
             .flex_col();
+        if let Some(error) = &self.search.error {
+            list = list.child(crate::ui::errors::inline_warning(
+                crate::ui::errors::message(error),
+            ));
+        }
         for &index in self.search.matches.iter() {
             let choice = &self.draft.rows()[index];
             let checked = self.draft.value_checked(index);
