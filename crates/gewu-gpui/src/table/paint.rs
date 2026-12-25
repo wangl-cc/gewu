@@ -249,13 +249,21 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                     &run(header.kind.len(), muted),
                     window,
                 );
+                // The name and type share the edge of the values. The marks take the other end.
+                let text_x = |line: &ShapedLine| {
+                    if laid.right_aligned {
+                        px(right - PAD) - line.width
+                    } else {
+                        px(x + PAD)
+                    }
+                };
                 window.with_content_mask(
                     Some(ContentMask {
                         bounds: rect(x + PAD, 0., width - 2. * PAD, HEADER_HEIGHT),
                     }),
                     |window| {
                         let _ = label.paint(
-                            origin + point(px(x + PAD), px(1.)),
+                            origin + point(text_x(&label), px(1.)),
                             px(17.),
                             TextAlign::Left,
                             None,
@@ -263,7 +271,7 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                             cx,
                         );
                         let _ = kind.paint(
-                            origin + point(px(x + PAD), px(17.)),
+                            origin + point(text_x(&kind), px(17.)),
                             px(13.),
                             TextAlign::Left,
                             None,
@@ -271,7 +279,11 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                             cx,
                         );
                         if let Some((mark, priority)) = indicator {
-                            let at = px(x + PAD) + available - indicator_width(&priority);
+                            let at = if laid.right_aligned {
+                                px(right - PAD) - available
+                            } else {
+                                px(x + PAD) + available - indicator_width(&priority)
+                            };
                             mark.paint(origin + point(at, px(3.5)), muted, window, cx);
                             if let Some(line) = priority {
                                 let _ = line.paint(
@@ -290,8 +302,8 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
                             } else {
                                 (Mark::Unfiltered, muted)
                             };
-                            let left = Layout::funnel_left(right);
-                            mark.paint(origin + point(px(left), px(9.)), color, window, cx);
+                            let left = px(laid.funnel_left());
+                            mark.paint(origin + point(left, px(9.)), color, window, cx);
                         }
                     },
                 );

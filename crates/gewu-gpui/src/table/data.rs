@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use gewu_app::{TableQuery, TableSnapshot};
-use gewu_core::{ColumnId, OrderedView, ValueCategory};
+use gewu_core::{ColumnId, OrderedView};
 
 use super::{
     TableView,
@@ -42,10 +42,6 @@ impl TableView {
 
     pub(super) fn row_count(&self) -> u64 {
         self.view().row_count()
-    }
-
-    pub(super) fn is_number(&self, column: VisibleCol) -> bool {
-        self.columns()[column].value_category == ValueCategory::Number
     }
 
     /// Query that produced the currently displayed rows.

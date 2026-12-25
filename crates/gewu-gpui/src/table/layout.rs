@@ -3,6 +3,8 @@
 //! out a frame are committed after it is drawn, or when input first reads the layout.
 use std::collections::{BTreeMap, btree_map::Entry};
 
+use gewu_core::ValueCategory;
+
 use super::*;
 use crate::{
     table::columns::{TableColumns, VisibleCol},
@@ -56,11 +58,33 @@ pub(super) struct LaidColumn {
     pub(super) column: VisibleCol,
     pub(super) x: f32,
     pub(super) width: f32,
+    /// Numbers align right, and their header with them. Its marks take the left side instead.
+    pub(super) right_aligned: bool,
 }
 
 impl LaidColumn {
     pub(super) fn right(&self) -> f32 {
         self.x + self.width
+    }
+
+    /// The left edge of the funnel glyph in the header, opposite the name. The glyph reaches
+    /// one point into the header's padding.
+    pub(super) fn funnel_left(&self) -> f32 {
+        if self.right_aligned {
+            self.x + PAD - 1.
+        } else {
+            self.right() - PAD + 1. - MARK_SIZE
+        }
+    }
+
+    /// Whether a press at `x` in this header opens the filter instead of sorting.
+    fn is_funnel(&self, x: f32) -> bool {
+        let left = self.funnel_left();
+        if self.right_aligned {
+            x <= left + MARK_SIZE + FUNNEL_SLOP
+        } else {
+            x >= left - FUNNEL_SLOP
+        }
     }
 }
 
@@ -134,6 +158,7 @@ impl Layout {
                     column,
                     x: gutter + x - scroll_x,
                     width,
+                    right_aligned: grid_columns[column].value_category == ValueCategory::Number,
                 });
             }
             x += width;
@@ -215,9 +240,9 @@ impl Layout {
             let left = laid.x.max(self.gutter);
             let right = laid.right().min(self.body_right());
             (right > left).then_some(LaidColumn {
-                column: laid.column,
                 x: left,
                 width: right - left,
+                ..*laid
             })
         })
     }
@@ -237,12 +262,6 @@ impl Layout {
         let first = overlap.next()?;
         let last = overlap.next_back().unwrap_or(first);
         Some((first.x, last.right()))
-    }
-
-    /// The left edge of the funnel glyph in the header of the column ending at `right`. The
-    /// glyph ends one point into the header's right padding.
-    pub(super) fn funnel_left(right: f32) -> f32 {
-        right - PAD + 1. - MARK_SIZE
     }
 
     /// The divider band around the right edge of a visible column, clipped to the body.
@@ -269,7 +288,7 @@ impl Layout {
             .columns
             .iter()
             .find(|laid| (laid.x..laid.right()).contains(&x))?;
-        Some(if x >= Self::funnel_left(laid.right()) - FUNNEL_SLOP {
+        Some(if laid.is_funnel(x) {
             HeaderPart::Funnel(laid.column)
         } else {
             HeaderPart::Title(laid.column)
@@ -371,7 +390,7 @@ pub(super) struct Scrollbar {
 pub(super) enum HeaderPart {
     /// The resize target around the column's right edge.
     Divider(VisibleCol),
-    /// The filter funnel near the right edge, and the slop around it up to the divider.
+    /// The filter funnel at the end of the header away from the name, and the slop around it.
     Funnel(VisibleCol),
     /// The rest of the header, which sorts the column.
     Title(VisibleCol),
@@ -385,7 +404,7 @@ impl HeaderPart {
     }
 }
 
-/// How far left of the glyph a press still opens the filter.
+/// How far from the glyph, towards the name, a press still opens the filter.
 const FUNNEL_SLOP: f32 = 5.;
 
 /// A layout for this frame and the measurements it discovered. Prepaint can fill the

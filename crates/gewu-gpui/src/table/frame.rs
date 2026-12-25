@@ -36,7 +36,13 @@ impl TableView {
         let mut current_match = None;
         let grid_columns = self.presentation.columns(self.session.snapshot().columns());
         let mut columns = Vec::with_capacity(layout.columns.len());
-        for &LaidColumn { column, x, width } in &layout.columns {
+        for &LaidColumn {
+            column,
+            x,
+            width,
+            right_aligned,
+        } in &layout.columns
+        {
             let info = &grid_columns[column];
             let mut reader = match view.reader(info.id) {
                 Ok(reader) => reader,
@@ -89,7 +95,7 @@ impl TableView {
             columns.push(PaintColumn {
                 x,
                 width,
-                right_aligned: self.is_number(column),
+                right_aligned,
                 cells,
             });
         }
