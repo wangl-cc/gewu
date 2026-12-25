@@ -65,6 +65,21 @@ fn unicode_lengths_distinguish_empty_and_null() {
 }
 
 #[test]
+fn evenly_spread_lengths_fill_every_bin_equally() {
+    let array: ArrayRef = Arc::new(StringArray::from_iter_values(
+        (1..=61).map(|length| "x".repeat(length)),
+    ));
+    let all = crate::col_view::fixture::Fixture::all(&array);
+    let result = analyze(all.view(), NonZeroU32::new(40).unwrap()).unwrap();
+    let mut expected = vec![2; 31];
+    expected[30] = 1;
+    assert_eq!(result.histogram.counts, expected);
+    assert_eq!(result.bin_range(0), Some(1..=2));
+    // No text is 62 characters long.
+    assert_eq!(result.bin_range(30), Some(61..=61));
+}
+
+#[test]
 fn list_lengths_respect_sliced_offsets_and_selected_rows() {
     let array = ListArray::from_iter_primitive::<Int32Type, _, _>([
         Some(vec![Some(1), Some(2), Some(3)]),

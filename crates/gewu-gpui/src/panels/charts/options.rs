@@ -26,7 +26,7 @@ impl Default for HistogramDisplay {
     }
 }
 
-/// Only the Inspector lets the user choose how many bins to request.
+/// Only the Inspector lets the user limit the number of bins.
 pub(in crate::panels) struct BinChoices<T> {
     pub count: u32,
     pub set: fn(&mut T, u32, &mut Context<T>),
@@ -36,7 +36,7 @@ impl<T: 'static> BinChoices<T> {
     fn element(self, window: &mut Window, cx: &mut Context<T>) -> Div {
         let colors = crate::theme::GewuPalette::get(cx);
         let mut choices =
-            ui::segmented_radios("histogram-bins", "Number of bins", window, cx).h_compact();
+            ui::segmented_radios("histogram-bins", "Maximum bins", window, cx).h_compact();
         for bins in [10u32, 20, DEFAULT_BINS, 60, 100] {
             let selected = self.count == bins;
             let pick = cx.listener(move |owner, _, _, cx| (self.set)(owner, bins, cx));
@@ -54,7 +54,7 @@ impl<T: 'static> BinChoices<T> {
                 div()
                     .text_secondary()
                     .text_color(colors.muted_foreground)
-                    .child("Bins"),
+                    .child("Maximum bins"),
             )
             .child(choices)
     }
@@ -121,7 +121,9 @@ impl HistogramDisplay {
                 .child(flags)
         });
         base::Popover::new("histogram-options-popover")
-            .anchor(Anchor::TopRight)
+            // The trigger sits above the histogram, which should stay visible while its options
+            // change.
+            .anchor(Anchor::BottomRight)
             .offset(px(4.))
             .open(self.open)
             .trigger(ui::options_trigger(trigger, custom, self.open, cx))

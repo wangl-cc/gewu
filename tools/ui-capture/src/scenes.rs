@@ -135,7 +135,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
     wide.click_label("Apply", None)?;
     wide.capture(
         "17-no-rows",
-        "Edit filter…",
+        "Edit Filter…",
         None,
         false,
         None,
@@ -147,7 +147,7 @@ fn facets(wide: &mut CaptureSession, narrow: &mut CaptureSession) -> Result<()> 
             Ok(())
         }),
     )?;
-    wide.click_label("Clear filters", None)?;
+    wide.click_label("Clear All Filters", None)?;
     wide.click_cell("Oxygen", 1, MouseButton::Left)?;
     wide.action("filter")?;
     wide.click_label("Values", Some(Role::Tab))?;
@@ -216,9 +216,9 @@ pub(super) fn open_temperature_range(s: &mut CaptureSession) -> Result<()> {
 }
 
 pub(super) fn brush_temperature(s: &mut CaptureSession) -> Result<(Point<Pixels>, Point<Pixels>)> {
-    // The harbor fixture's default histogram covers [12.7, 15.6) in bins 11 through 23.
-    let start = s.bounds(("range-bin", 11usize))?.center();
-    let finish = s.bounds(("range-bin", 23usize))?.center();
+    // The harbor fixture's default histogram covers [12.6, 15.6) in bins 8 through 17.
+    let start = s.bounds(("range-bin", 8usize))?.center();
+    let finish = s.bounds(("range-bin", 17usize))?.center();
     s.drag(start, finish)?;
     Ok((start, finish))
 }

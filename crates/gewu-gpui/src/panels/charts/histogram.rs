@@ -12,6 +12,9 @@ use crate::{
 const INSPECTOR_HEIGHT: Pixels = px(96.);
 /// Leave a clear margin above the tallest bar. The grid line marks half that height.
 const PEAK_HEIGHT: f32 = 0.90;
+/// A column with a single value has one bin across the whole plot. Its bar stays a bar,
+/// centered over the value's label.
+const SINGLE_BAR_WIDTH: Pixels = px(40.);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::panels) enum BinStyle {
@@ -139,6 +142,7 @@ impl<'a> HistogramPlot<'a> {
             .h_full()
             .flex()
             .items_end()
+            .justify_center()
             .pr(self.hairline)
             .when(style == BinStyle::Brushed, |bin| bin.bg(colors.brush_fill))
             .role(Role::Image)
@@ -147,6 +151,9 @@ impl<'a> HistogramPlot<'a> {
             .child(
                 div()
                     .w_full()
+                    .when(self.data.counts.len() == 1, |bar| {
+                        bar.max_w(SINGLE_BAR_WIDTH)
+                    })
                     .h(relative(height))
                     .rounded_t(px(1.))
                     .bg(fill)

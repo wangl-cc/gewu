@@ -22,7 +22,8 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
         w.ui.update(|window, _| {
             let panel = window.find("filter-editor").bounds();
             let width = window.viewport_size().width;
-            let expected = (center - panel.size.width / 2.).clamp(px(0.), width - panel.size.width);
+            let expected =
+                (center - panel.size.width / 2.).clamp(px(6.), width - panel.size.width - px(6.));
             assert!(
                 (panel.left() - expected).abs() <= px(1.),
                 "column {index}: panel left {}, expected {expected}",
@@ -51,12 +52,16 @@ fn filter_popover_centers_on_its_column_and_stays_inside_the_window() {
     assert!(after.left() < before.left());
     assert!((after.center().x - header).abs() <= px(1.));
 
-    w.ui.simulate_resize(size(px(300.), px(720.)));
-    w.settle();
-    w.ui.update(|window, _| {
-        let panel = window.find("filter-editor").bounds();
-        assert!(panel.left() >= px(0.) && panel.right() <= window.viewport_size().width);
-    });
+    // It narrows and scrolls rather than touch the edges of a small window.
+    for window_size in [size(px(300.), px(720.)), size(px(640.), px(160.))] {
+        w.ui.simulate_resize(window_size);
+        w.settle();
+        w.ui.update(|window, _| {
+            let panel = window.find("filter-editor").bounds();
+            let inside = gpui_kit::Bounds::new(Default::default(), window_size).inset(px(6.));
+            assert_eq!(panel.union(&inside), inside, "{panel:?} in {window_size:?}");
+        });
+    }
 }
 
 #[test]
@@ -206,7 +211,15 @@ fn selecting_all_log_bins_keeps_the_positive_finite_domain() {
     action(&mut w, EditFilter);
     click(&mut w, "Range");
     click(&mut w, "range-display-options");
-    click(&mut w, "filter-log-bins");
+    let log_bins = w.ui.update(|window, _| {
+        let log_bins = window.find("filter-log-bins").bounds().center();
+        assert!(
+            !window.find("filter-editor").bounds().contains(&log_bins),
+            "the options reach past the editor"
+        );
+        log_bins
+    });
+    w.click(log_bins, Modifiers::default());
     w.keys("escape");
     click(&mut w, ("range-bin", 0usize));
     click(&mut w, "apply-filter");
@@ -248,6 +261,11 @@ fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
     click(&mut w, "filter-log-counts");
     w.ui.update(|window, _| {
         assert_eq!(window.find("filter-log-counts").checked(), Some(true));
+        assert!(
+            window.find("histogram-settings").bounds().bottom()
+                < window.find(("range-bin", 0usize)).bounds().top(),
+            "the options must not cover the histogram they change"
+        );
     });
     w.keys("escape");
     w.ui.update(|window, _| {
@@ -256,6 +274,24 @@ fn range_display_options_dismiss_before_the_filter_and_preserve_its_draft() {
     });
     click(&mut w, "apply-filter");
     assert_eq!(w.source_rows(), [0]);
+}
+
+#[test]
+fn a_press_outside_the_range_options_and_their_filter_closes_both() {
+    use gpui_kit::point;
+
+    let mut w = window();
+    w.ui.simulate_resize(size(px(980.), px(860.)));
+    w.settle();
+    w.click(w.cell(0, 1), Modifiers::default());
+    action(&mut w, EditFilter);
+    click(&mut w, "Range");
+    click(&mut w, "range-display-options");
+    w.click(point(px(900.), px(700.)), Modifiers::default());
+    w.ui.update(|window, _| {
+        assert!(window.try_find("histogram-settings").is_none());
+        assert!(window.try_find("filter-editor").is_none());
+    });
 }
 
 fn open_many_distinct_values() -> TableWindow {
@@ -435,13 +471,33 @@ fn a_filter_that_keeps_every_row_stays_in_the_summary_until_its_replacement_appl
     assert_eq!(w.source_rows().len(), 5);
 }
 
+/// Whether a line runs down the grid at the right edge of a column.
+fn has_column_line(w: &mut TableWindow, column: usize) -> bool {
+    let header = w.header_bounds(column);
+    w.ui.update(|window, cx| {
+        window.render_frame(cx);
+        let scale = window.scale_factor();
+        window.painted_quads().iter().any(|quad| {
+            let bounds = quad.bounds.map(|edge| px(edge.0 / scale));
+            bounds.size.width <= px(1.)
+                && bounds.top() >= header.bottom() - px(1.)
+                && (bounds.right() - header.right()).abs() <= px(1.)
+        })
+    })
+}
+
 #[test]
 fn empty_filtered_grid_recovers_only_when_the_reset_draft_is_applied() {
     let mut w = window();
+    assert!(has_column_line(&mut w, 0));
     action(&mut w, EditFilter);
     click(&mut w, "all-values");
     click(&mut w, "apply-filter");
     assert!(w.source_rows().is_empty());
+    assert!(
+        !has_column_line(&mut w, 0),
+        "column lines would run through the message"
+    );
     w.keys("secondary-a down end");
     assert_eq!(w.selection(), None);
     w.keys("secondary-f");

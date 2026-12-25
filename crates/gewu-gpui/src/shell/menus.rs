@@ -224,11 +224,16 @@ fn populate(
                 let enabled = !disabled
                     && (window.is_action_available_in(&**action, focus, cx)
                         || cx.is_action_available(&**action));
-                let shortcut = ui::menu::shortcut(action.as_ref(), focus, window);
                 popup.item(
-                    ui::menu::item(name.clone(), enabled, shortcut)
-                        .action(action.boxed_clone())
-                        .checked(*checked),
+                    ui::menu::command(
+                        name.clone(),
+                        enabled,
+                        action.boxed_clone(),
+                        None,
+                        focus,
+                        window,
+                    )
+                    .checked(*checked),
                 )
             }
         };

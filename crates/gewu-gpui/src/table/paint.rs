@@ -45,9 +45,9 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
     let text_y = |y: f32| y + (row_height - line_height.as_f32()) / 2.;
 
     window.paint_quad(fill(rect(0., 0., w, h), bg));
-    // Cells, one content mask per column.
-    let body = row_area(l.gutter, l.body_right() - l.gutter);
-    window.with_content_mask(Some(ContentMask { bounds: body }), |window| {
+    // Row backgrounds run under the vertical scrollbar to the edge of the grid.
+    let rows = row_area(l.gutter, w - l.gutter);
+    window.with_content_mask(Some(ContentMask { bounds: rows }), |window| {
         for row in frame.rows.iter().filter(|row| row.display.0 % 2 == 1) {
             window.paint_quad(fill(
                 rect(l.gutter, row.y, w - l.gutter, row_height),
@@ -55,11 +55,12 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
             ));
         }
         if let Some(y) = frame.hovered_row_y {
-            window.paint_quad(fill(
-                rect(l.gutter, y, w - l.gutter, row_height),
-                colors.stripe,
-            ));
+            window.paint_quad(fill(rect(l.gutter, y, w - l.gutter, row_height), stripe));
         }
+    });
+    // Cells, one content mask per column.
+    let body = row_area(l.gutter, l.body_right() - l.gutter);
+    window.with_content_mask(Some(ContentMask { bounds: body }), |window| {
         for bounds in frame.selection_bounds() {
             window.paint_quad(fill(bounds + origin, selection));
         }
@@ -70,7 +71,10 @@ pub(super) fn paint(frame: Frame, window: &mut Window, cx: &mut App) {
             cells,
         } in &frame.columns
         {
-            window.paint_quad(fill(row_area(x + width - hairline, hairline), grid));
+            // Without rows there is nothing to divide, and a message takes the grid's place.
+            if !frame.rows.is_empty() {
+                window.paint_quad(fill(row_area(x + width - hairline, hairline), grid));
+            }
             let mask = row_area(x + PAD, width - 2. * PAD);
             window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
                 for PaintCell {

@@ -336,7 +336,7 @@ fn float32_summary_and_histogram_follow_selected_rows() {
         .filter_distribution(c0, 2, crate::AxisScale::Linear)
         .map(|result| result.expect("histogram domain").histogram)
         .unwrap();
-    assert_eq!(histogram.counts, [1, 2]);
+    assert_eq!(histogram.counts, [2, 1]);
     assert_eq!(
         (
             unfiltered.count_nulls(c0).unwrap(),
@@ -360,7 +360,7 @@ fn float32_summary_and_histogram_follow_selected_rows() {
         .distribution(c0, 2, crate::AxisScale::Linear)
         .unwrap()
         .histogram;
-    assert_eq!((histogram.lo, histogram.hi), (Some(2.0), Some(3.0)));
+    assert_eq!((histogram.lo, histogram.hi), (Some(2.0), Some(4.0)));
     assert_eq!(histogram.counts, [1, 1]);
 }
 

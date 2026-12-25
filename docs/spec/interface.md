@@ -61,7 +61,7 @@ Some columns support only missing-value filters. Text, Range and Current selecti
 
 Showing or hiding the Inspector sets the default for new windows. Switching pages or columns leaves that default alone. Drag the divider to resize the Inspector. Pickers list visible columns only.
 
-**Column** tracks the column you choose independently of the grid selection. Use the chooser, the header menu or **View → Analyze Selected Column**. Change bin count in the distribution menu and hover over a bin for its interval and count. Display options leave range drafts intact.
+**Column** tracks the column you choose independently of the grid selection. Use the chooser, the header menu or **View → Analyze Selected Column**. Set the [maximum number of bins](search-and-filter.md#values-and-counts-in-an-editor) in the distribution menu and hover over a bin for its interval and count. Display options leave range drafts intact.
 
 **View → Show Chart Inspector** opens **Chart**. Hover over a point to read its values. Click it to select the corresponding Y cell and return focus to the grid. The mark persists until selection changes. Switching pages preserves the axes and display settings.
 

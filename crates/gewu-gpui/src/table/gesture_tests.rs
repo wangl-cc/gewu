@@ -446,3 +446,29 @@ fn resizing_below_the_header_and_gutter_restores_the_same_selection() {
     w.keys("secondary-c");
     assert_eq!(w.clipboard().unwrap().lines().count(), 1);
 }
+
+#[test]
+fn row_stripes_run_under_the_scrollbar_to_the_edge_of_the_grid() {
+    let (_dir, mut w) = open();
+    let (grid, body_right) = w.read(|t| {
+        let layout = t.layouts.drawn();
+        (layout.bounds, layout.body_right())
+    });
+    assert!(
+        px(body_right) < grid.size.width,
+        "the scrollbar keeps a lane of its own"
+    );
+    let right = w.ui.update(|window, cx| {
+        window.render_frame(cx);
+        let stripe = crate::theme::GewuPalette::get(cx).stripe;
+        window
+            .painted_quads()
+            .iter()
+            .find(|quad| quad.background.as_solid() == Some(stripe))
+            .map(|quad| {
+                quad.bounds.intersect(&quad.content_mask.bounds).right() / window.scale_factor()
+            })
+            .expect("a striped row")
+    });
+    assert_eq!(px(right.0), grid.right());
+}

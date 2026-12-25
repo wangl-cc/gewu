@@ -225,6 +225,11 @@ fn column_inspector_aligns_picker_full_width_and_omits_redundant_storage() {
             w.find("inspector-log-counts").role(),
             Some(gpui_kit::Role::CheckBox)
         );
+        assert!(
+            w.find("histogram-settings").bounds().bottom()
+                < w.find(("inspector-histogram-bin", 0usize)).bounds().top(),
+            "the options must not cover the histogram they change"
+        );
         w.press("escape", cx);
     });
     settle(&mut ui);

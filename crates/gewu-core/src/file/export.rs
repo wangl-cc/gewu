@@ -111,8 +111,10 @@ impl Export {
 
     /// Write the snapshot to a sibling temporary file and atomically replace
     /// the destination after flushing it. Cancellation, encoding failures and
-    /// source file aliases leave the destination untouched. Compression applies
-    /// to Parquet. CSV, TSV and XLSX include headers and flatten nested values.
+    /// source file aliases leave the destination untouched. On Unix a replaced
+    /// file keeps its permission bits and a new one follows the umask. Compression
+    /// applies to Parquet. CSV, TSV and XLSX include headers and flatten nested
+    /// values.
     pub fn write(
         self,
         path: impl AsRef<Path>,
@@ -130,16 +132,13 @@ impl Export {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let mut temporary = tempfile::Builder::new()
-            .prefix(".gewu-export-")
-            .tempfile_in(parent)
-            .map_err(|error| {
-                ExportError::Io(IoError::new(
-                    IoOperation::CreateTemporaryFile,
-                    parent,
-                    error,
-                ))
-            })?;
+        let mut temporary = create_temporary(parent, path).map_err(|error| {
+            ExportError::Io(IoError::new(
+                IoOperation::CreateTemporaryFile,
+                parent,
+                error,
+            ))
+        })?;
         super::write(
             temporary.as_file_mut(),
             format,
@@ -159,6 +158,38 @@ impl Export {
             .map_err(|error| ExportError::Io(IoError::new(IoOperation::Commit, path, error)))?;
         Ok(())
     }
+}
+
+/// The rename publishes this file's own permissions, and `tempfile` creates files
+/// only their owner can read. The mode is set on creation so that rows replacing a
+/// private file are never readable by others.
+#[cfg(unix)]
+fn create_temporary(parent: &Path, path: &Path) -> io::Result<tempfile::NamedTempFile> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let replaced = fs::metadata(path)
+        .ok()
+        .map(|file| fs::Permissions::from_mode(file.permissions().mode() & 0o777));
+    let ordinary = fs::Permissions::from_mode(0o666);
+    let temporary = temporary_builder()
+        .permissions(replaced.clone().unwrap_or(ordinary))
+        .tempfile_in(parent)?;
+    if let Some(permissions) = replaced {
+        // The umask also applied to the mode above.
+        temporary.as_file().set_permissions(permissions)?;
+    }
+    Ok(temporary)
+}
+
+#[cfg(not(unix))]
+fn create_temporary(parent: &Path, _path: &Path) -> io::Result<tempfile::NamedTempFile> {
+    temporary_builder().tempfile_in(parent)
+}
+
+fn temporary_builder() -> tempfile::Builder<'static, 'static> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".gewu-export-");
+    builder
 }
 
 /// Another document can still hold the old file open. On Windows std's rename

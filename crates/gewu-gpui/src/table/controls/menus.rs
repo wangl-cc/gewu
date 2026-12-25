@@ -63,9 +63,8 @@ impl TableView {
             let item = |label: &'static str,
                         action: Box<dyn Action>,
                         enabled: bool,
-                        shortcut: Option<&dyn Action>| {
-                let shortcut = shortcut.and_then(|action| menu::shortcut(action, &focus, window));
-                menu::item(label, enabled, shortcut).action(action)
+                        binding: Option<&dyn Action>| {
+                menu::command(label, enabled, action, binding, &focus, window)
             };
             let column = column_id;
             let menu = menu.min_w(MIN_WIDTH);
@@ -80,7 +79,7 @@ impl TableView {
                     "Copy Selected Rows",
                     Box::new(base::input::Copy),
                     true,
-                    Some(&base::input::Copy),
+                    None,
                 ))
                 .item(item(
                     "View Cell…",

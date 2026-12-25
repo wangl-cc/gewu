@@ -1,7 +1,7 @@
 //! Interaction helpers shared by document and table tests.
 use gpui_kit::{
     AnyWindowHandle, App, ElementId, Entity, MouseButton, Render, Task, TestAppContext,
-    VisualTestContext,
+    VisualTestContext, Window,
     test::{TestEventExt, TestWindowExt},
 };
 
@@ -30,6 +30,28 @@ pub(crate) fn click_open_item(ui: &mut VisualTestContext, item: &str) {
         w.pointer_up(pos, MouseButton::Left, cx);
     });
     ui.run_until_parked();
+}
+
+/// The text that a row of the open menu shows beside its label.
+pub(crate) fn menu_hints(window: &mut Window, item: &str) -> Vec<String> {
+    let row = window
+        .within("popup-menu")
+        .find_all("menu-content")
+        .into_iter()
+        .find(|entry| entry.value() == Some(item))
+        .unwrap_or_else(|| panic!("missing menu item {item:?}"))
+        .bounds();
+    // The toolkit draws its own hint to the right of the row's content.
+    let popup = window.find("popup-menu").bounds();
+    gpui_kit::base::test_support::texts(window)
+        .iter()
+        .filter(|text| {
+            let center = text.bounds().center();
+            popup.contains(&center) && (row.top()..row.bottom()).contains(&center.y)
+        })
+        .map(|text| text.text().to_string())
+        .filter(|text| text != item)
+        .collect()
 }
 
 /// Follow the real tab order, bounding the search so a focus trap fails the test.

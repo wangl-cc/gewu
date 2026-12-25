@@ -194,6 +194,8 @@ impl TableView {
                     .child(
                         crate::ui::text_button("restore-column-order", "Restore Default Order", cx)
                             .disabled(self.columns().is_in_source_order())
+                            // Without a fill, its label aligns with the list above.
+                            .ml(px(-8.))
                             .mr_auto()
                             .on_click(cx.listener(|t, _, _, cx| {
                                 t.edit_columns(ColumnEdit::RestoreOrder, cx);

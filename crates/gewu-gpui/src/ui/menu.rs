@@ -8,9 +8,27 @@ use gpui_kit::{
 use super::style::RoleStyles;
 use crate::theme::metrics;
 
-pub(crate) fn shortcut(action: &dyn Action, focus: &FocusHandle, window: &Window) -> Option<Kbd> {
-    Kbd::binding_for_action_in(action, focus, window)
-        .or_else(|| Kbd::global_binding_for_action(action, window))
+/// A row that runs `action` from `focus`, beside its shortcut. `binding` names the
+/// command whose keys the row shows when that is not the action itself.
+///
+/// PopupMenu draws a second hint, in its own style, for a row given its action
+/// directly, so the row dispatches the action from its click handler.
+pub(crate) fn command(
+    label: impl Into<SharedString>,
+    enabled: bool,
+    action: Box<dyn Action>,
+    binding: Option<&dyn Action>,
+    focus: &FocusHandle,
+    window: &Window,
+) -> PopupMenuItem {
+    let binding = binding.unwrap_or(action.as_ref());
+    let shortcut = Kbd::binding_for_action_in(binding, focus, window)
+        .or_else(|| Kbd::global_binding_for_action(binding, window));
+    let focus = focus.clone();
+    item(label, enabled, shortcut).on_click(move |_, window, cx| {
+        focus.focus(window, cx);
+        window.dispatch_action(action.boxed_clone(), cx);
+    })
 }
 
 /// PopupMenu owns keyboard selection, dismissal and click dispatch. AccessKit names a

@@ -263,6 +263,19 @@ impl Bound {
         }))
     }
 
+    /// Construct the floating endpoint at `value`, labeled with the `decimal` it
+    /// is the nearest native value to.
+    pub(crate) fn from_float_cut(data_type: &DataType, decimal: f64, value: f64) -> Result<Self> {
+        let label = Self::from_f64(data_type, decimal)?;
+        if decimal == value {
+            return Ok(label);
+        }
+        Ok(Self::new(BoundData {
+            display: label.inner.display.clone(),
+            ..Self::from_f64(data_type, value)?.inner.as_ref().clone()
+        }))
+    }
+
     /// Construct an exact decimal endpoint as `coefficient * 10^-scale`.
     /// The input scale need not equal the column's scale; range preparation
     /// rounds inward to the column's native coefficient grid.
@@ -291,6 +304,10 @@ impl Bound {
     pub fn filter_text(&self) -> String {
         match &self.inner.value {
             Value::Exact { literal, .. } => literal.filter_text(),
+            // A histogram cut's label can be a decimal that its type rounds.
+            Value::Float { value, .. } if self.inner.display.parse() != Ok(*value) => {
+                value.to_string()
+            }
             Value::Float { .. } => self.inner.display.clone(),
             Value::Temporal(ticks) => format!("@{ticks}"),
         }
