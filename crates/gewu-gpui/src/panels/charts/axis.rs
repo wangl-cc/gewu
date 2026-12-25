@@ -26,7 +26,7 @@ pub(super) struct Axis {
     pub context: Option<String>,
 }
 
-fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
+pub(super) fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
     if count == 0 || !lo.is_finite() || !hi.is_finite() || lo <= 0. || lo > hi {
         return Vec::new();
     }
