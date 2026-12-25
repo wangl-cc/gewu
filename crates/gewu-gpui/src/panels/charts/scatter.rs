@@ -330,28 +330,21 @@ impl Render for ScatterChart {
                         cx,
                     );
                 };
-                for tick in &plot.x.ticks {
+                for tick in plot.x.ticks(base).iter() {
                     let x = data.left() + data.size.width * tick.fraction;
                     window.paint_quad(fill(
                         Bounds::new(point(x, drawing.top()), size(rule, drawing.size.height)),
                         colors.grid,
                     ));
-                    draw_tick(
-                        tick.label.text(base),
-                        x,
-                        drawing.bottom(),
-                        false,
-                        window,
-                        cx,
-                    );
+                    draw_tick(tick.label.clone(), x, drawing.bottom(), false, window, cx);
                 }
-                for tick in &plot.y.ticks {
+                for tick in plot.y.ticks(base).iter() {
                     let y = data.bottom() - data.size.height * tick.fraction;
                     window.paint_quad(fill(
                         Bounds::new(point(drawing.left(), y), size(drawing.size.width, rule)),
                         colors.grid,
                     ));
-                    draw_tick(tick.label.text(base), drawing.left(), y, true, window, cx);
+                    draw_tick(tick.label.clone(), drawing.left(), y, true, window, cx);
                 }
                 for (i, &xy) in plot.points.iter().enumerate() {
                     let p = Plot::point(data, xy);
