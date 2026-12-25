@@ -3,13 +3,15 @@ use gpui_kit::prelude::FluentBuilder;
 
 use super::*;
 use crate::ui::{
-    button, checkbox,
+    checkbox,
     choice::{Choice, ChoiceField, ChoiceStyle},
     segment, segmented_radios,
     style::RoleStyles,
+    text_button,
 };
 
-const CHOICE_WIDTH: Pixels = px(196.);
+/// Every control beside a label has this width, so both of their edges line up.
+const CONTROL_WIDTH: Pixels = px(220.);
 /// Aligns a dependent checkbox with the label of the one above.
 const CHECKBOX_INDENT: Pixels = px(22.);
 
@@ -78,57 +80,61 @@ impl Render for Settings {
                 |p, n| p.statistics_digits = n as usize,
             ),
         ];
-        for (index, (label, n, min, max, set)) in numbers.into_iter().enumerate() {
-            view = view.child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .child(div().flex_1().child(label))
-                    .child(
-                        button(("minus", index), "−", false, cx)
-                            .size_control()
-                            .accessibility_label(format!("Decrease {label}"))
-                            .disabled(n <= min)
-                            .on_click(move |_, _, cx| {
-                                Preferences::update(cx, |p| set(p, (n - 1.).max(min)))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .w_6()
-                            .text_center()
-                            .font_features(crate::theme::tabular_digits())
-                            .child(n.to_string()),
-                    )
-                    .child(
-                        button(("plus", index), "+", false, cx)
-                            .size_control()
-                            .accessibility_label(format!("Increase {label}"))
-                            .disabled(n >= max)
-                            .on_click(move |_, _, cx| {
-                                Preferences::update(cx, |p| set(p, (n + 1.).min(max)))
-                            }),
-                    ),
-            );
-        }
-        let mut density = segmented_radios("row-heights", "Row height", window, cx);
-        for height in ROW_HEIGHTS {
-            let label = height.to_string();
-            let selected = p.row_height == height;
-            let radio = base::Radio::new(("row-height", height as usize))
-                .checked(selected)
-                .accessibility_label(label.clone())
-                .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.row_height = height));
-            density = density.child(segment(radio, label, selected, cx).flex_none().px_2());
-        }
-        view = view.child(
+        let row = |label: &'static str, control: AnyElement| {
             div()
                 .flex()
                 .items_center()
-                .child(div().flex_1().child("Row height"))
-                .child(density),
-        );
+                .child(div().flex_1().child(label))
+                .child(control)
+        };
+        for (index, (label, n, min, max, set)) in numbers.into_iter().enumerate() {
+            let stepper = div()
+                .flex()
+                .items_center()
+                .w(CONTROL_WIDTH)
+                .rounded_control()
+                .bg(colors.fill)
+                .child(
+                    text_button(("minus", index), "−", cx)
+                        .size_control()
+                        .accessibility_label(format!("Decrease {label}"))
+                        .disabled(n <= min)
+                        .on_click(move |_, _, cx| {
+                            Preferences::update(cx, |p| set(p, (n - 1.).max(min)))
+                        }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_center()
+                        .font_features(crate::theme::tabular_digits())
+                        .child(n.to_string()),
+                )
+                .child(
+                    text_button(("plus", index), "+", cx)
+                        .size_control()
+                        .accessibility_label(format!("Increase {label}"))
+                        .disabled(n >= max)
+                        .on_click(move |_, _, cx| {
+                            Preferences::update(cx, |p| set(p, (n + 1.).min(max)))
+                        }),
+                );
+            view = view.child(row(label, stepper.into_any_element()));
+        }
+        let mut density =
+            segmented_radios("row-heights", "Row height", window, cx).w(CONTROL_WIDTH);
+        for (height, label) in ROW_HEIGHTS
+            .into_iter()
+            .zip(["Compact", "Default", "Spacious"])
+        {
+            let selected = p.row_height == height;
+            let radio = base::Radio::new(("row-height", height as usize))
+                .checked(selected)
+                .accessibility_label(label)
+                .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.row_height = height));
+            density = density.child(segment(radio, label, selected, cx));
+        }
+        view = view.child(row("Row height", density.into_any_element()));
         let theme_row = |id,
                          label: &'static str,
                          choices: &[&'static Theme],
@@ -144,25 +150,21 @@ impl Render for Settings {
                     label: theme.name.into(),
                 })
                 .collect();
-            div()
-                .flex()
-                .items_center()
-                .child(div().flex_1().child(label))
-                .child(
-                    div().w(CHOICE_WIDTH).child(
-                        ChoiceField {
-                            id,
-                            style: ChoiceStyle::Field,
-                            label,
-                            options,
-                            selected: Some(selected),
-                            search_prompt: None,
-                        }
-                        .element(window, cx, move |&theme, _, cx| {
-                            Preferences::update(cx, |p| set_theme(p, theme));
-                        }),
-                    ),
-                )
+            let field = ChoiceField {
+                id,
+                style: ChoiceStyle::Field,
+                label,
+                options,
+                selected: Some(selected),
+                search_prompt: None,
+            }
+            .element(window, cx, move |&theme, _, cx| {
+                Preferences::update(cx, |p| set_theme(p, theme));
+            });
+            row(
+                label,
+                div().w(CONTROL_WIDTH).child(field).into_any_element(),
+            )
         };
         view = view
             .child(theme_row(
@@ -183,7 +185,8 @@ impl Render for Settings {
                 window,
                 cx,
             ));
-        let mut contrast = segmented_radios("contrast-options", "High contrast", window, cx);
+        let mut contrast =
+            segmented_radios("contrast-options", "High contrast", window, cx).w(CONTROL_WIDTH);
         for (i, (label, mode)) in [
             ("Follow System", HighContrast::System),
             ("Off", HighContrast::Off),
@@ -197,15 +200,10 @@ impl Render for Settings {
                 .checked(selected)
                 .accessibility_label(label)
                 .on_change(move |_, _, _, cx| Preferences::update(cx, |p| p.high_contrast = mode));
-            contrast = contrast.child(segment(radio, label, selected, cx).flex_none().px_2());
+            // "Follow System" needs more than a third of the width.
+            contrast = contrast.child(segment(radio, label, selected, cx).flex_auto().px_2());
         }
-        view = view.child(
-            div()
-                .flex()
-                .items_center()
-                .child(div().flex_1().child("High contrast"))
-                .child(contrast),
-        );
+        view = view.child(row("High contrast", contrast.into_any_element()));
         let choice = |index: usize, label, checked: bool, set: fn(&mut Preferences, bool)| {
             checkbox(("pref", index), label, checked, cx, move |_, _, cx| {
                 Preferences::update(cx, |prefs| set(prefs, !checked));

@@ -1,5 +1,5 @@
 use gpui_kit::{
-    OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext, VisualTestContext,
+    OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext, VisualTestContext, px,
     test::TestWindowExt,
 };
 
@@ -55,6 +55,30 @@ fn settings_starts_below_the_system_buttons_in_its_own_title_bar_on_macos() {
     });
     assert!(mac > windows);
     assert_eq!(windows, linux);
+}
+
+#[test]
+fn controls_beside_a_label_share_both_edges() {
+    let app = TestAppContext::single();
+    let mut settings = open_settings(&app);
+    settings.update(|w, cx| {
+        w.render_frame(cx);
+        let stepper = (
+            w.find(("minus", 0usize)).bounds().left(),
+            w.find(("plus", 0usize)).bounds().right(),
+        );
+        for (first, last) in [
+            (("minus", 1usize), ("plus", 1usize)),
+            (("row-height", 24), ("row-height", 32)),
+            (("high-contrast", 0), ("high-contrast", 2)),
+        ] {
+            let left = w.find(first).bounds().left() - stepper.0;
+            let right = stepper.1 - w.find(last).bounds().right();
+            assert_eq!(left, right, "{first:?}");
+            // Segments sit inside their track.
+            assert!(left >= px(0.) && left <= px(2.), "{first:?}: {left}");
+        }
+    });
 }
 
 #[test]
