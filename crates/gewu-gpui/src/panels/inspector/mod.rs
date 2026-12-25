@@ -321,6 +321,7 @@ struct ResizeInspector;
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = crate::theme::GewuPalette::get(cx);
+        // The handle draws the line that separates the panel from the table.
         let resize = base::resize_handle("inspector-resize", Axis::Horizontal)
             .inside(base::HandleEdge::Leading)
             .on_drag(ResizeInspector, |_, _, _, cx| cx.new(|_| Empty));
@@ -332,8 +333,6 @@ impl Render for Inspector {
             .max_w(relative(0.60))
             .flex_none()
             .bg(colors.surface)
-            .border_l_1()
-            .border_color(colors.border)
             .on_drag_move::<ResizeInspector>(cx.listener(
                 |panel, event: &DragMoveEvent<ResizeInspector>, _, cx| {
                     panel.width = (event.bounds.right() - event.event.position.x)
