@@ -19,12 +19,14 @@ pub(super) struct Base {
     /// Lines, marks and charts, which need to stand out from the surfaces instead.
     pub accent_ink: u32,
     pub danger: u32,
+    /// Behind every match. Opaque, since layering yellow over a blue selection turns it gray.
     pub find: u32,
-    /// Outlines the current match, so it contrasts with the canvas more than `find` does.
+    pub find_current: u32,
+    /// Outlines the current match, so it contrasts with the canvas more than its fill does.
     pub find_border: u32,
 }
 
-/// How strongly the neutral, accent and find colors are layered, from 0 to 1.
+/// How strongly the neutral and accent colors are layered, from 0 to 1.
 #[derive(Clone, Copy)]
 pub(super) struct Steps {
     pub stripe: f32,
@@ -44,8 +46,6 @@ pub(super) struct Steps {
     pub selection_active: f32,
     pub selection_inactive: f32,
     pub accent_ring: f32,
-    pub find: f32,
-    pub find_current: f32,
     pub find_border: f32,
     pub chart: f32,
     pub chart_muted: f32,
@@ -96,8 +96,8 @@ const fn layered(base: Base, steps: Steps, neutral: u32) -> GewuPalette {
         selection_inactive: rgba(neutral, steps.selection_inactive),
         focus_ring: rgb(base.accent_ink),
         accent_ring: rgba(base.accent_ink, steps.accent_ring),
-        find_span: rgba(base.find, steps.find),
-        find_span_current: rgba(base.find, steps.find_current),
+        find_span: rgb(base.find),
+        find_span_current: rgb(base.find_current),
         find_current_border: rgba(base.find_border, steps.find_border),
         danger_text: rgb(base.danger),
         chart_primary: rgba(base.accent_ink, steps.chart),

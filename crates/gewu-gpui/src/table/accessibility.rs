@@ -50,6 +50,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
         column: index,
         x: left,
         width,
+        ..
     } in layout.clipped_columns()
     {
         let column = &table.columns()[index];
@@ -111,6 +112,7 @@ pub(super) fn rows(table: &mut TableView, frame: &Frame, cx: &Context<TableView>
             column,
             x: left,
             width,
+            ..
         } in layout.clipped_columns()
         {
             let cell = Cell { row, column };

@@ -1,4 +1,7 @@
-use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
+use gpui_kit::{
+    OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext, VisualTestContext, px,
+    test::TestWindowExt,
+};
 
 fn open_settings(app: &TestAppContext) -> VisualTestContext {
     app.update(|cx| {
@@ -33,6 +36,49 @@ fn settings_reuses_a_pending_window_and_reopens_after_close() {
     app.update(super::open);
     app.run_until_parked();
     assert_eq!(app.windows().len(), 1);
+}
+
+#[test]
+fn settings_starts_below_the_system_buttons_in_its_own_title_bar_on_macos() {
+    let [mac, windows, linux] = [
+        OperatingSystem::Mac,
+        OperatingSystem::Windows,
+        OperatingSystem::Linux,
+    ]
+    .map(|os| {
+        let mut app = TestAppContext::single();
+        app.set_platform_info(PlatformInfo {
+            os,
+            target: PlatformTarget::Native,
+        });
+        open_settings(&app).update(|w, _| w.find(("minus", 0usize)).bounds().top())
+    });
+    assert!(mac > windows);
+    assert_eq!(windows, linux);
+}
+
+#[test]
+fn controls_beside_a_label_share_both_edges() {
+    let app = TestAppContext::single();
+    let mut settings = open_settings(&app);
+    settings.update(|w, cx| {
+        w.render_frame(cx);
+        let stepper = (
+            w.find(("minus", 0usize)).bounds().left(),
+            w.find(("plus", 0usize)).bounds().right(),
+        );
+        for (first, last) in [
+            (("minus", 1usize), ("plus", 1usize)),
+            (("row-height", 24), ("row-height", 32)),
+            (("high-contrast", 0), ("high-contrast", 2)),
+        ] {
+            let left = w.find(first).bounds().left() - stepper.0;
+            let right = stepper.1 - w.find(last).bounds().right();
+            assert_eq!(left, right, "{first:?}");
+            // Segments sit inside their track.
+            assert!(left >= px(0.) && left <= px(2.), "{first:?}: {left}");
+        }
+    });
 }
 
 #[test]

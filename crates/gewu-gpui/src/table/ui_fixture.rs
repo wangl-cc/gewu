@@ -6,7 +6,7 @@ use gpui_kit::{
     test::{TestEventExt, TestWindowExt},
 };
 
-use super::{Frame, HEADER_HEIGHT, Layout, PaintCell, TableView};
+use super::{Frame, HEADER_HEIGHT, PaintCell, TableView};
 use crate::table::{columns::fixture::col, selection::Selection};
 
 pub(super) const ROW_HEIGHT: f32 = 32.;
@@ -165,11 +165,13 @@ impl TableWindow {
     }
 
     pub fn funnel(&self, column: usize) -> Point<Pixels> {
-        let bounds = self.header_bounds(column);
-        let left = Layout::funnel_left(bounds.right().as_f32());
+        let left = self.read(|t| {
+            let layout = t.layouts.drawn();
+            layout.bounds.origin.x + px(layout.laid(col(column)).unwrap().funnel_left())
+        });
         point(
-            px(left + crate::ui::marks::MARK_SIZE / 2.),
-            bounds.center().y,
+            left + px(crate::ui::marks::MARK_SIZE / 2.),
+            self.header_bounds(column).center().y,
         )
     }
 

@@ -5,9 +5,9 @@ use super::*;
 fn tick_labels(values: [f64; 2], kind: NumericDomain, scale: AxisScale) -> Vec<String> {
     Axis::for_points(&values, |i| values[i].to_string(), kind, scale, false, 4)
         .unwrap()
-        .ticks
+        .ticks(0)
         .iter()
-        .map(|t| t.label.text(0))
+        .map(|t| t.label.clone())
         .collect()
 }
 
@@ -22,7 +22,7 @@ fn interior_ticks_do_not_request_unused_exact_labels() {
         4,
     )
     .unwrap();
-    assert_eq!(axis.ticks.len(), 4);
+    assert_eq!(axis.ticks(0).len(), 4);
 }
 
 #[test]
@@ -73,9 +73,9 @@ fn clock_ticks_and_elapsed_seconds_do_not_mix_with_native_labels() {
     .unwrap();
     assert_eq!(axis.context.as_deref(), Some("s"));
     assert_eq!(
-        axis.ticks
+        axis.ticks(0)
             .iter()
-            .map(|t| t.label.text(0))
+            .map(|t| t.label.clone())
             .collect::<Vec<_>>(),
         ["0", "1", "2", "3"]
     );
@@ -94,7 +94,7 @@ fn a_calendar_day_has_no_clock_or_time_zone() {
             4,
         )
         .unwrap();
-        assert_eq!(axis.ticks[0].label.text(0), "2024-01-01");
+        assert_eq!(axis.ticks(0)[0].label, "2024-01-01");
         assert_eq!(axis.context, None);
     }
 }
@@ -157,8 +157,31 @@ fn log_ticks_stay_in_original_units_and_row_labels_respect_the_base() {
         3,
     )
     .unwrap();
-    assert_eq!(x.ticks[0].label.text(0), "0");
-    assert_eq!(x.ticks[0].label.text(1), "1");
+    assert_eq!(x.ticks(0)[0].label, "0");
+    assert_eq!(x.ticks(1)[0].label, "1");
+}
+
+#[test]
+fn row_ticks_are_round_in_the_numbering_on_display() {
+    let rows = Axis::for_points(
+        &[0., 95.],
+        |i| i.to_string(),
+        NumericDomain::Number,
+        AxisScale::Linear,
+        true,
+        4,
+    )
+    .unwrap();
+    let labels = |base| {
+        rows.ticks(base)
+            .iter()
+            .map(|tick| tick.label.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(0), ["0", "20", "40", "60", "80"]);
+    assert_eq!(labels(1), ["20", "40", "60", "80"]);
+    // Row 20 is the twentieth of 96 points.
+    assert_eq!(rows.ticks(1)[0].fraction, 19. / 95.);
 }
 
 #[test]
@@ -185,9 +208,9 @@ fn log_ticks_format_ordinary_magnitudes_without_scientific_notation() {
     .unwrap();
     assert_eq!(
         decades
-            .ticks
+            .ticks(0)
             .iter()
-            .map(|t| t.label.text(0))
+            .map(|t| t.label.clone())
             .collect::<Vec<_>>(),
         ["1", "10", "100", "1000"]
     );
@@ -203,9 +226,9 @@ fn log_ticks_format_ordinary_magnitudes_without_scientific_notation() {
     .unwrap();
     assert_eq!(
         extreme
-            .ticks
+            .ticks(0)
             .iter()
-            .map(|t| t.label.text(0))
+            .map(|t| t.label.clone())
             .collect::<Vec<_>>(),
         ["1e-4", "1000", "1e10"]
     );

@@ -137,7 +137,25 @@ fn default_solid_controls_pair_white_ink_with_opaque_fills() {
         for fill in [p.accent, p.accent_hover, p.accent_pressed] {
             assert_eq!(fill.a, 1.);
         }
-        assert!(p.find_span_current.a > p.find_span.a);
+    }
+}
+
+#[test]
+fn default_and_high_contrast_matches_keep_their_color_over_a_selection() {
+    for appearance in [ThemeAppearance::Light, ThemeAppearance::Dark] {
+        for theme in [
+            Theme::default_for(appearance),
+            Theme::high_contrast_for(appearance),
+        ] {
+            let p = &theme.palette;
+            for find in [p.find_span, p.find_span_current] {
+                assert_eq!(p.canvas.blend(p.selection_active).blend(find), find);
+                assert_contrast(p.foreground, find, 4.5);
+            }
+            // The current match stands out from the others as well as from the cells.
+            assert_contrast(p.find_span, p.canvas, 1.1);
+            assert_contrast(p.find_span_current, p.find_span, 1.2);
+        }
     }
 }
 

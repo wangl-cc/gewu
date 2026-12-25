@@ -235,3 +235,33 @@ fn column_inspector_aligns_picker_full_width_and_omits_redundant_storage() {
     settle(&mut ui);
     ui.update(|w, _| assert!(w.try_find(("bins", 40usize)).is_none()));
 }
+
+#[test]
+fn one_line_separates_the_inspector_from_the_table() {
+    let cx = TestAppContext::single();
+    let table = TableSession::new(dataset());
+    let (handle, _) = crate::ui_fixture::open_window(&cx, |cx| {
+        gpui_kit::init(cx);
+        let snapshot = table.snapshot().clone();
+        gpui_kit::open_window(options(), cx, move |_, cx| {
+            cx.new(|cx| Inspector::new(&snapshot, cx))
+        })
+    });
+    let mut ui = VisualTestContext::from_window(handle, &cx);
+    settle(&mut ui);
+    ui.update(|w, cx| {
+        w.render_frame(cx);
+        let scale = w.scale_factor();
+        let panel = w.find("inspector").bounds();
+        // A border on one side is painted as a larger shape clipped to that side.
+        let thickness: f32 = w
+            .painted_quads()
+            .iter()
+            .map(|quad| quad.bounds.intersect(&quad.content_mask.bounds))
+            .filter(|line| px(line.size.height.0 / scale) == panel.size.height)
+            .map(|line| line.size.width.0 / scale)
+            .filter(|&width| width <= 2.)
+            .sum();
+        assert_eq!(thickness, 1.);
+    });
+}

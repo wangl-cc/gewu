@@ -13,6 +13,7 @@ fn laid(column: usize, x: f32, width: f32) -> LaidColumn {
         column: col(column),
         x,
         width,
+        right_aligned: false,
     }
 }
 
@@ -66,7 +67,7 @@ fn header_parts_share_one_funnel_and_divider_geometry() {
         vertical: VerticalScroll::new(2, ROW_HEIGHT.into(), 168.),
     };
     let right = 120.;
-    assert_eq!(Layout::funnel_left(right), right - PAD - 11.);
+    assert_eq!(layout.columns[0].funnel_left(), right - PAD - 11.);
     for (x, part) in [
         (19., None),
         (21., Some(HeaderPart::Title(col(0)))),
@@ -83,6 +84,48 @@ fn header_parts_share_one_funnel_and_divider_geometry() {
     }
     assert_eq!(layout.divider_band(col(0)), Some((116., 124.)));
     assert_eq!(layout.divider_band(col(1)), Some((216., 224.)));
+}
+
+#[test]
+fn a_right_aligned_header_has_its_funnel_on_the_left() {
+    let number = LaidColumn {
+        right_aligned: true,
+        ..laid(1, 120., 100.)
+    };
+    let layout = Layout {
+        bounds: Bounds::new(Default::default(), size_(400., 200.)),
+        viewport: size_(400., 200.),
+        gutter: 20.,
+        scroll_x: 0.,
+        content_width: 200.,
+        columns: vec![laid(0, 20., 100.), number],
+        vertical: VerticalScroll::new(2, ROW_HEIGHT.into(), 168.),
+    };
+    let left = 120.;
+    assert_eq!(number.funnel_left(), left + PAD - 1.);
+    for (x, part) in [
+        // The funnels of a text column and the number column after it meet at the divider.
+        (left - 4.5, HeaderPart::Funnel(col(0))),
+        (left + 4., HeaderPart::Divider(col(0))),
+        (left + 4.5, HeaderPart::Funnel(col(1))),
+        (left + PAD + 16., HeaderPart::Funnel(col(1))),
+        (left + PAD + 16.5, HeaderPart::Title(col(1))),
+        (left + 95.5, HeaderPart::Title(col(1))),
+        (left + 96., HeaderPart::Divider(col(1))),
+    ] {
+        assert_eq!(layout.header_part_at(x), Some(part), "at {x}");
+    }
+}
+
+#[test]
+fn number_columns_align_their_header_with_their_values() {
+    let mut w = super::ui_fixture::workflow();
+    let frame = w.frame();
+    let aligned: Vec<_> = (frame.columns.iter().zip(&frame.layout.columns))
+        .map(|(values, header)| (values.right_aligned, header.right_aligned))
+        .collect();
+    // The workflow table has a text, a number and another text column.
+    assert_eq!(aligned, [(false, false), (true, true), (false, false)]);
 }
 
 #[test]

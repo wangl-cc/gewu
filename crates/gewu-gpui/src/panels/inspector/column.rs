@@ -268,41 +268,38 @@ impl Inspector {
                 }
                 for (label, frequency) in rows {
                     let part = *frequency as f64 / count.max(1) as f64;
-                    body = body
+                    let text = div()
+                        .w_full()
+                        .flex()
+                        .items_baseline()
+                        .gap_2()
+                        .child(div().min_w_0().flex_1().truncate().child(label.clone()))
                         .child(
                             div()
-                                .w_full()
-                                .flex()
-                                .items_baseline()
-                                .gap_2()
-                                .child(div().min_w_0().flex_1().truncate().child(label.clone()))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_secondary()
-                                        .text_color(colors.muted_foreground)
-                                        .font_features(crate::theme::tabular_digits())
-                                        .child(format!(
-                                            "{} ({:.1}%)",
-                                            format_count(*frequency),
-                                            part * 100.,
-                                        )),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .h_1()
-                                .w_full()
-                                .rounded_full()
-                                .bg(colors.bar_track)
-                                .child(
-                                    div()
-                                        .h_full()
-                                        .rounded_full()
-                                        .w(relative(part.clamp(0., 1.) as f32))
-                                        .bg(colors.chart_primary),
-                                ),
+                                .flex_none()
+                                .text_secondary()
+                                .text_color(colors.muted_foreground)
+                                .font_features(crate::theme::tabular_digits())
+                                .child(format!(
+                                    "{} ({:.1}%)",
+                                    format_count(*frequency),
+                                    part * 100.,
+                                )),
                         );
+                    let bar = div()
+                        .h_1()
+                        .w_full()
+                        .rounded_full()
+                        .bg(colors.bar_track)
+                        .child(
+                            div()
+                                .h_full()
+                                .rounded_full()
+                                .w(relative(part.clamp(0., 1.) as f32))
+                                .bg(colors.chart_primary),
+                        );
+                    // A bar sits closer to its own value than to the next one.
+                    body = body.child(div().mb_1p5().child(text).child(bar));
                 }
                 body
             }

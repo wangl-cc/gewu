@@ -268,7 +268,7 @@ fn header_presses_sort_filter_or_start_a_resize_by_the_part_under_the_pointer() 
         })
     );
     // The funnel target starts five points left of the glyph and reaches the divider.
-    let funnel = Layout::funnel_left(right) - 5.;
+    let funnel = grid.layout.laid(col(0)).unwrap().funnel_left() - 5.;
     assert_eq!(funnel, right - PAD - 16.);
     assert_eq!(
         grid.press(grid.header(funnel), false, 1),

@@ -1,35 +1,32 @@
 //! Axis ticks and their labels for linear and logarithmic scales.
+use std::borrow::Cow;
+
 use chrono::Datelike;
 use gewu_core::{AxisScale, NumericDomain};
 
 use super::labels;
 
 #[derive(Clone)]
-pub(super) enum Label {
-    Text(String),
-    Row(u64),
-}
-impl Label {
-    pub(super) fn text(&self, base: u64) -> String {
-        match self {
-            Self::Text(s) => s.clone(),
-            Self::Row(row) => row.saturating_add(base).to_string(),
-        }
-    }
-}
 pub(super) struct Tick {
     pub fraction: f32,
-    pub label: Label,
+    pub label: String,
 }
+
+enum Ticks {
+    Values(Vec<Tick>),
+    /// How many to aim for. Their positions depend on the number shown for the first row.
+    Rows(usize),
+}
+
 pub(super) struct Axis {
     lo: f64,
     hi: f64,
     scale: AxisScale,
-    pub ticks: Vec<Tick>,
+    ticks: Ticks,
     pub context: Option<String>,
 }
 
-fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
+pub(super) fn logarithmic_ticks(lo: f64, hi: f64, count: usize) -> Vec<f64> {
     if count == 0 || !lo.is_finite() || !hi.is_finite() || lo <= 0. || lo > hi {
         return Vec::new();
     }
@@ -193,9 +190,12 @@ impl Axis {
             lo,
             hi,
             scale,
-            ticks: Vec::new(),
+            ticks: Ticks::Rows(count),
             context: None,
         };
+        if rows {
+            return Some(axis);
+        }
         let duration = matches!(kind, NumericDomain::Duration { .. });
         if duration {
             axis.context = Some("s".into());
@@ -204,7 +204,7 @@ impl Axis {
         let mut ticks = if scale == AxisScale::Log10 {
             logarithmic_ticks(lo, hi, count)
         } else if !calendar_axis {
-            numeric_ticks(lo, hi, count, rows)
+            numeric_ticks(lo, hi, count, false)
         } else {
             temporal_ticks(lo, hi, count, kind)
         };
@@ -244,31 +244,48 @@ impl Axis {
         // Powers of ten need no more digits however far apart they are. The ticks of a
         // narrow log range may require the same precision as linear ticks.
         let decades = scale == AxisScale::Log10 && hi / lo >= 100.;
+        let mut values = Vec::with_capacity(ticks.len());
         for v in ticks {
             let digits = tick_digits(v, spacing);
-            let label = if rows {
-                Label::Row(v as u64)
-            } else if decades || (scale == AxisScale::Log10 && digits <= 3) {
-                Label::Text(log_tick_label(v))
+            let label = if decades || (scale == AxisScale::Log10 && digits <= 3) {
+                log_tick_label(v)
             } else if let Some(pattern) = &pattern
                 && let Some(t) = labels::utc(v)
             {
-                Label::Text(t.format(pattern).to_string())
+                t.format(pattern).to_string()
             } else if duration || digits > 3 {
-                Label::Text(labels::significant_digits(v, digits))
+                labels::significant_digits(v, digits)
             } else if v == lo {
-                Label::Text(labels::compact(&labels(lower)))
+                labels::compact(&labels(lower))
             } else if v == hi {
-                Label::Text(labels::compact(&labels(upper)))
+                labels::compact(&labels(upper))
             } else {
-                Label::Text(labels::significant_digits(v, 3))
+                labels::significant_digits(v, 3)
             };
-            axis.ticks.push(Tick {
+            values.push(Tick {
                 fraction: axis.fraction(v),
                 label,
             });
         }
+        axis.ticks = Ticks::Values(values);
         Some(axis)
+    }
+
+    /// The ticks when the first row of the file is shown as `row_base`.
+    pub fn ticks(&self, row_base: u64) -> Cow<'_, [Tick]> {
+        match self.ticks {
+            Ticks::Values(ref ticks) => ticks.into(),
+            Ticks::Rows(count) => {
+                let base = row_base as f64;
+                numeric_ticks(self.lo + base, self.hi + base, count, true)
+                    .into_iter()
+                    .map(|row| Tick {
+                        fraction: self.fraction(row - base),
+                        label: row.to_string(),
+                    })
+                    .collect()
+            }
+        }
     }
 
     pub fn fraction(&self, v: f64) -> f32 {
