@@ -1,13 +1,14 @@
 //! Window decorations, initial focus and focus recovery. Documents own their content
 //! and toolbar. Auxiliary windows host a view, independently of whether it is a singleton.
-pub(crate) use Auxiliary::{Dialog, Utility};
+pub(crate) use Auxiliary::{Dialog, Panel, Utility};
 use gpui_kit::*;
 
 use crate::{theme::GewuPalette, ui::style::RoleStyles};
 
 pub(crate) const DOCUMENT_BAR: Pixels = px(52.);
+const PANEL_BAR: Pixels = px(40.);
 const DIALOG_BAR: Pixels = px(28.);
-const DIALOG_INSET: Pixels = px(16.);
+const INSET: Pixels = px(16.);
 
 pub(crate) struct WindowFrame {
     title: SharedString,
@@ -119,19 +120,24 @@ pub(crate) fn document_options(cx: &mut App) -> WindowOptions {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Auxiliary {
+    /// Keeps the system title bar, for windows told apart by their titles.
     Utility,
+    /// Integrates the title bar on macOS. The content scrolls to the other window edges.
+    Panel,
+    /// Integrates the title bar on macOS and insets the content on every side.
     Dialog,
 }
 
 impl Auxiliary {
     fn integrated_bar(self, cx: &App) -> Option<Pixels> {
         match (self, cx.platform_info().os) {
+            (Panel, OperatingSystem::Mac) => Some(PANEL_BAR),
             (Dialog, OperatingSystem::Mac) => Some(DIALOG_BAR),
             _ => None,
         }
     }
 
-    /// The integrated drag area replaces the dialog's top inset on macOS.
+    /// The integrated drag area replaces the top inset on macOS.
     pub(crate) fn open(
         self,
         title: &str,
@@ -142,10 +148,7 @@ impl Auxiliary {
     ) -> impl Future<Output = Result<AnyWindowHandle>> + use<> {
         let title: SharedString = title.to_owned().into();
         let bar = self.integrated_bar(cx);
-        let size = size(
-            px(width),
-            px(height) + bar.map_or(px(0.), |h| h - DIALOG_INSET),
-        );
+        let size = size(px(width), px(height) + bar.map_or(px(0.), |h| h - INSET));
         let options = options(size, bar, cx);
         let opening = gpui_kit::open_window(options, cx, move |window, cx| {
             cx.new(|cx| AuxiliaryView {
@@ -173,25 +176,22 @@ impl Render for AuxiliaryView {
             return view.child(self.content.clone());
         }
         let colors = GewuPalette::get(cx);
-        let mut dialog = view
+        let mut view = view
             .flex()
             .flex_col()
             .bg(colors.canvas)
             .text_color(colors.foreground)
             .text_body();
         if let Some(height) = self.style.integrated_bar(cx) {
-            dialog = dialog.child(drag_area(window, cx).flex_none().h(height));
+            view = view.child(drag_area(window, cx).flex_none().h(height));
         } else {
-            dialog = dialog.pt(DIALOG_INSET);
+            view = view.pt(INSET);
         }
-        dialog.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .px_5()
-                .pb(DIALOG_INSET)
-                .child(self.content.clone()),
-        )
+        let mut content = div().flex_1().min_h_0();
+        if let Dialog = self.style {
+            content = content.px_5().pb(INSET);
+        }
+        view.child(content.child(self.content.clone()))
     }
 }
 

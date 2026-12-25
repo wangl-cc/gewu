@@ -16,7 +16,7 @@ const CHECKBOX_INDENT: Pixels = px(22.);
 struct Settings;
 
 pub(crate) fn open(cx: &mut App) {
-    crate::platform::window::Utility.show_singleton(
+    crate::platform::window::Panel.show_singleton(
         "Gewu Settings",
         430.,
         496.,
@@ -58,10 +58,8 @@ impl Render for Settings {
             .flex()
             .flex_col()
             .gap_2()
-            .p_4()
-            .bg(colors.canvas)
-            .text_color(colors.foreground)
-            .text_body()
+            .px_4()
+            .pb_4()
             .child(section("Display", true));
         type SetNumber = fn(&mut Preferences, f32);
         let numbers: [(&str, f32, f32, f32, SetNumber); 2] = [

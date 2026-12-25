@@ -1,4 +1,7 @@
-use gpui_kit::{TestAppContext, VisualTestContext, test::TestWindowExt};
+use gpui_kit::{
+    OperatingSystem, PlatformInfo, PlatformTarget, TestAppContext, VisualTestContext,
+    test::TestWindowExt,
+};
 
 fn open_settings(app: &TestAppContext) -> VisualTestContext {
     app.update(|cx| {
@@ -33,6 +36,25 @@ fn settings_reuses_a_pending_window_and_reopens_after_close() {
     app.update(super::open);
     app.run_until_parked();
     assert_eq!(app.windows().len(), 1);
+}
+
+#[test]
+fn settings_starts_below_the_system_buttons_in_its_own_title_bar_on_macos() {
+    let [mac, windows, linux] = [
+        OperatingSystem::Mac,
+        OperatingSystem::Windows,
+        OperatingSystem::Linux,
+    ]
+    .map(|os| {
+        let mut app = TestAppContext::single();
+        app.set_platform_info(PlatformInfo {
+            os,
+            target: PlatformTarget::Native,
+        });
+        open_settings(&app).update(|w, _| w.find(("minus", 0usize)).bounds().top())
+    });
+    assert!(mac > windows);
+    assert_eq!(windows, linux);
 }
 
 #[test]
