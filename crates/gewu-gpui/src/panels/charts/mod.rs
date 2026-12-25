@@ -50,10 +50,11 @@ pub(super) fn bin_interval(ranges: &[RangeBounds], index: usize, floating_point:
     }
 }
 
+/// Name the height of the tallest bar, which stands in for a vertical axis.
 fn histogram_peak_label(peak: u64, log_counts: bool) -> String {
     format!(
-        "max {}{}",
-        crate::ui::messages::format_count(peak),
+        "Peak {}{}",
+        crate::counted(peak, "row"),
         if log_counts { " · log" } else { "" }
     )
 }

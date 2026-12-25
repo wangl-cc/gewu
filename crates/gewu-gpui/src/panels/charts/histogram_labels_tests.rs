@@ -98,6 +98,7 @@ fn large_histogram_tick_and_endpoint_labels_agree() {
     assert_eq!(round_ticks(&histogram, 3), [(0.5, "1,000,000".into())]);
     assert_eq!(histogram_label("1999999"), "1,999,999");
     assert_eq!(histogram_label("-1200.5"), "-1,200.5");
-    assert_eq!(histogram_peak_label(50_000, false), "max 50,000");
-    assert_eq!(histogram_peak_label(50_000, true), "max 50,000 · log");
+    assert_eq!(histogram_peak_label(50_000, false), "Peak 50,000 rows");
+    assert_eq!(histogram_peak_label(1, false), "Peak 1 row");
+    assert_eq!(histogram_peak_label(50_000, true), "Peak 50,000 rows · log");
 }
